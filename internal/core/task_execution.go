@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -36,6 +37,10 @@ func setRunState(tx *sql.Tx, run, state, detail string, from ...string) error {
 }
 
 func setTaskState(tx *sql.Tx, task, state, detail string) error {
+	return setTaskStateWithDeadline(tx, task, state, detail, "", ArchiveDelays{})
+}
+
+func setTaskStateWithDeadline(tx *sql.Tx, task, state, detail, sender string, delays ArchiveDelays) error {
 	// A task that stops keeps the owner's waiting notes as undelivered;
 	// nothing sends them again by itself (T-085).
 	switch state {
@@ -51,15 +56,20 @@ func setTaskState(tx *sql.Tx, task, state, detail string) error {
 		}
 	}
 	finished := sql.NullString{}
+	var deadline int64
 	if finishedTask(state) {
-		finished = sql.NullString{String: now(), Valid: true}
+		at := time.Now().UTC()
+		finished = sql.NullString{String: at.Format(time.RFC3339Nano), Valid: true}
+		if state == "done" && delays.Owner != "" {
+			deadline = delays.deadline(sender, at)
+		}
 	}
-	_, err := tx.Exec(`UPDATE tasks SET state=?,detail=?,updated_at=?,version=version+1,finished_at=COALESCE(?,finished_at),failure_reason=NULL,failure_reset=NULL,
+	_, err := tx.Exec(`UPDATE tasks SET state=?,detail=?,updated_at=?,sidebar_until=?,version=version+1,finished_at=COALESCE(?,finished_at),failure_reason=NULL,failure_reset=NULL,
 context_snapshot=CASE WHEN state<>'running' AND ?='running' AND context_snapshot IS NOT NULL
  THEN json_object('ordinal',json_extract(context_snapshot,'$.ordinal')+1,'sequence',0) ELSE context_snapshot END,
 remote_live_tokens=CASE WHEN ?='running' THEN remote_live_tokens END,
 remote_active_started_at=CASE WHEN ?='running' THEN remote_active_started_at END,
-hidden_at=CASE WHEN archive_state='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`, state, detail, now(), nullString(finished), state, state, state, nullString(finished), task)
+hidden_at=CASE WHEN archive_state='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`, state, detail, now(), deadline, nullString(finished), state, state, state, nullString(finished), task)
 	return err
 }
 

@@ -71,6 +71,7 @@ type NetTask struct {
 	StartedAt        string                      `json:"started_at,omitempty"`
 	ActiveDurationMS *int64                      `json:"active_duration_ms,omitempty"`
 	ActiveStartedAt  string                      `json:"active_started_at,omitempty"`
+	WaitingSince     string                      `json:"waiting_since,omitempty"`
 	PendingLaunch    bool                        `json:"pending_launch,omitempty"`
 	WaitsForLock     string                      `json:"waits_for_lock,omitempty"`
 	Model            string                      `json:"model,omitempty"`
@@ -79,6 +80,7 @@ type NetTask struct {
 	Edit             *brokerapi.TaskEditRevision `json:"edit,omitempty"`
 	ChatWrite        bool                        `json:"chat_write,omitempty"`
 	Chat             bool                        `json:"chat,omitempty"`
+	ArchiveAt        int64                       `json:"archive_at,omitempty"`
 	KeepOpen         bool                        `json:"keep_open,omitempty"`
 	Report           string                      `json:"report,omitempty"`
 	Tokens           int64                       `json:"tokens,omitempty"`
@@ -162,16 +164,16 @@ func (s *Store) SharedTasks(since time.Time) ([]NetTask, error) {
 // A task sent in an earlier network is left out: its peer id there may
 // name another computer of this one (linkComputer).
 func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, error) {
-	const sharedOpen = `(t.archive_state='' AND COALESCE(t.sender_agent,'')='owner')`
-	rows, err := db.Query(`SELECT t.id,t.project,t.title,t.provider,t.state,t.created_at,COALESCE(t.finished_at,''),t.archive_state='archived', `+sharedOpen+`,t.usage_input+t.usage_output,COALESCE(t.remote_peer,''),
+	const sharedOpen = openConversation
+	rows, err := db.Query(`SELECT t.id,t.project,t.title,t.provider,t.state,t.created_at,COALESCE(t.finished_at,''),t.archive_state='archived',t.sidebar_until, `+sharedOpen+`,t.usage_input+t.usage_output,COALESCE(t.remote_peer,''),
  COALESCE(CASE WHEN launch.kind='launch_observed' THEN launch.text END,
   (SELECT MIN(launched_at) FROM task_runs WHERE task_id=t.id),''),
  COALESCE(launch.created_at,''),
  COALESCE(t.state='running' AND launch.kind='launch_queued',0),
  CASE WHEN t.state='running' AND launch.kind='launch_queued' THEN launch.text ELSE '' END,
  CASE WHEN t.provider='local' AND COALESCE(t.model,'')<>'' THEN t.model ELSE COALESCE(t.ran_model,'') END,t.origin_title_version,t.archive_version,
- `+taskActiveDurationSQL+`,COALESCE(`+taskActiveStartSQL+`,'')
- FROM tasks t LEFT JOIN task_events launch ON t.remote_peer IS NOT NULL AND launch.seq=(
+ `+taskActiveDurationSQL+`,COALESCE(`+taskActiveStartSQL+`,''),`+taskWaitingSinceSQL+`
+ FROM tasks t LEFT JOIN (SELECT seq,kind,text,created_at FROM task_events) launch ON t.remote_peer IS NOT NULL AND launch.seq=(
   SELECT seq FROM task_events WHERE task_id=t.id AND kind IN ('launch_queued','launch_observed') ORDER BY seq DESC LIMIT 1)
  WHERE t.origin_peer IS NULL AND t.hidden_at IS NULL
  AND (t.created_at>=? OR `+sharedOpen+`)
@@ -188,8 +190,8 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 		var t NetTask
 		var received string
 		revision := brokerapi.TaskEditRevision{}
-		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.Archived, &t.KeepOpen, &t.Tokens, &t.RunsOnPeer, &t.StartedAt, &received,
-			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &revision.Title, &revision.Archive, &t.ActiveDurationMS, &t.ActiveStartedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.Archived, &t.ArchiveAt, &t.KeepOpen, &t.Tokens, &t.RunsOnPeer, &t.StartedAt, &received,
+			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &revision.Title, &revision.Archive, &t.ActiveDurationMS, &t.ActiveStartedAt, &t.WaitingSince); err != nil {
 			return nil, err
 		}
 		if t.RunsOnPeer != "" && received != "" {

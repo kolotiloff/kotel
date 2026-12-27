@@ -4,12 +4,67 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
+	"time"
 )
 
 const (
 	archiveStored  = "archived"
 	archiveRemoved = "removed"
 )
+
+// ArchiveDelays holds the computer's preferences for future successful runs.
+type ArchiveDelays struct {
+	Owner       string `json:"owner"`
+	Coordinator string `json:"coordinator"`
+}
+
+func validArchiveDelay(value string) bool {
+	switch value {
+	case "manual", "0", "5", "10", "30", "60":
+		return true
+	}
+	return false
+}
+
+func (s *Store) SetArchiveDelays(owner, coordinator string) error {
+	if !validArchiveDelay(owner) || !validArchiveDelay(coordinator) {
+		return fmt.Errorf("%w: недопустимое время архивации", ErrRejected)
+	}
+	return s.tx(func(tx *sql.Tx) error { return setMeta(tx, "task_archive_delays", owner+","+coordinator) })
+}
+
+func readArchiveDelays(db catalogReader) ArchiveDelays {
+	raw, err := metaValue(db, "task_archive_delays")
+	owner, coordinator, _ := strings.Cut(raw, ",")
+	if err != nil || !validArchiveDelay(owner) || !validArchiveDelay(coordinator) {
+		return ArchiveDelays{Owner: "60", Coordinator: "60"}
+	}
+	return ArchiveDelays{Owner: owner, Coordinator: coordinator}
+}
+
+func (d ArchiveDelays) deadline(sender string, finished time.Time) int64 {
+	delay := d.Coordinator
+	if sender == AudienceOwner {
+		delay = d.Owner
+	}
+	if delay == "manual" {
+		return -1
+	}
+	seconds, _ := strconv.Atoi(delay)
+	return finished.Add(time.Duration(seconds) * time.Second).UnixMilli()
+}
+
+func (t Task) sidebarPlacement() (bool, int64) {
+	if t.archiveState != "" {
+		return false, 0
+	}
+	if t.State == "done" && t.sidebarUntil != 0 {
+		return t.sidebarUntil < 0 || t.sidebarUntil > time.Now().UnixMilli(), t.sidebarUntil
+	}
+	return t.SenderAgent == AudienceOwner, 0
+}
 
 func finishedTask(state string) bool {
 	return state == "done" || state == "failed" || state == "cancelled"
@@ -79,6 +134,7 @@ func changeTaskArchiveTx(tx *sql.Tx, id, action string, expected int64, finished
 func setTaskArchiveTx(tx *sql.Tx, id, project, to string, version int64, remote *netLink) error {
 	// Keep the removed card hidden even if the user launches an older app.
 	if _, err := tx.Exec(`UPDATE tasks SET archive_state=?,archive_version=?,version=version+1,
+ sidebar_until=0,
  hidden_at=CASE WHEN ?='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`,
 		to, version, to, now(), id); err != nil {
 		return err
@@ -110,6 +166,7 @@ func applyTaskMetadata(tx *sql.Tx, from netLink, body netBody) error {
 	// known to have stopped. Record the lifecycle without hiding a live row.
 	var project string
 	err := tx.QueryRow(`UPDATE tasks SET archive_state=?,archive_version=?,version=version+1,
+ sidebar_until=0,
  hidden_at=CASE WHEN ?='removed' AND state IN `+finishedWindowStates+` THEN COALESCE(hidden_at,?) ELSE hidden_at END
  WHERE origin_broker=? AND origin_peer=? AND origin_task=? AND archive_version<? AND archive_state<>'removed' RETURNING project`,
 		body.State, body.ArchiveVersion, body.State, now(), from.broker, from.peer, from.task, body.ArchiveVersion).Scan(&project)

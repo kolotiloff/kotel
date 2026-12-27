@@ -820,17 +820,26 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-work-history-steps { margin-block-start:var(--am-gap-content); color:var(--am-text); }
 #am-concept .am-work-history-steps > :is(.am-rich,.am-chat-status):not(:first-child) { margin-block-start:var(--am-gap-content); }
 #am-concept .am-turn-progress { display:flex; align-items:center; gap:var(--am-gap-control); min-block-size:1lh; }
+/* Move a narrow mask across a second, stationary copy of the label.
+   Opposite transforms cancel on the text, including the ellipsis. */
+#am-concept :is(.am-activity-caption,.am-turn-phase) { position:relative; }
+#am-concept .am-activity-light { display:none; }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  #am-concept .am-activity-sweep {
-    --am-activity-highlight:color-mix(in srgb,var(--am-text) 45%,var(--am-muted));
-    color:transparent;
-    background:linear-gradient(100deg,var(--am-muted) 34%,var(--am-activity-highlight) 44%,var(--am-text) 48% 52%,var(--am-activity-highlight) 56%,var(--am-muted) 66%) 100% 0 / 300% 100% no-repeat;
-    background-clip:text;
-    -webkit-background-clip:text;
-    animation:am-activity-sweep 2.2s linear infinite;
+  #am-concept .am-activity-light {
+    display:block; position:absolute; inset:0; overflow:hidden; pointer-events:none; user-select:none;
+  }
+  #am-concept .am-activity-light > span {
+    display:block;
+    mask-image:linear-gradient(100deg, transparent 4%, black 44% 56%, transparent 96%);
+    animation:am-light-pass 2.2s linear infinite;
+  }
+  #am-concept .am-activity-light > span::before {
+    content:attr(data-caption); display:block; color:var(--am-text);
+    overflow:hidden; text-overflow:ellipsis;
+    animation:am-light-pass 2.2s linear infinite reverse;
   }
 }
-@keyframes am-activity-sweep { to { background-position:0 0; } }
+@keyframes am-light-pass { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
 #am-concept :is(.am-action-label,.am-tool-group-label,.am-work-history > summary) { display:flex; align-items:center; min-width:0; }
 #am-concept .am-tool-timer { margin-inline-start:var(--am-space-1); color:var(--am-muted); }
 #am-concept :is(.am-activity-chevron,.am-action-label > .am-bad-text) { margin-inline-start:var(--am-space-1); }
@@ -902,6 +911,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-compose-entry { --am-compose-entry-start:var(--am-space-2); }
 #am-concept .am-compose-entry:has(> :is(.am-dictation-display:not([hidden]),#task-draft-sending:not(:empty),#answer-sending:not(:empty))) > textarea { opacity:0; }
 #am-concept :is(#task-draft-sending,#answer-sending) { position:absolute; inset-inline:var(--am-compose-entry-start) 0; inset-block-start:calc((var(--am-control) - 1lh) / 2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+/* Reuse the attachment slot for cancel during capture and recognition. */
+#am-concept .am-compose-field:has(> .am-compose-entry > .am-dictation-display:not([hidden])) > :is(#task-draft-add,#answer-add,#team-chat-add) { display:none; }
 #am-concept .am-dictation-display {
   position:absolute; inset-inline:0; inset-block-end:0; display:flex; align-items:center;
   gap:var(--am-gap-control); min-block-size:var(--am-control);
@@ -1150,6 +1161,27 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-sidebar-task > .am-sidebar-task-meta { display:flex; align-items:center; gap:0; }
 #am-concept .am-sidebar-caption > [data-elapsed-from] { flex:none; }
 #am-concept .am-sidebar-status { flex:none; max-width:50%; }
+#am-concept .am-sidebar-identity:has(.am-timed-status) { container:task-timing / inline-size; }
+#am-concept .am-sidebar-status.am-timed-status { display:flex; max-width:none; white-space:pre; }
+#am-concept .am-timed-status > :nth-child(2) { overflow:hidden; text-overflow:ellipsis; }
+#am-concept .am-timed-status > [data-elapsed-from] { flex:none; }
+#am-concept .am-wait-icon { display:none; }
+#am-concept .am-wait-icon svg { width:var(--am-task-provider-size); height:var(--am-task-provider-size); fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+@container task-timing (width < 16em) {
+  #am-concept .am-sidebar-identity:has(.am-wait-icon) > :first-child:not(.am-sidebar-caption),
+  #am-concept .am-sidebar-caption:has(.am-wait-icon) .am-sidebar-model,
+  #am-concept .am-timed-status:has(.am-wait-icon) > :first-child { display:none; }
+  #am-concept .am-sidebar-status:has(.am-wait-icon) { flex-shrink:1; }
+}
+@container task-timing (width < 11em) {
+  #am-concept .am-wait-minutes { display:none; }
+  #am-concept .am-timed-status:has(.am-wait-icon) > :nth-child(2) { display:none; }
+  #am-concept .am-wait-icon { display:flex; flex:none; align-items:center; }
+  #am-concept .am-sidebar-identity > :first-child:not(.am-sidebar-caption),
+  #am-concept .am-sidebar-model, #am-concept .am-timed-status > :first-child { display:none; }
+  #am-concept .am-sidebar-status.am-timed-status { flex-shrink:1; }
+}
+#am-concept .am-sidebar-caption [data-elapsed-from] { font-variant-numeric:tabular-nums; }
 #am-concept .am-sidebar-status:has(.am-sidebar-duration) { display:flex; white-space:pre; flex-shrink:1; min-width:min-content; }
 #am-concept .am-sidebar-task-meta > :first-child:not(.am-provider-icon) { flex:none; max-width:40%; white-space:pre; }
 #am-concept .am-sidebar-task-meta > :first-child:not(.am-provider-icon),
@@ -1877,7 +1909,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-model-group-title .am-provider-icon,
 #am-concept .am-model-group-title svg { width:var(--am-space-4); height:var(--am-space-4); }
 #am-concept .am-model-group:not([hidden]) ~ .am-model-group:not([hidden]) { border-block-start:1px solid var(--am-menu-line); }
-#am-concept .am-compose-field > :is(#task-draft-add,#answer-add):not([hidden]) ~ .am-compose-entry { --am-compose-entry-start:0px; }
+#am-concept .am-compose-field > :is(#task-draft-add,#answer-add,#team-chat-add):not([hidden]) ~ .am-compose-entry { --am-compose-entry-start:0px; }
 #am-concept .am-compose-field > :is(#task-draft-add,#answer-add):not([hidden]) ~ textarea,
 #am-concept .am-compose-field > .am-compose-entry > textarea { padding-inline-start:var(--am-compose-entry-start, 0px); }
 #am-concept .am-context-menu > button.am-select-option { width:100%; text-align:start; }

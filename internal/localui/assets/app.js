@@ -34,7 +34,7 @@ window.kotelWindowReady=(async () => {
       const state=anchor.querySelector('.am-sidebar-status');
       const duration=state?.querySelector('.am-sidebar-duration');
       if(label&&(label.querySelector('[data-compact]')||label.scrollHeight>label.clientHeight||model?.scrollWidth>model?.clientWidth||
-          state?.scrollWidth>state?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
+          state?.scrollWidth>state?.clientWidth||state?.querySelector('.am-wait-icon')?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
         return title+'\n'+label.textContent;
     }
     if(caption&&caption.scrollWidth>caption.clientWidth)
@@ -1052,16 +1052,39 @@ window.kotelWindowReady=(async () => {
   }
   const workedMinutes=t=>Number.isFinite(t.active_duration_ms)?durationMinutes(t.active_duration_ms):'';
   const activeTiming=t=>!t.pending_launch&&Number.isFinite(Date.parse(t.active_started_at))?t:null;
-  function elapsedMinutes(from,base,now=Date.now()){
-    return durationMinutes(base+Math.max(0,now-Date.parse(from)));
+  function elapsedText(from,base,now=Date.now()){
+    const ms=base+Math.max(0,now-Date.parse(from));
+    return ms<60000?Math.floor(ms/1000)+tr(' с'):durationMinutes(ms);
   }
   function elapsedLabel(t,prefix='',cls=''){
-    const base=t.active_duration_ms??0;
-    const label=el('span',prefix+elapsedMinutes(t.active_started_at,base),cls);
-    label.dataset.elapsedFrom=t.active_started_at;
+    return elapsedSince(t.active_started_at,t.active_duration_ms??0,prefix,cls);
+  }
+  function elapsedSince(from,base=0,prefix='',cls=''){
+    const label=el('span',undefined,cls);
+    label.dataset.elapsedFrom=from;
     label.dataset.elapsedBase=base;
     label.dataset.elapsedPrefix=prefix;
+    if(cls==='am-status-wait')label.dataset.waiting='';
+    updateElapsed(label,Date.now());
     return label;
+  }
+  function updateElapsed(label,now){
+    const {elapsedPrefix:prefix,elapsedFrom:from,elapsedBase:base}=label.dataset;
+    if(label.hasAttribute('data-waiting')){
+      // Show whole elapsed units. The narrow sidebar can omit trailing
+      // minutes without losing them in the task tooltip.
+      const seconds=Math.max(0,Math.floor((now-Date.parse(from))/1000));
+      const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+      const main=prefix+(hours?hours+tr(' ч'):minutes?minutes+tr(' мин'):seconds+tr(' с'));
+      const tail=hours&&minutes%60?' '+minutes%60+tr(' мин'):'';
+      if(label.textContent!==main+tail){
+        label.textContent=main;
+        if(tail)label.append(el('span',tail,'am-wait-minutes'));
+      }
+      return;
+    }
+    const text=prefix+elapsedText(from,Number(base),now);
+    if(text!==label.textContent)label.textContent=text;
   }
   const taskStart=t=>t.started_at||t.created_at;
   const waitingForStartTime=t=>!t.started_at&&t.state==='running'&&(t.worker_observed||t.remote?.worker==='running');
@@ -1185,10 +1208,10 @@ window.kotelWindowReady=(async () => {
           return t.waits_for_lock?[tr('Ожидает ресурс'),'am-status-wait',t.waits_for_lock]:[tr('Ждёт запуска'),'am-status-wait'];
         }
         const timing=activeTiming(t);
-        return timing?[tr('Работает ')+elapsedMinutes(t.active_started_at,t.active_duration_ms??0),'am-status-run','',timing]:[tr('Работает'),'am-status-run'];
+        return timing?[tr('Работает ')+elapsedText(t.active_started_at,t.active_duration_ms??0),'am-status-run','',timing]:[tr('Работает'),'am-status-run'];
       case 'waiting_owner':return [tr('Ждёт вашего ответа'),'am-status-wait'];
       case 'waiting_coordinator':return [tr('Ждёт ответа координатора'),'am-status-wait'];
-      case 'done':return [worked?tr('Работал ')+worked:tr('Завершена'),'am-muted'];
+      case 'done':return [worked?tr('Работал ')+worked:tr('Завершено'),'am-muted'];
       case 'failed':return failureStatus(t)||[worked?tr('Ошибка через ')+worked:tr('Завершилась ошибкой'),'am-status-bad'];
       case 'interrupted':return [tr('Прервана'),'am-status-bad',connectionTimestamp(end)];
       case 'blocked':return [tr('Заблокирована'),'am-status-bad'];
@@ -1211,7 +1234,12 @@ window.kotelWindowReady=(async () => {
   // one is stopped first. Another computer's task can also go when that
   // computer is out of contact, since its last state is stale.
   const finishedStates=['done','failed','cancelled'];
-  const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!task.keep_open);
+  // The issuing computer fixes the deadline at successful completion.
+  // Expiry only moves a row. It must never submit a manual archive edit.
+  const staysInSidebar=t=>!t.archived&&t.keep_open&&
+    !(t.state==='done'&&t.archive_at>0&&t.archive_at<=Date.now());
+  const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!staysInSidebar(task));
+  let nextArchiveAt=Infinity;
   function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t,p);}
   function isRetainedSharedTask(t,p){return !!p?.retained_tasks&&Object.hasOwn(p.retained_tasks,t.id);}
   function sharedStatusUnknown(t,p){return t.state==='running'&&isRetainedSharedTask(t,p)&&!sharedWorkerRunning(t,p);}
@@ -1460,7 +1488,7 @@ window.kotelWindowReady=(async () => {
     syncPaneExpansion();
     if(wasHidden!==primary.hidden){
       startWindowWatch();
-      if(!primary.hidden&&selectedTask&&!draftOpen&&!windowWatch)loadFeed();
+      if(!document.hidden&&!primary.hidden&&selectedTask&&!draftOpen&&!windowWatch)loadFeed();
     }
   }
   function activatePane(pane){
@@ -2122,7 +2150,7 @@ window.kotelWindowReady=(async () => {
     window.kotelDesktopDictation=window.createDesktopDictation(token);
   const desktopDictation=(paneHost||window).kotelDesktopDictation;
   const dictationBridge=nativeHandlers?.composerDictation||desktopDictation;
-  let composerDictation=null,conversationAudio=null;
+  let composerDictation=null,conversationAudio=null,teamChat;
   function sidebarProjects(){
     return sidebarProject?[sidebarProject]:(view?.projects||[]).map(entry=>entry.name);
   }
@@ -2130,18 +2158,22 @@ window.kotelWindowReady=(async () => {
     if(sidebarRequest||!online||(document.hidden&&!conversationAudio?.watch))return;
     const names=(conversationAudio?.watch?(view?.projects||[]).map(entry=>entry.name):sidebarProjects()).filter(name=>name!==project),scope=names.map(taskWindowQuery);
     if(!names.length)return;
+    let changed=false;
     sidebarRequest=Promise.allSettled(names.map(async(name,index)=>{
       const query=new URLSearchParams(scope[index]);
       query.set('history','1');
       const snapshot=await api('/api/project-activity?'+query,4500);
       if(snapshot.project!==name||taskWindowQuery(name)!==scope[index])return;
-      sidebarSnapshots.set(name,{snapshot,scope:scope[index]});
       conversationAudio?.observe(snapshot);
+      const previous=sidebarSnapshots.get(name);
+      if(previous?.scope===scope[index]&&JSON.stringify(snapshot)===JSON.stringify(previous.snapshot))return;
+      sidebarSnapshots.set(name,{snapshot,scope:scope[index]});
+      changed=true;
       syncTaskHistory(snapshot);
     }));
     await sidebarRequest;
     sidebarRequest=null;
-    renderMachines();renderTaskList();
+    if(changed){renderMachines();renderTaskList();}
   }
   function projectOptions(select,options,value,disabled=false){
     if(select.options.length!==options.length||options.some(([value,label,,hint,route,cloud],i)=>
@@ -2968,7 +3000,7 @@ window.kotelWindowReady=(async () => {
     };
     icons.append(
       roleIcon(tr('сервер'),serverRole.title,['M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01']),
-      roleIcon(tr('координатор'),coordinatorRole.title,['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3'])
+      roleIcon(tr('координатор'),coordinatorRole.title,coordinatorIconPaths)
     );
     group.append(icons);
     const compact=el('span',undefined,'am-machine-role-option am-machine-role-icons');compact.dataset.form='mark';
@@ -3211,6 +3243,7 @@ window.kotelWindowReady=(async () => {
       loadProjectActivity();
     }
   }
+  const coordinatorIconPaths=['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3'];
   const sidebarShortNames={'OpenAI API':'OpenAI','Google Antigravity':'Antigravity','Claude Code':'Claude','Grok Build':'Grok'};
   // Preserve the full text for tooltips and accessibility. Measure the actual
   // text and caption, so longer times and changes of font also update the fit.
@@ -3235,7 +3268,7 @@ window.kotelWindowReady=(async () => {
       const selection=peer?{peer:peer.peer,id:t.id}:null;
       const selected=paneActive?!selection&&paneActive.project===name&&paneActive.id===t.id:
         name===project&&(selection?selectedShared?.peer===selection.peer&&selectedShared?.id===selection.id:t.id===selectedTask);
-      if(finishedStates.includes(t.state)){
+      if(finishedStates.includes(t.state)&&!(t.state==='done'&&t.archive_at>0)){
         finished++;
         if(finished>limit&&(draftOpen||!selected)){hidden++;continue;}
       }
@@ -3277,8 +3310,24 @@ window.kotelWindowReady=(async () => {
       captionLine.append(modelLabel);
       identity.append(captionLine);
       appendTaskIdentity(meta,t,identity,peer);
+      const waiting=color==='am-status-wait'&&(t.state==='waiting_owner'||t.state==='waiting_coordinator')&&!stopProgress(t);
       if(running){
         if(timer)captionLine.append(elapsedLabel(timer,', '));
+      }else if(waiting||(t.state==='done'&&t.archive_at)){
+        const suffix=el('span',undefined,'am-sidebar-status am-timed-status');
+        const text=waiting?(t.state==='waiting_owner'?tr('Ждёт вас'):tr('Ждёт координатора')):tr('Завершено');
+        const tone=waiting?color:'';
+        const from=waiting?t.waiting_since:t.archive_at>0?t.finished_at:null;
+        suffix.append(el('span',', '),el('span',text,tone));
+        if(waiting){
+          const icon=el('span',undefined,'am-wait-icon am-status-wait');
+          icon.setAttribute('role','img');
+          icon.setAttribute('aria-label',status);
+          icon.append(svgIcon(t.state==='waiting_owner'?['M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1']:coordinatorIconPaths));
+          suffix.append(icon);
+        }
+        if(from&&Number.isFinite(Date.parse(from)))suffix.append(elapsedSince(from,0,' ',tone));
+        captionLine.append(suffix);
       }else{
         const worked=workedMinutes(t);
         const label=el('span',status,color);
@@ -3298,7 +3347,7 @@ window.kotelWindowReady=(async () => {
         heading.classList.toggle('am-coordinator-running',coordinating);
         const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
         mark.setAttribute('role','img');mark.setAttribute('aria-label',tr('Координатор'));
-        mark.append(svgIcon(['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3']));
+        mark.append(svgIcon(coordinatorIconPaths));
         heading.append(title,mark);
         row.append(heading);
       }else row.append(title);
@@ -3381,7 +3430,12 @@ window.kotelWindowReady=(async () => {
     collectNotices();
     pickedComputers=new Set();
     const live=$('machines'),box=live.cloneNode(false),busyTasks=busyTasksByComputer(view?.project===project?view:null);
+    const previousArchiveAt=nextArchiveAt;
     const sidebarTasks=taskSidebarPreview?currentTasksByComputer():null;
+    nextArchiveAt=Infinity;
+    if(sidebarTasks)for(const rows of sidebarTasks.values()){
+      for(const {t} of rows)if(t.state==='done'&&t.archive_at>0)nextArchiveAt=Math.min(nextArchiveAt,t.archive_at);
+    }
     const projectFirst=['project','project-computer'].includes(groupSelect.value);
     const projectActivity=splitProjects.map(name=>{
       const snapshot=view?.project===name?view:auxActivity?.project===name?auxActivity:null;
@@ -3600,6 +3654,13 @@ window.kotelWindowReady=(async () => {
     }
     placeLocalParts();
     renderDeviceMenuFooter();
+    // A roster update can beat the clock tick. Move the row into history
+    // in the same draw that removes it from the sidebar.
+    if(previousArchiveAt<nextArchiveAt&&previousArchiveAt<=Date.now()){
+      renderTaskList();
+      const selected=selectedShared?sharedSelection()?.t:selectedTaskRow();
+      if(selected?.state==='done'&&selected.archive_at>0&&selected.archive_at<=Date.now())$('thread').classList.add('am-archive-thread');
+    }
     // T-271: only the highlighted card shows the chosen computer, so a
     // computer that left the list no longer filters anything.
     if(computerFilter&&!pickedComputers.has(computerFilter))queueMicrotask(()=>{if(computerFilter&&!pickedComputers.has(computerFilter))clearComputer();});
@@ -3899,7 +3960,7 @@ window.kotelWindowReady=(async () => {
       }
       if(needsDecision(it))groups.attention.push(it);
       else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t,it.peer)))groups.planned.push(it);
-      else if(activeStates.includes(it.t.state)||it.t.keep_open&&finishedStates.includes(it.t.state))groups.active.push(it);
+      else if(activeStates.includes(it.t.state)||staysInSidebar(it.t)&&finishedStates.includes(it.t.state))groups.active.push(it);
       else groups.done.push(it);
     }
     return groups;
@@ -4833,8 +4894,8 @@ window.kotelWindowReady=(async () => {
   }
   function closeTaskDraft(){
     draftAttachmentContext++;
-    composerDictation?.cancel();
     draftOpen=false;
+    composerDictation?.sync($('task-draft-text'));
     // The same action may select another task or project before it returns.
     queueMicrotask(startWindowWatch);
     $('task-new').setAttribute('aria-expanded','false');
@@ -6589,10 +6650,8 @@ window.kotelWindowReady=(async () => {
     // T-275: a hidden window draws nothing; it catches up when shown.
     if(document.hidden)return;
     const now=Date.now();
-    for(const label of root.querySelectorAll('[data-elapsed-from]')){
-      const text=label.dataset.elapsedPrefix+elapsedMinutes(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
-      if(text!==label.textContent)label.textContent=text;
-    }
+    if(now>=nextArchiveAt)renderMachines();
+    for(const label of root.querySelectorAll('[data-elapsed-from]'))updateElapsed(label,now);
     if(transferDialog.open)updateTransferTime(now);
     const thread=$('thread');
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
@@ -7297,6 +7356,20 @@ window.kotelWindowReady=(async () => {
       else host.insertBefore(child,cursor);
     }
   }
+  function activityCaption(text,cls,active){
+    const label=el('span',text,cls);
+    if(active){
+      // Keep exactly one readable, selectable label. Clip the moving layer
+      // separately so it never changes the label's measured overflow.
+      const light=el('span',undefined,'am-activity-light');
+      light.setAttribute('aria-hidden','true');
+      const mask=el('span');
+      mask.dataset.caption=text;
+      light.append(mask);
+      label.append(light);
+    }
+    return label;
+  }
   function keepFeedContent(previous,next){
     if(previous.tagName!==next.tagName)return false;
     if(window.taskFiles?.sameHTMLPreviewContent(previous,next))return true;
@@ -7313,8 +7386,8 @@ window.kotelWindowReady=(async () => {
       if(mark&&!nextMark)mark.remove();
       else if(!mark&&nextMark)previous.insertBefore(nextMark,label);
       label.className=next.lastElementChild.className;
-      if(label.textContent!==next.lastElementChild.textContent){
-        label.textContent=next.lastElementChild.textContent;
+      if(!label.isEqualNode(next.lastElementChild)){
+        label.replaceChildren(...next.lastElementChild.childNodes);
         label.getAnimations?.().forEach(animation=>animation.cancel());
         if(!matchMedia('(prefers-reduced-motion:reduce)').matches)
           label.animate?.([{opacity:.25},{opacity:1}],{duration:150,easing:'ease-out'});
@@ -7339,8 +7412,8 @@ window.kotelWindowReady=(async () => {
           const heading=old.querySelector('.am-tool-group-title'),updated=child.querySelector('.am-tool-group-title');
           const title=heading.firstElementChild,newTitle=updated.firstElementChild;
           title.className=newTitle.className;
-          if(title.textContent!==newTitle.textContent){
-            title.textContent=newTitle.textContent;
+          if(title.textContent!==newTitle.textContent||title.childElementCount!==newTitle.childElementCount){
+            title.replaceChildren(...newTitle.childNodes);
             if(streamMotion())title.animate?.([{opacity:.45},{opacity:1}],{duration:150,easing:'ease-out'});
           }
           if(newTitle.hasAttribute('role'))title.setAttribute('role','status');
@@ -7388,7 +7461,7 @@ window.kotelWindowReady=(async () => {
     return false;
   }
   function streamMotion(){
-    return matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
+    return !document.hidden&&matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
   }
   const streamGraphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
   let streamTypingFrame=0,streamTyping=[];
@@ -7495,14 +7568,26 @@ window.kotelWindowReady=(async () => {
     previous.className=next.className;
     return true;
   }
+  let meterSignature='',lastHarnessTiming='';
   function renderFeed(t,prependHistory=false){
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const pendingStatus=t.pending_launch?taskStatus(t)[0]:'';
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);
+    // A server cursor covers the item sequence and structure revision.
+    // Older clients without versioned history still need content comparison.
+    const transcript=feed.history_version?[feed.history_version,feed.history_before]:
+      feed.cursor?['live',feed.cursor]:feed.items;
+    const content=taskSidebarPreview?{...t,usage:undefined,context_window:undefined,telemetry:undefined,
+      quiet:t.quiet?{...t.quiet,live_tokens:undefined}:t.quiet}:t;
+    const signature=JSON.stringify([content,feed.task.created_at,feed.task.started_at,transcript,online,coordinatorComputer,pendingStatus]);
+    const meters=taskSidebarPreview?JSON.stringify([t.usage,t.context_window,t.telemetry,t.quiet?.live_tokens]):'';
     if(signature===feedSignature){
+      if(taskSidebarPreview&&meters!==meterSignature){
+        renderComposerTokens({...t,harnessTiming:lastHarnessTiming},taskModelLabel(t),!$('compose').hidden);
+        meterSignature=meters;
+      }
       // A poll can replace the response without changing the visible text.
       // Keep the snapshot current so later scroll events save the position.
       const recent=recentTaskFeeds.get(t.id);
@@ -7630,11 +7715,12 @@ window.kotelWindowReady=(async () => {
             label=actionSummary(tools.counts)||label;
           }
           const heading=el('span',undefined,'am-tool-group-title');
-          const caption=el('span',label,'am-activity-caption'+(liveCommand&&tools.current?' am-activity-sweep':''));
-          if(liveCommand&&tools.current)caption.setAttribute('role','status');
+          const currentCommand=liveCommand&&tools.current;
+          const caption=activityCaption(label,'am-activity-caption',currentCommand);
+          if(currentCommand)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
-          if(start&&liveCommand&&tools.current){
+          if(start&&currentCommand){
             const timer=el('span',undefined,'am-tool-timer');
             timer.dataset.commandStart=start;
             updateCommandTimer(timer,Date.now());
@@ -8069,6 +8155,8 @@ window.kotelWindowReady=(async () => {
       showComposerRoute($('answer-project'),closedProjectFolder,projectTitle(name),t.folder||projectTitle(name));
       showComposerRoute($('answer-computer'),serverIconPaths,computerName(computer)||t.remote?.name||computer);
       renderComposerTokens({...t,harnessTiming},displayModel,!compose.hidden);
+      meterSignature=meters;
+      lastHarnessTiming=harnessTiming;
       $('answer-context').hidden=false;
     }
     box.disabled=!canDraft;
@@ -8110,7 +8198,7 @@ window.kotelWindowReady=(async () => {
   }
   function turnProgress(t,lastKind,commandVisible,hasOutput,quiet,waitingQuestion){
     if(!activeStates.includes(t.state)||taskUnreachable(t)||(waitingQuestion&&!stopProgress(t)))return null;
-    let text,working=false,thinking=false;
+    let text,working=false;
     if(!online)text=tr('Клиент недоступен');
     else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch){
       const [status,style]=taskStatus(t);
@@ -8124,18 +8212,16 @@ window.kotelWindowReady=(async () => {
     }else{
       working=true;
       if(commandVisible||lastKind==='text_delta'||quiet&&!quiet.hidden)return null;
-      if(lastKind==='thinking_start'){
-        text=tr('Размышляю');
-        thinking=true;
-      }else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
+      if(lastKind==='thinking_start')text=tr('Размышляю');
+      else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
       else if(t.agent==='local'&&lastKind==='command_end')text=tr('Ожидаем ответ');
       else if(hasOutput)return null;
       else text=tr('Ожидаем ответ');
     }
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
-    if(thinking)progress.append(activityMark());
-    const phase=el('span',text,'am-turn-phase'+(working?' am-activity-sweep':''));
+    if(working&&lastKind==='thinking_start')progress.append(activityMark());
+    const phase=activityCaption(text,'am-turn-phase',working);
     phase.dataset.tooltip='';
     progress.append(phase);
     progress.setAttribute('role','status');
@@ -9296,7 +9382,13 @@ window.kotelWindowReady=(async () => {
   }
   function render(){
     renderComputerLabels();
-    renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();autoCheck();updateSetupWorkspace();
+    syncArchiveSettings();
+    renderProjects();renderMachines();renderTaskList();renderThread();
+    // Opening the Agents tab rebuilds its cards from the current snapshot.
+    // Permission controls and open setup dialogs still need live changes.
+    if(tab==='agents'||!$('agents').childElementCount||$('window-setup-dialog')?.open||$('agent-setup').open)renderAgents();
+    else renderPermissions();
+    renderProjectPage();autoCheck();updateSetupWorkspace();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
   let feedRequest=0,feedInFlight=null,localHistory=null,chatOpenFailure=null,openingChat=null;
@@ -9381,7 +9473,7 @@ window.kotelWindowReady=(async () => {
           if(!full)return await loadFeed(true);
           throw Error('incomplete task transcript');
         }
-        f.items=[...previous.items,...f.items];
+        f.items=f.items.length?previous.items.concat(f.items):previous.items;
       }
       chatOpenFailure=null;feed=f;renderThread();
       return true;
@@ -9413,10 +9505,19 @@ window.kotelWindowReady=(async () => {
     if(windowWatch?.scope===windowWatchScope())return;
     if(feed?.task.id===selectedTask&&(feed.task.state==='running'||selectedTaskRow()?.state==='running'))loadFeed();
   }
+  // Keep project events for background notifications, but leave the
+  // transcript at its last cursor until the window is visible again.
   function windowWatchScope(){return new URLSearchParams({project,task:visibleFeedTask()}).toString();}
+  function activeWatchScope(){return document.hidden?new URLSearchParams({project,task:''}).toString():windowWatchScope();}
+  document.addEventListener('visibilitychange',()=>{
+    if(paneHost)return; // The parent already suspends embedded panes.
+    if(document.hidden)finishStreamTyping();
+    startWindowWatch();
+    if(!document.hidden&&!windowWatch&&visibleFeedTask())refresh();
+  });
   function startWindowWatch(){
     if(!view?.change_watch||Date.now()<watchRetryAt||(paneHost&&!embeddedChatVisible))return;
-    const scope=windowWatchScope();
+    const scope=activeWatchScope();
     if(windowWatch?.scope===scope)return;
     windowWatch?.controller.abort();
     const watch={scope,controller:new AbortController()};
@@ -9426,24 +9527,25 @@ window.kotelWindowReady=(async () => {
   async function watchWindow(watch){
     let current=null;
     try{
-      while(windowWatch===watch&&windowWatchScope()===watch.scope){
+      while(windowWatch===watch&&activeWatchScope()===watch.scope){
         const q=new URLSearchParams(watch.scope);
         if(current){q.set('window',current.window);q.set('feed',current.feed);}
         const requestTimer=setTimeout(()=>watch.controller.abort(),16000);
         let next;
         try{next=await api('/api/window-changes?'+q,16000,watch.controller.signal);}
         finally{clearTimeout(requestTimer);}
-        if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
+        if(windowWatch!==watch||activeWatchScope()!==watch.scope)break;
         if(typeof next.window!=='string'||typeof next.feed!=='string')throw Error('invalid window revision');
         const task=selectedTaskRow();
-        const changedFeed=q.get('task')&&(current?next.feed!==current.feed:task&&!finishedStates.includes(task.state));
+        const catchingUp=feed?.task&&feed.task.id===selectedTask&&!finishedStates.includes(feed.task.state);
+        const changedFeed=q.get('task')&&(current?next.feed!==current.feed:catchingUp||task&&!finishedStates.includes(task.state));
         const changedWindow=!current||next.window!==current.window;
         if(changedFeed&&view?.project===project){
           const loaded=await loadFeed();
-          if(loaded===false&&windowWatch===watch&&windowWatchScope()===watch.scope)throw Error('feed unavailable');
+          if(loaded===false&&windowWatch===watch&&activeWatchScope()===watch.scope)throw Error('feed unavailable');
         }
-        if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
-        if(changedWindow&&await refresh(false)===false)throw Error('window unavailable');
+        if(windowWatch!==watch||activeWatchScope()!==watch.scope)break;
+        if(changedWindow&&await refresh(false,query=>readWatchSnapshot(query,next.window))===false)throw Error('window unavailable');
         current=next;
       }
     }catch(_){
@@ -9452,6 +9554,19 @@ window.kotelWindowReady=(async () => {
       if(windowWatch===watch){windowWatch=null;startWindowWatch();}
     }
   }
+  // Coalesce overlapping pane reads only for the same project, filters,
+  // history version and committed window revision. Keep feed reads independent.
+  const pendingWindows=new Map();
+  function readWatchSnapshot(query,revision){
+    if(paneHost?.messengerWatchSnapshot)return paneHost.messengerWatchSnapshot(query,revision);
+    if(!taskPanes.size||typeof structuredClone!=='function')return api('/api/window?'+query);
+    const key=JSON.stringify([query,revision]);
+    if(!pendingWindows.has(key)){
+      pendingWindows.set(key,api('/api/window?'+query).finally(()=>pendingWindows.delete(key)));
+    }
+    return pendingWindows.get(key).then(data=>structuredClone(data));
+  }
+  if(!paneHost)window.messengerWatchSnapshot=readWatchSnapshot;
   // The recovery poll can be shared across visible chats. Keep watcher
   // events, task feeds and explicit refreshes independent of this one tick.
   function pollWindowViews(){
@@ -9540,7 +9655,7 @@ window.kotelWindowReady=(async () => {
       // Nothing chosen yet (the first start, or the chosen task went away):
       // show the top task instead of an empty conversation.
       if(!selectedTask&&!selectedShared&&tab==='tasks'&&view?.project)openTopTask(true);
-      if(visibleFeedTask()){
+      if(!document.hidden&&visibleFeedTask()){
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
         const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
         const rejected=chatOpenFailure?.rejected&&chatOpenFailure.scope===windowWatchScope();
@@ -11462,7 +11577,9 @@ window.kotelWindowReady=(async () => {
         }else if(tabs&&tabs.offsetParent){const r=tabs.getBoundingClientRect();zones.push(new DOMRect(r.left,0,r.width,r.bottom));}
         if(side){const r=side.getBoundingClientRect(),first=side.firstElementChild?.getBoundingClientRect();zones.push(new DOMRect(r.left,r.top,r.width,Math.max(16,(first?first.top:r.top+40)-r.top)));}
         if(navToggle?.offsetWidth)holes.push(navToggle.getBoundingClientRect());
-        for(const parent of [tabs,side,toolbar,...paneHeaders])for(const node of parent?parent.querySelectorAll(titleInteractive):[]){
+        const chatHeader=root.querySelector('#team-chat:not(.am-team-floating) > header');
+        if(chatHeader?.offsetWidth)zones.push(chatHeader.getBoundingClientRect());
+        for(const parent of [tabs,side,toolbar,chatHeader,...paneHeaders])for(const node of parent?parent.querySelectorAll(titleInteractive):[]){
           const r=node.getBoundingClientRect();
           if(r.width&&r.height&&zones.some(z=>r.left<z.right&&r.right>z.left&&r.top<z.bottom&&r.bottom>z.top))holes.push(r);
         }
@@ -11472,17 +11589,20 @@ window.kotelWindowReady=(async () => {
         [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
       // The team drawer overlays task panes. Let WebKit handle files dropped there.
       const drawer=$('team-chat');
-      if(drawer&&!drawer.hidden){
-        const edge=drawer.getBoundingClientRect().left;
-        for(const rect of fileDrop)rect.width=Math.max(0,Math.min(rect.right,edge)-rect.left);
-      }
-      const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
+      const chatArea=drawer&&!drawer.hidden?[drawer.getBoundingClientRect()]:[];
+      if(drawer?.classList.contains('am-team-floating'))holes.push(...chatArea);
+      const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),chatArea:chatArea.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };
     const later=()=>{if(!queued){queued=true;requestAnimationFrame(send);}};
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
-    if($('team-chat'))new ResizeObserver(later).observe($('team-chat'));
+    const drawer=$('team-chat');
+    if(drawer){
+      new ResizeObserver(later).observe(drawer);
+      new MutationObserver(later).observe(drawer.querySelector('header'),{subtree:true,childList:true,attributeFilter:['hidden']});
+      drawer.addEventListener('chatmove',later);
+    }
     const layout=$('task-layout');
     new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file','data-pane-expanded']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
@@ -12065,6 +12185,48 @@ window.kotelWindowReady=(async () => {
   const resumeSpeechPaths=['M8 5v14l11-7z'];
   const settingsBody=settingsDialog.querySelector('.am-dialog-body');
   const preferencesPanel=settingsBody.querySelector('.am-prefs');
+  let syncArchiveSettings=()=>{};
+  function archiveSettings(panel){
+    const group=el('section',undefined,'am-card');
+    const fields=el('div',undefined,'am-prefs');
+    group.hidden=true;
+    group.append(el('h3',tr('Архивация завершённых задач'),'am-settings-card-title'),fields);
+    panel.append(group);
+    const options=[['0',tr('Сразу')],['5',tr('Через 5 секунд')],['10',tr('Через 10 секунд')],
+      ['30',tr('Через 30 секунд')],['60',tr('Через минуту')],['manual',tr('Вручную')]];
+    let saving=false;
+    const selects={};
+    for(const [key,title] of [['coordinator',tr('Задачи координатора')],['owner',tr('Мои задачи')]]){
+      const row=el('div',undefined,'am-theme-setting');
+      const label=el('label',title),select=el('select');
+      select.id=label.htmlFor='archive-delay-'+key;
+      for(const [value,text] of options)select.add(new Option(text,value));
+      selects[key]=select;
+      row.append(label,select);fields.append(row);
+      enhanceSelect(select);
+      select.onchange=async()=>{
+        if(saving||!view?.archive_delays)return;
+        const delays={owner:selects.owner.value,coordinator:selects.coordinator.value};
+        saving=true;syncArchiveSettings();
+        try{
+          await postAPI('/api/task-archive-delays',delays);
+          view.archive_delays=delays;
+        }catch(error){showError(error);}
+        finally{saving=false;syncArchiveSettings();void refresh();}
+      };
+    }
+    syncArchiveSettings=()=>{
+      group.hidden=!view?.archive_delays;
+      if(group.hidden)return;
+      let changed=false;
+      for(const [key,select] of Object.entries(selects)){
+        const value=view.archive_delays[key];
+        if(!saving&&select.value!==value){select.value=value;changed=true;}
+        if(select.disabled!==saving){select.disabled=saving;changed=true;}
+      }
+      if(changed)syncSelects();
+    };
+  }
   if(taskSidebarPreview){
     const dialog=settingsDialog;
     const panel=el('div',undefined,'am-settings');
@@ -12102,7 +12264,10 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)window.initTeamChat?.({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
+    if(!paneHost)teamChat=window.initTeamChat?.({
+      syncDictation:input=>composerDictation?.sync(input),
+      finishDictation:input=>composerDictation?.finishFor(input),
+      activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
@@ -12133,6 +12298,7 @@ window.kotelWindowReady=(async () => {
     sections.append(sectionsBottom);
     layout.append(sections,views);
     settingsBody.replaceWith(layout);
+    if(!paneHost)archiveSettings(panel);
     dialog.classList.add('am-settings-wide');
     // Reuse the sidebar, including platform-specific sections, in the drawer.
     const title=$('settings-title'),wideTitle=title.textContent;
@@ -12562,6 +12728,7 @@ window.kotelWindowReady=(async () => {
     function context(target){
       const input=target.input;
       if(tab!=='tasks'||input.disabled||input.readOnly||input.closest('[hidden],[inert]'))return '';
+      if(input===teamChat?.input)return teamChat.dictationKey();
       if(input.id==='task-draft-text'){
         return draftOpen&&!draftSending?JSON.stringify(['draft',...['project','computer','model'].map(key=>$('task-draft-'+key).value)]):'';
       }
@@ -12592,7 +12759,8 @@ window.kotelWindowReady=(async () => {
           target.status.hidden=true;
         },noticeDuration);
       }
-      if(target.input.id==='task-draft-text')renderDraftAction();
+      if(target.input===teamChat?.input)teamChat.setDictating(pressed);
+      else if(target.input.id==='task-draft-text')renderDraftAction();
       else renderAnswerAction();
     }
     function paintLevel(target,level){
@@ -12614,8 +12782,9 @@ window.kotelWindowReady=(async () => {
       paint(target);
       send('cancel',id);
     }
-    function sync(){
+    function sync(input){
       for(const target of targets){
+        if(input&&target.input!==input)continue;
         const key=context(target);
         if(active?.target===target&&active.key!==key)cancel();
         if(target.key!==key&&active?.target!==target)paint(target);
@@ -12695,7 +12864,7 @@ window.kotelWindowReady=(async () => {
       testStatus.textContent=messages.processing;
       send('stop',microphoneTest);
     });
-    for(const input of [$('task-draft-text'),$('answer-text')]){
+    for(const input of [$('task-draft-text'),$('answer-text'),teamChat?.input].filter(Boolean)){
       const button=el('button',undefined,'am-send-icon am-quiet-button am-dictation-button');
       const status=el('p',undefined,'am-small am-muted am-status-bad am-dictation-status');
       let entry=input.parentElement;
@@ -12726,7 +12895,7 @@ window.kotelWindowReady=(async () => {
       button.append(microphoneIcon);
       status.setAttribute('role','status');
       entry.append(display);
-      if(taskSidebarPreview)entry.parentElement.append(button);
+      if(taskSidebarPreview&&input!==teamChat?.input)entry.parentElement.append(button);
       else entry.after(button);
       const statusAnchor=input.form||entry.parentElement;
       statusAnchor.append(status);
@@ -12814,7 +12983,8 @@ window.kotelWindowReady=(async () => {
       const to=value===input.value?end:input.selectionEnd;
       const before=input.value.slice(0,from),after=input.value.slice(to);
       const insertion=(before&&!/\s$/.test(before)?' ':'')+text+(/^\S/.test(after)?' ':'');
-      const limit=input.maxLength-before.length-after.length;
+      // Team chat validates the encoded byte count when sending.
+      const limit=input.maxLength<0?insertion.length:input.maxLength-before.length-after.length;
       if(limit>0){
         input.setRangeText(insertion.slice(0,limit),from,to,'end');
         input.dispatchEvent(new Event('input',{bubbles:true}));

@@ -481,7 +481,7 @@ async function assertOpening(loader) {
       await page.setViewportSize({width: 1100, height: 700});
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Размышляю'});
-      await thinking.locator('.am-activity-sweep').waitFor();
+      assert.equal(await thinking.locator('.am-turn-phase').evaluate(node=>getComputedStyle(node).animationName),'none');
       const thinkingMark=thinking.locator('.am-activity-mark');
       await thinkingMark.waitFor();
       assert.equal(await thinkingMark.evaluate(mark=>getComputedStyle(mark).animationName),'am-spin');
@@ -513,11 +513,11 @@ async function assertOpening(loader) {
       const activeMarkColor = scheme === 'dark' ? 'rgb(140, 205, 166)' : 'rgb(35, 116, 73)';
       const coordinatorTitleStyle = () => coordinatorRow.locator('.am-sidebar-task-title').evaluateAll(([title]) => {
         const {color, animationName} = getComputedStyle(title);
-        return {color, animationName, sweep: Boolean(title.querySelector('.am-activity-sweep'))};
+        return {color, animationName, animated: title.getAnimations({subtree:true}).length>0};
       });
       const titleStyle = await coordinatorTitleStyle();
       assert.equal(titleStyle.animationName, 'none');
-      assert.equal(titleStyle.sweep, false);
+      assert.equal(titleStyle.animated, false);
       const assertIdleCoordinator = async () => {
         await runningCoordinator.waitFor({state:'detached'});
         assert.equal(await coordinatorMark.evaluate(node => getComputedStyle(node).color ===

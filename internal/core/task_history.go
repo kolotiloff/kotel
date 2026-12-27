@@ -8,9 +8,12 @@ import (
 
 const windowHistorySize = 10
 
-// Personal chats stay in the sidebar even
-// after their latest run ends.
-const openConversation = `(archive_state='' AND COALESCE(sender_agent,'')='owner')`
+// The deadline affects presentation only. Explicit archiving also controls
+// coordinator continuation, so never issue an archive command on expiry.
+// Zero preserves pre-upgrade rows. A negative value means manual placement.
+const openConversation = `(archive_state='' AND CASE WHEN state='done' AND sidebar_until<>0
+ THEN sidebar_until<0 OR sidebar_until>unixepoch('subsec')*1000
+ ELSE COALESCE(sender_agent,'')='owner' END)`
 
 const finishedWindowStates = `('done','failed','cancelled')`
 

@@ -2,6 +2,38 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-561 — Release checks
+
+The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.
+
+## 2026-12-27 — T-561 — Waiting for replies
+
+Codex added question age to the sidebar in [#451](https://github.com/kolotiloff/kotel/pull/451). Queue fixtures covered reopening, answering a question and receiving another, plus delivery of a remote question. WebKit and Chromium checked elapsed time, narrow layouts and missing timestamps. WebKit also checked a shared task tooltip. Publication remains on hold.
+
+## 2026-12-27 — T-560 — Successful tasks in the sidebar
+
+Codex added per-computer delays to [#451](https://github.com/kolotiloff/kotel/pull/451). Both categories default to one minute. The muted status follows the model and counts up. Focused Go race checks covered placement and remote reports. WebKit and Chromium tested the timer, narrow layout, settings and recovery at expiry. A sidebar refresh at the deadline moves the row into history in the same draw. A full minute in WebKit showed every second through 59, then the entry was already in the archive when opened. The owner put publication on hold for one combined update.
+
+## 2026-12-27 — T-559 — Dictation in chat
+
+Chat uses the task dictation controller and field spacing. WebKit measured 18.75 CSS pixels from the right edge of the plus glyph to the text in both fields. The previous chat gap was eight pixels larger. WebKit and Chromium checked selection replacement without sending and ignored a late result after switching rooms. WebKit also passed the task dictation suite. The cancel button takes the attachment slot during capture and recognition in both chat and tasks. The attachment control returns after dictation. No microphone recording or live conversation was used.
+
+## 2026-12-27 — T-559 — Chat navigation and typing
+
+Codex updated [#451](https://github.com/kolotiloff/kotel/pull/451) after the owner reviewed the chat. The title now aligns with the archive control. A responsive conversation list and bounded room previews keep navigation stable. Quoted replies use a straight rule clipped by the rounded card. The gateway uses normal history reads for temporary typing hints and online counts. Linked devices count once per person. A pin switches between docked and floating chat without losing the draft. Typing @ opens the recipient list directly. Chat settings preview a new optional sound. Focused race tests, WebKit, Swift type checking and the macOS status button probe passed. The earlier hosted run lacked Mac capacity. Check the latest head before publishing.
+
+## 2026-12-26 — T-559 — Window performance
+
+Codex restored a moving highlight in [#451](https://github.com/kolotiloff/kotel/pull/451) with paired transforms (D-649). Shared board requests and model sampling, trimmed hidden work, and separated meter updates from history. Local checks passed with one Go scheduler thread, targeted race tests and short WebKit and Chromium fixtures. Verify the complete candidate and publish 1.0.57 (358) after hosted checks.
+
+## 2026-12-26 — T-559 — Task rendering
+
+Codex profiled WebKit and isolated the moving text gradient with a synthetic long caption. Reused the activity mark and retained only project watches for hidden windows. The local browser run exposed a rotating icon geometry issue, fixed with a stable wrapper. Stopped the local browser suite to release resources on the working Mac. Use GitHub for the complete browser checks.
+
+## 2026-12-26 — T-558 — Public release
+
+Codex published [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) with [T-557](https://github.com/kolotiloff/kotel/pull/449) and [T-558](https://github.com/kolotiloff/kotel/pull/450) after [PR checks](https://github.com/kolotiloff/kotel/actions/runs/51965616436), [main checks](https://github.com/kolotiloff/kotel/actions/runs/51977031140), [signed draft](https://github.com/kolotiloff/kotel/actions/runs/51977063284) and [publication](https://github.com/kolotiloff/kotel/actions/runs/51987896585). Retried macOS jobs cancelled before runner allocation. The signed draft and public manifests match on five platforms. No live model or fleet test.
+
 ## 2026-12-26 — T-558 — Owner watch and project tabs
 
 Codex stopped the [T-557-only run](https://github.com/kolotiloff/kotel/actions/runs/51963098009) before signing at the owner's request. Added owner-bound chat wakes, task list hints, participant roles, directed coordinator sends, bounded image results and instant sibling tab restoration. Simplified Chat settings to four toggles and checked both themes. Verified a message-only wake with a temporary supervisor, directed network delivery, four 4.5 MiB PNGs followed by another MCP call, and delayed history responses in Chromium and WebKit. No live model or fleet test.

@@ -62,6 +62,15 @@ func TestTeamChatDesktopOnly(t *testing.T) {
 				}
 			}
 		}
+		sound := httptest.NewRecorder()
+		h.ServeHTTP(sound, httptest.NewRequest("GET", "http://"+host+"/chat-notice.wav", nil))
+		if desktop {
+			if sound.Code != 200 || sound.Header().Get("Content-Type") != "audio/wav" || !strings.HasPrefix(sound.Body.String(), "RIFF") || sound.Body.Len() > 32768 {
+				t.Fatal("missing or oversized chat sound")
+			}
+		} else if sound.Code != 404 {
+			t.Fatal("chat sound served outside the desktop")
+		}
 		for _, tc := range []struct {
 			token, origin string
 			want          int
@@ -84,7 +93,7 @@ func TestTeamChatDesktopOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-preview", "kotel-chat-badge"} {
+	for _, key := range []string{"kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-sound", "kotel-chat-preview", "kotel-chat-badge"} {
 		if !validWindowSetting(key, "off") || !validWindowSetting(key, "on") || validWindowSetting(key, "no") {
 			t.Fatal(key)
 		}

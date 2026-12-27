@@ -869,6 +869,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "task-archive-delays":
+		h, ok := handler.(interface{ SetArchiveDelays(string, string) error })
+		if !ok {
+			return Response{Error: "Обновите фоновый клиент Котла"}
+		}
+		if err := h.SetArchiveDelays(request.Action, request.Text); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "task-archive":
 		h, ok := handler.(interface {
 			SetTaskArchive(string, string, int64) error

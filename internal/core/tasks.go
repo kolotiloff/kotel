@@ -237,6 +237,7 @@ type Task struct {
 	OpenQuestion         *TaskQuestion
 	archiveState         string
 	archiveVersion       int64
+	sidebarUntil         int64
 	launchedSession      bool
 	remoteTerminalReport bool
 	TeamRefusal          string `json:"-"`

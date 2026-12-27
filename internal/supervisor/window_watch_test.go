@@ -60,3 +60,24 @@ func TestWindowWatchThroughControlWakesOnCommittedChange(t *testing.T) {
 		t.Fatal("subscription did not wake after the commit")
 	}
 }
+
+func TestWindowWatchSharesModelSamples(t *testing.T) {
+	var sup Supervisor
+	now := time.Now()
+	reads := 0
+	read := func() string { reads++; return "version" }
+	for i := 0; i < 6; i++ {
+		if sup.windowModels.get(sup.windowChangesSignal(), now, read) != "version" || reads != 1 {
+			t.Fatal("multiple panes did not share the same model sample")
+		}
+	}
+	sup.notifyWindowChanges()
+	sup.windowModels.get(sup.windowChangesSignal(), now, read)
+	if reads != 2 {
+		t.Fatal("notice reused a stale model sample")
+	}
+	sup.windowModels.get(sup.windowChangesSignal(), now.Add(windowWatchInterval), read)
+	if reads != 3 {
+		t.Fatal("external changes would go unnoticed")
+	}
+}

@@ -356,6 +356,8 @@ func testTeamDeparture(t *testing.T, creator bool) {
 		s, checkout := netComputer(t, ctx, name)
 		check(s.store.SetComputerAgent("claude", exe, "", "worker"))
 		check(s.store.SetAgentModels("claude", []string{"sonnet"}))
+		// This test checks both project histories immediately after each report.
+		check(s.store.SetArchiveDelays("60", "0"))
 		check(os.WriteFile(filepath.Join(checkout, "REVISION"), []byte(name), 0600))
 		check(s.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
 		s.networkRound(ctx)

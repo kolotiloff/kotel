@@ -120,6 +120,7 @@ type Supervisor struct {
 	outboxWake           chan struct{}
 	windowMu             sync.Mutex
 	windowChanged        chan struct{}
+	windowModels         windowModelSample
 	sharedChat           sharedChatReads
 	remoteModels         remoteLocalModelState
 	preparingTranscripts atomic.Bool

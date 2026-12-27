@@ -4,6 +4,22 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**27 December 2026, T-561, D-652.** The owner resumed release work and approved 1.0.57 (358) after successful checks. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) in a single update. The prior release was 1.0.56 (357). Verify the signed draft and all five update targets against the merged revision. Check the [release page](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) before starting a build.
+
+The task sidebar shows who owes a reply and the age of the open question. The origin times a remote question from delivery. Older gateways can omit the time. Reopening the queue and answering then asking again were tested on fixtures. WebKit and Chromium checked waiting and archive rows. WebKit also checked the full tooltip on a shared row. No live machines were touched.
+
+**T-560, D-651.** Successful owner and coordinator tasks stay in the sidebar for a minute by default. General settings on each computer control future completions separately. The muted inline status counts up from completion. Running clocks show seconds for the first minute. WebKit and Chromium checked the 59-second boundary, hidden-window recovery, continued visibility of the open thread, and both settings on fixtures. Focused race tests covered placement, remote reports and continuation. Full hosted checks and desktop acceptance remain separate.
+
+**27 December 2026, T-559, D-649 and D-650.** [PR #451](https://github.com/kolotiloff/kotel/pull/451) on `perf/t-559-task-rendering` keeps the animated highlight, shares model samples and simultaneous board reads, and avoids rebuilding unchanged conversations or polling hidden history. [The chat drawer](TEAM_CHAT.md#switching-project-tabs-t-558) aligns with the archive button, shows the chat list on demand or beside the conversation, restores team and project history, and displays participant counts and human typing. A pin toggles floating chat. Typing @ opens coordinator selection. The chat microphone uses task dictation and inserts editable text. During dictation Cancel occupies the attachment slot in chat and tasks. Isolated checks used simulated recognition only. Chat sound has its own switch and preview. The macOS menu bar follows the unread badge setting. Updated clients and gateway are needed for the live indicators. Focused race checks and isolated browser cases passed locally. Do not update working computers manually. A whole-window measurement on an updated client remains open.
+
+After this batch, return to [priority 1](ROADMAP.md#1-fix-work-blocking-bugs) with [isolated paired command timeouts](reports/T-553-paired-timeouts.md), then command stalls and parallel agent runs. Keep live trials deferred.
+
+### Release baseline
+
+**26 December 2026, T-557 and T-558.** [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) shipped from `be8bafdb` on 26 December 2026 UTC. See [PR checks](https://github.com/kolotiloff/kotel/actions/runs/51965616436), [main checks](https://github.com/kolotiloff/kotel/actions/runs/51977031140), [signed draft](https://github.com/kolotiloff/kotel/actions/runs/51977063284) and [publication](https://github.com/kolotiloff/kotel/actions/runs/51987896585). All five signed update targets passed. No manual rollout or restarts. An existing coordinator session needs to rearm its owner-bound watch with the updated executable. Live Antigravity wake and the effective Astra token meter still need an authorized trial. The task status text animation is unchanged in this build. Investigate repaint cost separately.
+
+### Earlier release preparation
+
 **26 December 2026, T-558, D-647.** The owner requested one release combining T-557 ([#449](https://github.com/kolotiloff/kotel/pull/449)) with [the chat and image fixes](TEAM_CHAT.md#switching-project-tabs-t-558). The T-557-only workflow was cancelled before signing. Branch `fix/t-558-coordinator-chat` starts from `9511eff0`. Verify PR checks and the combined main build, then publish 1.0.56 (357). No manual changes to working computers. Real client notification delivery and live context capacity remain separate acceptance checks.
 
 ### Earlier state

@@ -132,6 +132,73 @@ func TestSharedTaskDetailsWithLegacyBroker(t *testing.T) {
 	}
 }
 
+func TestWaitingSinceWithPreviousBroker(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input sharedRequest
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Tasks) != 1 {
+			t.Error("expected one task")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		task := input.Tasks[0]
+		if task.State != "waiting_owner" || task.Model != "example" {
+			t.Error("lost waiting state or model")
+		}
+		if (calls.Add(1) == 1) != (task.WaitingSince != "") {
+			t.Error("expected the wait time only on the first attempt")
+		}
+		if task.WaitingSince != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, sharedResponse{BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"})
+	}))
+	defer server.Close()
+	fp := sha256.Sum256(server.Certificate().Raw)
+	conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fp[:]), BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"}
+	tasks := []SharedTask{{ID: "task", Project: "Game", Agent: "codex", State: "waiting_owner", Model: "example", CreatedAt: "2026-12-15T12:00:00Z", WaitingSince: "2026-12-15T12:00:24Z"}}
+	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != 2 || tasks[0].WaitingSince == "" {
+		t.Fatalf("question fallback: %v, %d calls", err, calls.Load())
+	}
+}
+
+func TestArchiveDeadlineWithPreviousBroker(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		var input sharedRequest
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Tasks) != 1 {
+			t.Error("expected one task")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		task := input.Tasks[0]
+		if !task.KeepOpen || task.ActiveDurationMS == nil || *task.ActiveDurationMS != 23500 {
+			t.Error("lost placement or duration")
+		}
+		if n == 1 {
+			if task.ArchiveAt == 0 {
+				t.Error("missing deadline")
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if task.ArchiveAt != 0 {
+			t.Error("expected fallback without deadline")
+		}
+		writeJSON(w, http.StatusOK, sharedResponse{BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"})
+	}))
+	defer server.Close()
+	fp := sha256.Sum256(server.Certificate().Raw)
+	conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fp[:]), BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"}
+	ms := int64(23500)
+	tasks := []SharedTask{{ID: "task", Project: "Game", Agent: "codex", State: "done", CreatedAt: "2026-12-15T12:00:00Z", FinishedAt: "2026-12-15T12:00:24Z", KeepOpen: true, ArchiveAt: 1797336084000, ActiveDurationMS: &ms}}
+	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != 2 || tasks[0].ArchiveAt == 0 {
+		t.Fatalf("deadline fallback: %v, %d calls", err, calls.Load())
+	}
+}
+
 func TestSharedTaskTimingWithPreviousBroker(t *testing.T) {
 	const stamp = "2026-12-14T10:02:00Z"
 	var duration int64

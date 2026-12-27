@@ -16,11 +16,7 @@ import (
 
 // A shared project is selected by its opaque local key. Never infer the
 // mapping from a title, a checkout path or another device's active session.
-func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (bool, error) {
-	projects, err := s.store.ChatProjects()
-	if err != nil {
-		return false, err
-	}
+func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, projects []core.ChatProject) (bool, error) {
 	changed := false
 	if broker.IsNetworkChat(v.Scope) {
 		// Publish the project's public title and opaque key even when the

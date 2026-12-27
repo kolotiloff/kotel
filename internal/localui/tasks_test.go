@@ -235,6 +235,12 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("POST", "/api/task-hide-history", `{"project":"Game","agent":"codex","computer":"local"}`); code != 200 || got[len(got)-1].Cmd != "task-hide-history" || got[len(got)-1].Alias != "Game" {
 		t.Fatalf("hide filtered history %d %+v", code, got[len(got)-1])
 	}
+	if code, _ := do("POST", "/api/task-archive-delays", `{"owner":"manual","coordinator":"60"}`); code != 200 || got[len(got)-1].Cmd != "task-archive-delays" || got[len(got)-1].Action != "manual" || got[len(got)-1].Text != "60" {
+		t.Fatalf("save archive delays: %d %+v", code, got[len(got)-1])
+	}
+	if code, _ := do("POST", "/api/task-archive-delays", `{"owner":"manual"}`); code != 400 {
+		t.Fatalf("incomplete archive delays: %d", code)
+	}
 	if code, _ := do("POST", "/api/task-archive", `{"task":"task-1","action":"restore","version":2}`); code != 200 || got[len(got)-1].Cmd != "task-archive" || got[len(got)-1].MessageID != "task-1" || got[len(got)-1].Action != "restore" || got[len(got)-1].ArchiveVersion != 2 {
 		t.Fatalf("archive action: %d %+v", code, got[len(got)-1])
 	}

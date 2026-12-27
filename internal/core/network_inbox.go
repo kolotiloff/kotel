@@ -72,7 +72,7 @@ func (s *Store) ApplyNet(broker string, m NetIncoming) error {
 			}
 		}
 		if isProjectResponse(b.Kind) {
-			return applyProjectResponseTx(tx, from, b, peerName(tx, m.From))
+			return applyProjectResponseTx(tx, tx, from, b, peerName(tx, m.From))
 		}
 		if isProjectRequest(b.Kind) {
 			return applyProjectRequestTx(tx, tx, from, m, b, s.gone)

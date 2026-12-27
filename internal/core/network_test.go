@@ -498,6 +498,14 @@ func TestRemoteAnswerAfterTheOwnerThereCancelled(t *testing.T) {
 	if task.State != "waiting_coordinator" || task.OpenQuestion == nil {
 		t.Fatalf("waiting %+v", task)
 	}
+	feed, err := p.a.st.TaskFeed(id)
+	if err != nil || feed.Task.WaitingSince == "" {
+		t.Fatalf("missing wait time for remote question: %v", err)
+	}
+	cards, err := p.a.st.SharedTasks(time.Now().Add(-time.Hour))
+	if err != nil || len(cards) != 1 || cards[0].WaitingSince != feed.Task.WaitingSince {
+		t.Fatalf("shared wait time: %v %v", cards, err)
+	}
 	// The owner of b stops the work on b, while a answers.
 	if state, err := p.b.st.CancelTask(m.ID); err != nil || state != "cancelled" {
 		t.Fatalf("cancel on b %s %v", state, err)
