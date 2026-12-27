@@ -2898,3 +2898,9 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-655 — Track legacy reply loss and paired report checks separately (T-564)
+
+Treat a legacy HTTP 502 without a gateway reason as an unresolved connection failure. The #443 reply lookup requires both ends to negotiate numbered replies. When that support is absent, leave the failure visible and avoid repeating a tool result. Record the observed failure category in a controlled run separately from the evidence about a historical incident.
+
+Verify paired report input, stored originals and coordinator preview limits with an Antigravity protocol fixture. Track real model interpretation and separate-device receipt as live acceptance. See [T-564](reports/T-564-paired-antigravity.md).

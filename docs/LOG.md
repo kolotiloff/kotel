@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-564 — Legacy response loss and paired screenshots
+
+Codex reviewed feedback read-only, compared the tagged 1.0.51 and 1.0.57 clients under a controlled response loss, and verified the four-image report with the actual Kotel worker and coordinator MCP on a paired test installation. See [the acceptance record](reports/T-564-paired-antigravity.md).
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.
