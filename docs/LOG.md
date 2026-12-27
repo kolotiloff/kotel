@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-566 — Parallel Antigravity task isolation
+
+Codex exercised [two batches of five tasks](reports/T-566-parallel-antigravity.md) through one paired Antigravity CLI fixture. Four tasks saved their reports in each batch while the fifth command stalled or the fifth CLI exited. Cancellation, cleanup and another launch passed. Stage 1.2 remains open for shared path failures and live checks.
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.

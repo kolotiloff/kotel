@@ -575,6 +575,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 ## Done
 
+- T-566 — [Isolate failure in five tasks on one Antigravity host](reports/T-566-parallel-antigravity.md), D-657. Both isolated scenarios passed on 1.0.57. Shared failures and live acceptance remain in stage 1.2.
+
 - T-558 — [Project coordinator chat delivery, tab switching and bounded image previews](https://github.com/kolotiloff/kotel/pull/450), D-647. Shipped in [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56).
 - T-557 — [Network-wide Codex model context](https://github.com/kolotiloff/kotel/pull/449), D-646. Astra requests 872,000 tokens by default in 1.0.56. Verify provider behavior separately.
 
