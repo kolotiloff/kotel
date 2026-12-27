@@ -91,10 +91,7 @@ func (s *Supervisor) projectReports(ctx context.Context, since, now time.Time, c
 	if filter.Project != "" {
 		projects = []string{filter.Project}
 	}
-	var starts []time.Time
-	for t := since; !t.After(now); t = t.AddDate(0, 0, 1) {
-		starts = append(starts, t)
-	}
+	starts := core.UsageReportStarts(since, now)
 	reports := map[string]core.ScopedUsageReport{}
 	type result struct {
 		peer   string

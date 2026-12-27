@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-569 — Verify usage periods across midnight clock changes** · `fix/t-550-statistics-calendar`. Regression fixtures reproduce a missing midnight and a repeated one while preserving the grouped peer payload. Local and network totals now align with the selected calendar day. Keep live provider usage and signed-client acceptance open.
+
 **T-569 — Add the shared worker room and show statistics period loading** · `feat/t-569-project-worker-chat` · D-666. Desktop, worker and coordinator routes share one project history. Paired and WebKit fixtures verify delivery and isolation. Native hosts advertise the fixed chat tool when the project worker requests it. The Statistics window drops the previous period's figures during loading and exposes request failures. Hosted and live provider checks remain pending.
 
 **T-568 — Connect administrator sessions to project coordinators** · `feat/t-568-manual-project-sessions` · D-665. Register on MCP connection, list the session in the project roster and support replies from the administrator and current coordinator in the same thread. Verify session isolation, unread delivery, desktop replies and the local MCP end point.

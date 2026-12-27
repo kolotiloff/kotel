@@ -6,6 +6,10 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 The integration review found that native tool discovery dropped `project_chat` while forwarding its instructions. Reuse the local tool definition on the agent host and keep receipt validation on the project computer. The paired Antigravity fixture reproduces the omitted tool on the previous revision and verifies inbox discovery and a threaded reply after the fix.
 
+## 2026-12-27 — Statistics calendar across clock changes
+
+Codex reproduced the previous day's last hour in the Today filter and duplicate daily totals when a timezone omitted midnight. Added a shared calendar boundary for local statistics, reports and export. The fixtures cover skipped and repeated midnights, a JSON round trip and per-day totals in the receiving store.
+
 ## 2026-12-27 — T-569 — Project workers and statistics
 
 Codex added the Workers conversation, authenticated task assignment routing, worker and coordinator instructions, and explicit loading and failure states for statistics period changes. A paired fixture exercised the shared project conversation and a second project's isolation. WebKit exercised opening and posting in the existing drawer and changing periods with slow and failed responses. Live provider and rollout checks remain open.

@@ -163,6 +163,34 @@ func addUsageRank(page []UsageTask, task UsageTask, before func(a, b UsageTask) 
 	return page
 }
 
+// UsageDayStart finds the first instant of a local calendar day. When clocks
+// move at midnight, time.Date can resolve an absent wall time to the previous
+// evening or pick the later of two midnights.
+func UsageDayStart(at time.Time, dayOffset int) time.Time {
+	year, month, day := at.Date()
+	civil := time.Date(year, month, day+dayOffset, 0, 0, 0, 0, time.UTC)
+	year, month, day = civil.Date()
+	loc := at.Location()
+	start := time.Date(year, month, day, 0, 0, 0, 0, loc)
+	zoneStart, zoneEnd := start.ZoneBounds()
+	date, wall := civil.Format(time.DateOnly), civil.Format(time.DateTime)
+	if start.Format(time.DateOnly) < date && !zoneEnd.IsZero() {
+		return zoneEnd
+	}
+	if zoneStart.IsZero() {
+		return start
+	}
+	_, previousOffset := zoneStart.Add(-time.Nanosecond).Zone()
+	earlier := civil.Add(-time.Duration(previousOffset) * time.Second).In(loc)
+	if earlier.Before(start) && earlier.Format(time.DateTime) == wall {
+		return earlier
+	}
+	if start.Format(time.DateTime) != wall && zoneStart.Format(time.DateOnly) == date {
+		return zoneStart
+	}
+	return start
+}
+
 // A UTC timestamp with fractional seconds sorts before the same second
 // ending in Z. At a whole-second boundary use the inclusive prefix so
 // entries such as 00:00:00.250Z are counted from the start of the day.
@@ -462,10 +490,9 @@ func (s *Store) UsageStatsWithReports(since time.Time, loc *time.Location, compu
 		byTokens(out.Agents)
 		byTokens(out.Computers)
 		byTokens(out.Models)
-		start := since.In(loc)
-		first := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, loc)
+		first := UsageDayStart(since.In(loc), 0)
 		last := time.Now().In(loc)
-		for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
+		for d := first; !d.After(last); d = UsageDayStart(d, 1) {
 			day := d.Format("2006-01-02")
 			if v := days[day]; v != nil {
 				out.Days = append(out.Days, *v)

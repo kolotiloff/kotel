@@ -2,6 +2,8 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
+
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +83,80 @@ func TestSharedUsageProjectFilters(t *testing.T) {
 	q.Projects = []string{"absent"}
 	if _, err := source.st.ReadSharedUsage("net", "worker", "reader", q); err == nil {
 		t.Fatal("unattached project")
+	}
+}
+
+func TestSharedUsageReportStartsAcrossMidnightChanges(t *testing.T) {
+	for _, tc := range []struct {
+		zone, first, changeUTC string
+		changesAfter           time.Duration
+	}{
+		{"America/Santiago", "2026-09-04", "2026-09-06T04:00:00Z", 23 * time.Hour},
+		{"America/Havana", "2025-10-31", "2025-11-02T04:00:00Z", 25 * time.Hour},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			loc, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first, err := time.ParseInLocation(time.DateOnly, tc.first, loc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			change, err := time.Parse(time.RFC3339, tc.changeUTC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			starts := UsageReportStarts(first, first.AddDate(0, 0, 6).Add(12*time.Hour))
+			raw, err := json.Marshal(SharedUsageQuery{Projects: []string{"Game"}, Starts: starts, Agent: "codex"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var q SharedUsageQuery
+			if err := json.Unmarshal(raw, &q); err != nil {
+				t.Fatal(err)
+			}
+			if len(q.Starts) != 7 || !q.Starts[2].Equal(change) || q.Starts[3].Sub(q.Starts[2]) != tc.changesAfter {
+				t.Fatalf("wrong wire days: %s", raw)
+			}
+			for i, boundary := range q.Starts {
+				wantDay := first.UTC().AddDate(0, 0, i).Format(time.DateOnly)
+				if boundary.Format(time.DateTime) != wantDay+" 00:00:00" {
+					t.Fatalf("wrong calendar date in wire days: %s", raw)
+				}
+			}
+
+			// Shift the received fixed-offset boundaries to a current period.
+			// Their relative duration and serialized clock values stay intact.
+			last := q.Starts[6]
+			now := time.Now().In(last.Location())
+			today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, last.Location())
+			days := int(today.Sub(last) / (24 * time.Hour))
+			for i := range q.Starts {
+				q.Starts[i] = q.Starts[i].AddDate(0, 0, days)
+			}
+			f := newTaskFixture(t)
+			if err := f.st.SetNetwork("net", "source", []NetPeer{{ID: "reader"}}); err != nil {
+				t.Fatal(err)
+			}
+			for i, elapsed := range []time.Duration{-time.Nanosecond, 250 * time.Millisecond, time.Hour + 250*time.Millisecond} {
+				id := f.start(t, fmt.Sprintf("midnight-report-%d", i), "codex", "Count this task once")
+				at := q.Starts[2].Add(elapsed).UTC().Format(time.RFC3339Nano)
+				if _, err := f.st.db.Exec("UPDATE tasks SET usage_seen=1, usage_input=?, finished_at=? WHERE id=?", 10*(i+1), at, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			usage, err := f.st.ReadSharedUsage("net", "source", "reader", q)
+			if err != nil || !usage.Valid(q) || len(usage.Days) != 2 {
+				t.Fatalf("wire report %+v, %v", usage, err)
+			}
+			counts := map[string]int64{}
+			for _, day := range usage.Days {
+				counts[day.Day] = day.Input
+			}
+			if counts[q.Starts[1].Format(time.DateOnly)] != 10 || counts[q.Starts[2].Format(time.DateOnly)] != 50 {
+				t.Fatalf("wrong totals around changed midnight: %+v", usage.Days)
+			}
+		})
 	}
 }

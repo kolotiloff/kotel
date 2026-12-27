@@ -262,3 +262,49 @@ func TestUsageStats(t *testing.T) {
 		t.Fatalf("empty %+v %v", empty, err)
 	}
 }
+
+func TestUsageStatsCalendarDaysAtMidnightShift(t *testing.T) {
+	for _, tc := range []struct {
+		zone, first, second, beforeShift, duringShift, afterShift string
+	}{
+		{"America/Santiago", "2026-09-05", "2026-09-06", "2026-09-05T23:59:59-04:00", "2026-09-06T01:00:00.250-03:00", "2026-09-06T08:00:00-03:00"},
+		{"America/Havana", "2025-11-01", "2025-11-02", "2025-11-01T23:59:59-04:00", "2025-11-02T00:30:00-04:00", "2025-11-02T00:30:00-05:00"},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			loc, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			since, err := time.ParseInLocation(time.DateOnly, tc.first, loc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := newTaskFixture(t)
+			for i, stamp := range []string{tc.beforeShift, tc.duringShift, tc.afterShift} {
+				at, err := time.Parse(time.RFC3339Nano, stamp)
+				if err != nil {
+					t.Fatal(err)
+				}
+				id := f.start(t, fmt.Sprintf("midnight-%d", i), "codex", "Count this task once")
+				if _, err := f.st.db.Exec("UPDATE tasks SET usage_seen=1, usage_input=?, finished_at=? WHERE id=?", 10*(i+1), at.UTC().Format(time.RFC3339Nano), id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stats, err := f.st.UsageStatsFiltered(since, loc, "local", UsageFilter{Project: "Game"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var tasks int
+			var tokens int64
+			for _, day := range stats.Days {
+				tasks += day.Tasks
+				tokens += day.Tokens
+			}
+			if stats.Total.Tasks != 3 || stats.Total.Tokens != 60 || tasks != 3 || tokens != 60 ||
+				len(stats.Days) < 2 || stats.Days[0].Day != tc.first || stats.Days[0].Tokens != 10 ||
+				stats.Days[1].Day != tc.second || stats.Days[1].Tokens != 50 {
+				t.Fatalf("days begin %+v; chart has %d tasks and %d tokens, total %+v", stats.Days[:min(3, len(stats.Days))], tasks, tokens, stats.Total)
+			}
+		})
+	}
+}
