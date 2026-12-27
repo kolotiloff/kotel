@@ -116,6 +116,14 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
+		if a.Mention != "" {
+			if a.Action != "send" {
+				return nil, core.ErrRejected
+			}
+			// Older supervisors must reject an addressed send instead of
+			// silently dropping a field and broadcasting an open question.
+			a.Action = "send_directed"
+		}
 		data, err := c.conversation(ctx, a)
 		if err != nil || a.Action != "images" {
 			return data, err
@@ -257,7 +265,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
-		return c.tasks(a.State, a.Limit, a.IfVersion)
+		return c.tasks(ctx, a.State, a.Limit, a.IfVersion)
 	case "answer":
 		var a struct {
 			TaskID      string `json:"task_id"`
@@ -278,6 +286,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question.", "waiting": c.waitingInstructions()}, nil
 	case "task_images":
 		var a struct {
+			Index  *int   `json:"index"`
 			TaskID string `json:"task_id"`
 		}
 		if err := strict(&a); err != nil {
@@ -286,7 +295,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		return c.taskImages(a.TaskID)
+		return c.taskImages(a.TaskID, a.Index)
 	case "task_output":
 		var a struct {
 			TaskID string `json:"task_id"`

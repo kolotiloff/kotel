@@ -34,7 +34,16 @@ type ChatRequest struct {
 	Read        int64       `json:"read,omitempty"`
 }
 
+// CoordinatorIdentity is added only to the project coordinator's tool
+// results. Network is the existing opaque room participant ID.
+type CoordinatorIdentity struct {
+	Role      string `json:"role"`
+	Network   string `json:"network"`
+	IsMyOwner bool   `json:"is_my_owner"`
+}
+
 type ChatPerson struct {
+	*CoordinatorIdentity
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
@@ -45,6 +54,7 @@ type ChatDevice struct {
 	Network string `json:"network"`
 }
 type ChatPost struct {
+	*CoordinatorIdentity
 	BeforeTakeover bool       `json:"beforeTakeover,omitempty"`
 	Mention        string     `json:"mention,omitempty"`
 	ReplyTo        int64      `json:"replyTo,omitempty"`
@@ -673,7 +683,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		v.Rooms = []ChatRoom{r}
 		for _, id := range r.People {
-			v.People = append(v.People, ChatPerson{id, boardName(book, id)})
+			v.People = append(v.People, ChatPerson{ID: id, Name: boardName(book, id)})
 		}
 	} else {
 		for k, item := range book.Devices {
@@ -684,7 +694,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
 		for id, name := range book.People {
-			v.People = append(v.People, ChatPerson{id, name})
+			v.People = append(v.People, ChatPerson{ID: id, Name: name})
 		}
 		slices.SortFunc(v.People, func(a, b ChatPerson) int { return strings.Compare(a.ID, b.ID) })
 		for _, g := range book.Groups {

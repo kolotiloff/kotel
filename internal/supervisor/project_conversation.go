@@ -144,6 +144,15 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 			return nil, core.ErrRejected
 		}
 	}
+	if a.Action == "send_directed" {
+		if a.Mention == "" {
+			return nil, core.ErrRejected
+		}
+		a.Action = "send"
+	}
+	if a.Mention != "" && a.Action != "send" {
+		return nil, core.ErrRejected
+	}
 	q := broker.ChatRequest{Action: "agent_" + a.Action, Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
 	switch a.Action {
 	case "send":
@@ -152,7 +161,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		}
 		digest := sha256.Sum256([]byte(q.Room + "/" + a.Op))
 		q.Op = hex.EncodeToString(digest[:16])
-		q.Audience, q.Text, q.ReplyTo = a.Audience, a.Text, a.Reply
+		q.Audience, q.Text, q.ReplyTo, q.Mention = a.Audience, a.Text, a.Reply, a.Mention
 		if len(q.Text) > 4096 {
 			return nil, core.ErrRejected
 		}
@@ -199,7 +208,22 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		if room.Latest != nil {
 			seq = room.Latest.Seq
 		}
-		return map[string]any{"unread": room.Unread, "latest": seq}, nil
+		return map[string]any{"unread": room.Unread, "latest": seq, "through": room.Read}, nil
+	}
+	// Use the authenticated binding, never the translated display name.
+	identity := func(id string) *broker.CoordinatorIdentity {
+		network, agent := strings.CutPrefix(id, "c:")
+		role := "owner"
+		if agent {
+			role = "coordinator"
+		}
+		return &broker.CoordinatorIdentity{Role: role, Network: network, IsMyOwner: !agent && id == route.Self && v.Self == "c:"+id}
+	}
+	for i, p := range v.People {
+		v.People[i].CoordinatorIdentity = identity(p.ID)
+	}
+	for i, p := range v.Posts {
+		v.Posts[i].CoordinatorIdentity = identity(p.Author)
 	}
 	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
 	if broker.IsPersonalChat(route.Scope) {

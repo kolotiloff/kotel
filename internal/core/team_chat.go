@@ -195,6 +195,7 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 }
 
 type CoordinationRequest struct {
+	Mention  string `json:"mention,omitempty"`
 	Seq      int64  `json:"seq,omitempty"`
 	Action   string `json:"action"`
 	Op       string `json:"op_id,omitempty"`

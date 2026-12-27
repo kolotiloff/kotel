@@ -144,7 +144,6 @@ type coordinator struct {
 	// wait; seenKnown is false until its first wait (T-074).
 	seen      int64
 	seenKnown bool
-	boardSeen int64
 	// chat names this coordinator chat; tookOver is a one-time note that it
 	// replaced another chat of the project (T-090).
 	chat     string
@@ -525,7 +524,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 	defer tick.Stop()
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
-	board := c.conversationSignal(watchCtx)
+	var board <-chan chatStatus
 	signal := coordinatorEventSignal(watchCtx, c.dataRoot, c.project, after)
 	for {
 		if c.task != nil {
@@ -564,7 +563,11 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
 				result["budget_warnings"] = bw
 			}
+			c.attachChatStatus(ctx, result)
 			return c.withWatch(result, cursor), nil
+		}
+		if board == nil {
+			board = conversationSignal(watchCtx, c.dataRoot, c.project, c.chat)
 		}
 		select {
 		case <-ctx.Done():
@@ -577,7 +580,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 				res["budget_warnings"] = bw
 			}
 			return c.withWatch(res, after), nil
-		case seq := <-board:
+		case state := <-board:
 			if c.superseded() {
 				continue
 			}
@@ -586,17 +589,9 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 					return nil, err
 				}
 			}
-			c.mu.Lock()
-			fresh := seq > c.boardSeen
-			if fresh {
-				c.boardSeen = seq
-			}
-			c.mu.Unlock()
-			if !fresh {
-				board = nil
-				continue
-			}
-			return c.withWatch(map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": false, "coordinator_chat": true, "next": "Read coordinator_chat inbox and coordinate if relevant. Keep the task cursor unchanged."}, after), nil
+			result := map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": false}
+			state.attach(result)
+			return c.withWatch(result, after), nil
 		case <-signal:
 			signal = nil
 		case <-tick.C:
@@ -684,7 +679,7 @@ func (c *coordinator) watchMode() (string, string) {
 		return "", activeWaitInstructions
 	}
 	command := c.watch + " --owner-chat " + shellWord(c.chat)
-	const follow = " After an event notification, call wait with if_owner true, the saved cursor and timeout_seconds 1. Handle the events and rearm once if work remains. Cancel the watch when the owner stops monitoring. If another coordinator owns the project, stop. If unavailable, report that automatic wake is unavailable in this client. Use active wait only if the owner accepts that mode.\n"
+	const follow = " After an event notification, call wait with if_owner true, the saved cursor and timeout_seconds 1. On a coordinator_chat wake or chat_unread, check coordinator_chat inbox immediately and mark handled messages read. Handle task events separately and rearm once if work remains. Cancel the watch when the owner stops monitoring. If another coordinator owns the project, stop. If unavailable, report that automatic wake is unavailable in this client. Use active wait only if the owner accepts that mode.\n"
 	switch client {
 	case "codex", "codex desktop", "codex-mcp-client", "codex_cli_rs":
 		return command + " --wake-codex", "Run the returned command in this Codex chat's shell as a background job that survives the turn. Keep its job handle. End the turn once it prints Kotel watch armed. It queues a wake in the current thread on a project event. Use the thread identity inherited by the shell." + follow

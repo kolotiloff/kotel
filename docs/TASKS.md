@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-558 — Coordinator chat delivery and bounded task images** · `fix/t-558-coordinator-chat` · D-647. [Project tab behavior, owner watches and coordination](TEAM_CHAT.md#switching-project-tabs-t-558). Combine with T-557 once checks pass.
+
 **T-557 — Network-wide Codex model context** · `feat/t-557-cloud-context` · D-646. [Agent settings and launch behavior](MODELS.md#codex-context-in-kotel-t-557). Default Astra to Maximum. Verify the effective token meter separately in an authorized live run.
 
 **T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.

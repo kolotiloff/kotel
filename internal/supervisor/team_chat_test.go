@@ -279,6 +279,21 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	if len(info["people"].([]broker.ChatPerson)) != 4 {
 		t.Fatal("missing coordinator address")
 	}
+	owners := 0
+	for _, p := range info["people"].([]broker.ChatPerson) {
+		if p.CoordinatorIdentity == nil || p.Network != strings.TrimPrefix(p.ID, "c:") || (p.Role == "coordinator") != strings.HasPrefix(p.ID, "c:") {
+			t.Fatal("missing participant role")
+		}
+		if p.IsMyOwner {
+			owners++
+			if p.Role != "owner" || "c:"+p.ID != info["self"] {
+				t.Fatal("wrong owner")
+			}
+		}
+	}
+	if owners != 1 {
+		t.Fatal("expected one owner")
+	}
 	send := core.CoordinationRequest{Action: "send", Audience: info["audience"].(string), Text: "I can take the layout. Who handles logic?", Op: "proposal"}
 	agent(a, send, true)
 	agent(a, send, true)
@@ -297,6 +312,9 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	seq := view.Posts[0].Seq
 	human(b, broker.ChatRequest{Action: "read", Room: board, Read: seq})
 	posts := agent(b, inbox, true)["messages"].([]broker.ChatPost)
+	if len(posts) != 1 || posts[0].CoordinatorIdentity == nil || posts[0].Role != "coordinator" || posts[0].IsMyOwner {
+		t.Fatal("peer role")
+	}
 	if len(posts) != 1 || posts[0].Seq != seq {
 		t.Fatal("human consumed coordinator message")
 	}
@@ -389,6 +407,9 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	if len(messages) != 1 || messages[0].Seq != request.Seq || messages[0].Mention != dest {
 		t.Fatal("missing directed question")
 	}
+	if messages[0].CoordinatorIdentity == nil || messages[0].IsMyOwner || messages[0].Role != "owner" || messages[0].Network != state.Self {
+		t.Fatal("peer mistaken for owner")
+	}
 	answer := core.CoordinationRequest{Action: "send", Op: "directed-answer", Reply: request.Seq, Text: "Checked", Audience: post.Audience}
 	agent(a, answer, false)
 	agent(b, answer, true)
@@ -475,6 +496,14 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	if len(after.People) != 4 || len(after.Offline) != 0 || len(after.ChangedAt) != 1 || after.ChangedAt[dest] == 0 {
 		t.Fatal("duplicate or stale coordinator")
 	}
+	directed := core.CoordinationRequest{Action: "send_directed", Op: "directed", Text: "Please review", Audience: post.Audience, Mention: dest}
+	agent(a, directed, true)
+	directedPosts := agent(b, inbox, true)["messages"].([]broker.ChatPost)
+	if len(directedPosts) != 3 || directedPosts[2].Mention != dest || agent(a, status, true)["unread"] != 0 {
+		t.Fatal("wrong addressed agent inbox")
+	}
+	directed.Mention = "c:" + state.Self
+	agent(a, directed, false)
 	post.Op = strings.Repeat("f", 32)
 	check(queue(post))
 	human(a, broker.ChatRequest{Action: "exclude", Room: id, Target: south.Self})

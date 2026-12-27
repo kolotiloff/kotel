@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-558 — Owner watch and project tabs
+
+Codex stopped the [T-557-only run](https://github.com/kolotiloff/kotel/actions/runs/51963098009) before signing at the owner's request. Added owner-bound chat wakes, task list hints, participant roles, directed coordinator sends, bounded image results and instant sibling tab restoration. Simplified Chat settings to four toggles and checked both themes. Verified a message-only wake with a temporary supervisor, directed network delivery, four 4.5 MiB PNGs followed by another MCP call, and delayed history responses in Chromium and WebKit. No live model or fleet test.
+
 ## 2026-12-26 — T-557 — Shared Codex context settings
 
 Codex added per-model Auto, Maximum and Custom choices to agent settings, shared through the personal broker. Tested local and paired settings, transfer, stale edits, launch arguments and the UI in WebKit and Chromium. An isolated Codex CLI 0.177.3 configuration read confirmed 872,000, 400,000 and no override for Astra Ultra without starting a thread or model turn. Live capacity and rollout are pending.

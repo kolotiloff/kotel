@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -101,7 +102,7 @@ func elapsedSince(now time.Time, timestamp string) *int {
 // closedTaskStates are left out of the default tasks list (T-032).
 var closedTaskStates = map[string]bool{"done": true, "failed": true, "cancelled": true}
 
-func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, error) {
+func (c *coordinator) tasks(ctx context.Context, state string, limit int, ifVersion string) (any, error) {
 	if limit <= 0 {
 		limit = coordinatorTaskLimit
 	}
@@ -119,6 +120,7 @@ func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, err
 	}
 	if ifVersion != "" && ifVersion == version {
 		unchanged := c.withWatch(map[string]any{"unchanged": true, "version": version, "cursor": cursor}, cursor)
+		c.attachChatStatus(ctx, unchanged)
 		c.attachProjectMemoryHints(unchanged)
 		return unchanged, nil
 	}
@@ -212,6 +214,7 @@ func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, err
 	if more {
 		result["more"] = true
 	}
+	c.attachChatStatus(ctx, result)
 	c.attachProjectMemoryHints(result)
 	return result, nil
 }
@@ -291,7 +294,7 @@ func (r imagesResult) reply() map[string]any {
 }
 
 // taskImages returns a task's latest pictures.
-func (c *coordinator) taskImages(task string) (any, error) {
+func (c *coordinator) taskImages(task string, index *int) (any, error) {
 	list, err := c.store.TaskImages(task, core.MaxTaskImages)
 	if err != nil {
 		return nil, err
@@ -300,12 +303,31 @@ func (c *coordinator) taskImages(task string) (any, error) {
 	if len(list) == 0 {
 		out.info["note"] = "this task has no pictures"
 	}
-	for _, img := range list {
+	if index != nil && (*index < 1 || *index > len(list)) {
+		return nil, fmt.Errorf("image index must identify one of the %d available pictures (1-based)", len(list))
+	}
+	var included, unavailable []int
+	for i, img := range list {
+		if index != nil && i+1 != *index {
+			continue
+		}
 		kind, data, err := c.store.TaskImageForTask(task, img.ID)
 		if err != nil {
 			return nil, err
 		}
+		kind, data, ok := core.TaskImagePreview(kind, data)
+		if !ok {
+			unavailable = append(unavailable, i+1)
+			continue
+		}
+		included = append(included, i+1)
 		out.images = append(out.images, map[string]any{"type": "image", "mimeType": kind, "data": base64.StdEncoding.EncodeToString(data)})
+	}
+	if len(included) > 0 {
+		out.info["preview_indices"] = included
+	}
+	if len(unavailable) > 0 {
+		out.info["unavailable_indices"] = unavailable
 	}
 	return out, nil
 }

@@ -74,10 +74,32 @@ func netImage(kind string, data []byte) (string, []byte, bool) {
 	if err != nil {
 		return "", nil, false
 	}
-	for _, side := range []int{1600, 1200, 900, 640} {
+	return jpegPreview(src, []int{1600, 1200, 900, 640})
+}
+
+// TaskImagePreview bounds the four image blocks in a coordinator response
+// before base64 encoding. Originals remain available in the task store.
+func TaskImagePreview(kind string, data []byte) (string, []byte, bool) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || max(cfg.Width, cfg.Height) > 16384 || cfg.Width*cfg.Height > 32<<20 {
+		return "", nil, false
+	}
+	if len(data) <= maxNetImage && max(cfg.Width, cfg.Height) <= 1280 {
+		return kind, data, true
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return "", nil, false
+	}
+	return jpegPreview(src, []int{1280, 960, 720, 480})
+}
+
+func jpegPreview(src image.Image, sides []int) (string, []byte, bool) {
+	for _, side := range sides {
+		scaled := scaleTo(src, side)
 		for _, quality := range []int{80, 65, 50} {
 			var buf bytes.Buffer
-			if jpeg.Encode(&buf, scaleTo(src, side), &jpeg.Options{Quality: quality}) != nil {
+			if jpeg.Encode(&buf, scaled, &jpeg.Options{Quality: quality}) != nil {
 				return "", nil, false
 			}
 			if buf.Len() <= maxNetImage {
