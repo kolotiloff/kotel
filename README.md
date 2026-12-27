@@ -11,6 +11,10 @@
 </p>
 
 <p align="center">
+  <a href="https://kotel.dev/">kotel.dev</a> · Documentation in <a href="https://kotel.dev/en/docs/">English</a> and <a href="https://kotel.dev/docs/">Russian</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Mac.zip"><img src="docs/assets/download-mac.svg" alt="macOS (Apple Silicon)" height="46"></a>
   <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Windows-x64.exe"><img src="docs/assets/download-windows.svg" alt="Windows 10/11 x64" height="46"></a>
   <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Linux-x64"><img src="docs/assets/download-linux.svg" alt="Linux x64" height="46"></a>
