@@ -2898,3 +2898,7 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-656 — Verify cancellation of an unattended paired comparison (T-565)
+
+Use the installed CLI help to distinguish commands that may open a Diff window from unattended comparisons. Keep the existing per-command deadline and test cancellation through the task supervisor. The controlled check observes command progress, exit of the owned processes, the original receipt becoming unusable and the reservation retiring. A separate command and a new task must still complete. Track the historical process state and live GUI behavior separately. See [T-565](reports/T-565-paired-command-cancellation.md).
