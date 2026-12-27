@@ -2902,3 +2902,7 @@ Send only the optional timestamp alongside the existing state in shared summarie
 ## D-658 — Check gateway recovery at both ends of a tool exchange (T-567)
 
 Verify recovery separately for a reply the agent host has prepared and for a command result the gateway has yet to accept. Preserve one launch and one command execution while recovering the original run. Keep both cases open until the project task recovers after connectivity returns. See [T-567](reports/T-567-gateway-reconnect.md).
+
+## D-659 — Confirm the pending turn before delivering a result (T-567)
+
+Keep a one-minute recovery window for interrupted native exchanges. A read-only lookup can return the cached reply or confirm the matching next sequence and expected result while holding the existing session lock. Deliver the original result only after that confirmation. If the original transmission arrives first, the sequence checker rejects the late delivery and the worker reads the accepted reply. Preserve read-only recovery for launch requests. See [the gateway retest](reports/T-567-gateway-reconnect.md#candidate-retest).

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 — Recover the pending turn
+
+Codex added a one-minute lookup window and confirmation that the host still expects the original result. In [#457](https://github.com/kolotiloff/kotel/pull/457), all three batches of five returned their own reports after reconnect, including the 8-second outage and the interrupted result upload. Every task executed once. The existing sequence checker handled a late original delivery.
+
 ## 2026-12-27 — T-567 — Shared gateway loss and reconnect
 
 Codex exercised [three batches of five tasks](reports/T-567-gateway-reconnect.md) through one shared gateway. All five ready reports returned after the short outage. Disconnecting before result acceptance yielded five errors without reports. After an 8-second outage, the five ready replies could still be read from the host, while the project had exhausted its automatic lookups. Each task ran once. Recovery remains open.

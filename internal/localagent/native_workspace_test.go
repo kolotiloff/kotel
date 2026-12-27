@@ -82,3 +82,51 @@ func TestNativeLostResponseOnlyQueriesCache(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeDeliversPendingToolResult(t *testing.T) {
+	for _, lateOriginal := range []bool{false, true} {
+		t.Run(fmt.Sprintf("late original %t", lateOriginal), func(t *testing.T) {
+			var uploads, lookups atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req NativeExchange
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Session != "fixture" || req.Sequence != 2 || req.Brief != "" {
+					t.Errorf("unexpected turn: %+v, %v", req, err)
+					return
+				}
+				if req.Recover {
+					if req.ResultID != "" || req.Output != "" || req.ExpectedResultID == nil || *req.ExpectedResultID != "tool" {
+						t.Error("lookup did not just check the expected tool result")
+					}
+					if lookups.Add(1) == 1 {
+						_ = json.NewEncoder(w).Encode(NativeReply{Sequence: 2, TurnPending: true})
+					} else {
+						_ = json.NewEncoder(w).Encode(NativeReply{Sequence: 2, Final: "received"})
+					}
+					return
+				}
+				if req.ResultID != "tool" || req.Output != "result" || req.ExpectedResultID != nil {
+					t.Error("changed the original tool result")
+				}
+				if uploads.Add(1) == 1 {
+					w.Header().Set(ModelGatewayHeader, "transport")
+					w.WriteHeader(http.StatusBadGateway)
+				} else if lateOriginal {
+					w.WriteHeader(http.StatusConflict)
+					fmt.Fprint(w, `{"error":{"message":"Неверный номер запроса"}}`)
+				} else {
+					_ = json.NewEncoder(w).Encode(NativeReply{Sequence: 2, Final: "received"})
+				}
+			}))
+			defer srv.Close()
+			result := NativeExchange{Session: "fixture", Sequence: 2, ResultID: "tool", Output: "result"}
+			reply, err := nativeTurn(t.Context(), EndpointConfig{BaseURL: srv.URL, APIKey: "fixture"}, result)
+			wantLookups := int32(1)
+			if lateOriginal {
+				wantLookups++
+			}
+			if err != nil || reply.Final != "received" || uploads.Load() != 2 || lookups.Load() != wantLookups {
+				t.Fatalf("unexpected recovery: %+v, %v, %d uploads, %d lookups", reply, err, uploads.Load(), lookups.Load())
+			}
+		})
+	}
+}

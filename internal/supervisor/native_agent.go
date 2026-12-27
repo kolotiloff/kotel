@@ -226,10 +226,17 @@ func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *
 			return reply, 403, "Доступ к агенту закрыт"
 		}
 		if req.Recover {
-			if req.Sequence == 0 || req.Sequence != session.last.Sequence || req.ResultID != "" || req.Output != "" || req.Image != nil || req.Failed {
+			if req.Sequence == 0 || req.ResultID != "" || req.Output != "" || req.Image != nil || req.Failed {
 				return reply, 409, "Ответ агента недоступен"
 			}
-			return session.last, http.StatusOK, ""
+			if req.Sequence == session.last.Sequence {
+				return session.last, http.StatusOK, ""
+			}
+			if req.ExpectedResultID != nil && req.Sequence > 1 && req.Sequence == session.last.Sequence+1 &&
+				*req.ExpectedResultID == session.awaiting && session.last.Final == "" && session.last.Error == "" {
+				return localagent.NativeReply{Sequence: req.Sequence, TurnPending: true}, http.StatusOK, ""
+			}
+			return reply, 409, "Ответ агента недоступен"
 		}
 		if (req.Sequence != 0 || session.last.Sequence != 0) && req.Sequence != session.last.Sequence+1 {
 			return reply, 409, "Неверный номер запроса"

@@ -11,8 +11,6 @@ How to use it:
 
 ## Now
 
-**T-567 — Complete paired task recovery after a shared gateway cut** · agent · [Reproduction and passing control](reports/T-567-gateway-reconnect.md) · D-658. Verification is complete on two isolated 1.0.57 peers. Keep cached replies recoverable after the short lookup loop ends. Handle a completed command whose result the gateway never accepted. Verify both gaps while preserving one run per task.
-
 **T-561 — Show how long a task has waited for a reply** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-652. Use the current question timestamp. Keep the two recipients distinct even in the narrow sidebar. Local queue, remote delivery and browser fixtures exercised the change. The hosted question test checks the new sidebar label and the timer in both themes. Ship with T-559 and T-560 after successful checks.
 
 **T-560 — Keep successful tasks visible before archiving** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-651. Separate owner and coordinator preferences default to one minute. Count up inline after the model. Focused local storage, network and browser checks passed. Include with T-559 in 1.0.57.
@@ -576,6 +574,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+- T-567 — [Recover paired tasks after a shared gateway outage](https://github.com/kolotiloff/kotel/pull/457), D-658 and D-659. [Three batches of five passed](reports/T-567-gateway-reconnect.md#candidate-retest) on the isolated pair. Live acceptance remains under stage 1.2.
 
 - T-558 — [Project coordinator chat delivery, tab switching and bounded image previews](https://github.com/kolotiloff/kotel/pull/450), D-647. Shipped in [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56).
 - T-557 — [Network-wide Codex model context](https://github.com/kolotiloff/kotel/pull/449), D-646. Astra requests 872,000 tokens by default in 1.0.56. Verify provider behavior separately.
