@@ -9,6 +9,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
 (async()=>{
   const browser=await playwright[engine].launch();
   const reads=[],feeds=[],errors=[],waiting=new Map();
+  let blockBoard;
   const tasks=['game-1','game-2','game-4','tools-1'];
   const panes=tasks.map(id=>({id,title:id,project:id.split('-')[0],placement:'alongside'}));
   try{
@@ -39,7 +40,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
         }
         return route.fulfill({json:{window:'one',feed:'first'}});
       }
-      if(p==='/api/window')reads.push(project);
+      if(p==='/api/window'){reads.push(project);if(blockBoard)await blockBoard;}
       if(p==='/api/task')feeds.push(q.get('id'));
       if(p.startsWith('/api/')){
         const json=reply(url,project,projects);
@@ -77,7 +78,23 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await ready();
     assert.deepEqual(reads.sort(),['game','tools']);
     assert.deepEqual(feeds,['game-2']);
+    // Three independent watches can report the same board revision.
+    // Hold its response until all three have had a chance to request it.
+    reads.length=feeds.length=0;
+    let release;
+    blockBoard=new Promise(resolve=>{release=resolve;});
+    const board=updated('game');
+    await Promise.all(['game-1','game-2','game-4'].map(id=>{
+      const route=waiting.get(id);
+      waiting.delete(id);
+      return route.fulfill({json:{window:'two',feed:id==='game-2'?'second':'first'}});
+    }));
+    await page.waitForTimeout(200);
+    release();blockBoard=null;
+    await board;await ready();
+    assert.deepEqual(reads,['game']);
+    assert.deepEqual(feeds,[]);
     assert.deepEqual(errors,[]);
-    console.log(engine+': two project reads, four independent task watches');
+    console.log(engine+': one snapshot per project revision, four independent task watches');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

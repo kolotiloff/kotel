@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
@@ -200,8 +201,7 @@ func (s *Supervisor) localModelsFingerprint() string {
 		}
 	}
 	if s.server != nil {
-		status := s.server.Status()
-		for _, p := range status.Peers {
+		for _, p := range s.server.WindowPeers() {
 			online := p.Age >= 0 && p.Age < 60
 			for _, a := range p.LocalAgents {
 				parts = append(parts, fmt.Sprintf("agent:%q:%q:%q:%q:%q:%q:%q:%t", p.ID, a.ID, a.Name, a.Model, a.Harness, a.NetworkEndpoint, a.Endpoint, a.DefaultHarness))
@@ -220,6 +220,26 @@ func (s *Supervisor) localModelsFingerprint() string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// The model roster is computer-wide. Concurrent window watches can share
+// one sample per tick. Notifications invalidate it immediately. Never hold
+// windowMu across the model or broker reads.
+type windowModelSample struct {
+	mu     sync.Mutex
+	signal <-chan struct{}
+	at     time.Time
+	value  string
+}
+
+func (m *windowModelSample) get(signal <-chan struct{}, now time.Time, read func() string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.signal != signal || m.at.IsZero() || now.Sub(m.at) >= windowWatchInterval {
+		m.value = read()
+		m.signal, m.at = signal, now
+	}
+	return m.value
+}
+
 // WaitWindowChanges holds a lightweight request open until a committed
 // change is visible. Writers may be independent MCP processes.
 func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, window, feed string) (any, error) {
@@ -227,7 +247,13 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 	defer cancel()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
-	ticker := time.NewTicker(windowWatchInterval)
+	interval := windowWatchInterval
+	if task == "" {
+		// A hidden window still receives immediate supervisor notifications.
+		// Check for writes by other processes once per second.
+		interval = time.Second
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	current := core.WindowChanges{Window: window, Feed: feed}
 	for {
@@ -237,7 +263,7 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 			return current, nil
 		}
 		if err == nil {
-			if fp := s.localModelsFingerprint(); fp != "" {
+			if fp := s.windowModels.get(changed, time.Now(), s.localModelsFingerprint); fp != "" {
 				change.Window += ":lm=" + fp
 			}
 		}

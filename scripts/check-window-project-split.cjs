@@ -963,7 +963,7 @@ if (require.main === module) (async()=>{
     const indicator=cursorPhase.locator('.am-turn-phase');
     await indicator.waitFor();
     assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'none');
-    assert.equal(await cursorPhase.locator('.am-activity-mark').evaluate(node=>getComputedStyle(node).animationName),'am-spin');
+    assert.equal(await indicator.locator('.am-activity-light > span').evaluate(node=>getComputedStyle(node).animationName),'am-light-pass');
     await capture('cursor-01-waiting');
     cursorEvent('text',{text:'Сверю текущую ревизию и состояние рабочей копии.'});
     cursorEvent('command_start',{title:'revision'});

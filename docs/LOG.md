@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-559 — Window performance
+
+Codex restored a moving highlight in [#451](https://github.com/kolotiloff/kotel/pull/451) with paired transforms (D-649). Shared board requests and model sampling, trimmed hidden work, and separated meter updates from history. Local checks passed with one Go scheduler thread, targeted race tests and short WebKit and Chromium fixtures. Verify the complete candidate and publish 1.0.57 (358) after hosted checks.
+
 ## 2026-12-26 — T-559 — Task rendering
 
 Codex profiled WebKit and isolated the moving text gradient with a synthetic long caption. Reused the activity mark and retained only project watches for hidden windows. The local browser run exposed a rotating icon geometry issue, fixed with a stable wrapper. Stopped the local browser suite to release resources on the working Mac. Use GitHub for the complete browser checks.

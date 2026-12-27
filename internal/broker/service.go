@@ -741,6 +741,18 @@ func (s *Service) Status() Status {
 	if s.member != nil {
 		m.Connected, m.Address, m.BrokerID, m.DeviceID, m.DeviceName, m.ConnectedAt = true, s.member.Address, s.member.BrokerID, s.member.DeviceID, s.member.DeviceName, s.member.ConnectedAt
 	}
+	return Status{Host: h, Member: m, Peers: s.peersLocked(), Transfer: transfer}
+}
+
+// WindowPeers returns the same roster as Status without reading host devices,
+// invitations, network addresses or pending server transfers on each tick.
+func (s *Service) WindowPeers() []Peer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.peersLocked()
+}
+
+func (s *Service) peersLocked() []Peer {
 	peers := []Peer{}
 	if s.broker != nil {
 		hostPeer := s.broker.HostPeerID()
@@ -773,7 +785,7 @@ func (s *Service) Status() Status {
 			}
 		}
 	}
-	return Status{Host: h, Member: m, Peers: peers, Transfer: transfer}
+	return peers
 }
 
 // Summary is the one-word server state for the status command:

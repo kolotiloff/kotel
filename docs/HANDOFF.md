@@ -4,7 +4,9 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**26 December 2026, T-559, D-648.** On `perf/t-559-task-rendering`, separate from 1.0.56. Use the existing small activity indicator for live commands and waiting phases. Suspend hidden transcript watches while retaining project notifications. Check the browser matrix on GitHub. No manual rollout. Validate whole-window CPU on an updated client only when the owner is ready.
+**26 December 2026, T-559, D-649.** [PR #451](https://github.com/kolotiloff/kotel/pull/451) on `perf/t-559-task-rendering` keeps the animated highlight, shares model samples and simultaneous board reads, and avoids rebuilding unchanged conversations or polling hidden history. Focused race checks and isolated browser cases passed locally. The owner approved one combined 1.0.57 (358) after successful hosted checks. Confirm the [release](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) and five signed channels before treating it as shipped. Do not update working computers manually. A whole-window measurement on an updated client remains open.
+
+Next, return to [priority 1](ROADMAP.md#1-fix-work-blocking-bugs) with [isolated paired command timeouts](reports/T-553-paired-timeouts.md), then command stalls and parallel agent runs. Keep live trials deferred.
 
 ### Release baseline
 

@@ -138,6 +138,20 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       return release;
     };
     await input.fill('Проверю и напишу сюда.');
+    // A hidden drawer keeps unread notifications current without polling
+    // the conversation or advancing the read receipt.
+    const visibility=hidden=>page.evaluate(hidden=>{
+      Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    },hidden);
+    const nextChat=()=>page.waitForRequest(r=>new URL(r.url()).pathname==='/api/team-chat');
+    const hiddenPoll=nextChat();
+    await visibility(true);
+    assert.equal((await hiddenPoll).postDataJSON().action,'state');
+    const resumed=nextChat();
+    await visibility(false);
+    assert.equal((await resumed).postDataJSON().action,'history');
+    assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
     const firstBoard=await slowTab('c:studio','Координаторы');
     assert.equal(await input.inputValue(),'');
     assert.equal(await chat.locator('[data-seq="1"]').count(),0);

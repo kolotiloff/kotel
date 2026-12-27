@@ -2866,3 +2866,11 @@ Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. 
 A WebKit sample on a long running command spent 99 of 147 main-thread samples painting. In a separate synthetic window with one long label, the moving text gradient consumed 20–21% of a core in WebContent and 15% in the graphics process. Replacing it with a small rotating indicator brought both below 1% in that isolated example. This comparison does not measure total application CPU.
 
 Use the existing transform-only activity mark inside a fixed-size glyph slot. Keep command text, ellipsis, timer, disclosure and completion icons stable. Honor reduced motion. A hidden main window watches the project for notifications without subscribing to transcript changes. Resume from the last cursor when shown, including when a task finished in the background. Embedded panes keep their parent-managed suspension.
+
+## D-649 — Keep the live highlight and share repeated window work (T-559)
+
+This supersedes the spinner-only caption in D-648. Keep one readable text label and clip its decorative highlight in a separate layer. Opposite transforms move the mask while the glyphs stay aligned. Hide the decoration for reduced motion and forced colors. In a short isolated 2× WebKit comparison on the same long command, the previous gradient used around 10% of one core in WebContent and 7% in the graphics process. Both rounded to zero in two runs with the new highlight. Whole-window load remains a separate measurement.
+
+Use the versioned feed cursor when present, with the original content comparison for unversioned responses. A meter-only change updates the composer. Closed agent settings can rebuild their cards on entry. A hidden task window retains project notifications, and a hidden team chat polls membership and counters. Resume task history from its cursor and refresh the chat before marking new messages read.
+
+Share only overlapping board reads with an identical query and revision. Give each pane its own data and its own task watch. Cache the model roster fingerprint for one watch interval per supervisor and invalidate on local notices. Project-only watches check independent writes once per second and continue to wake on local notices.

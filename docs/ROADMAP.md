@@ -2,6 +2,10 @@
 
 ## Resume here
 
+**26 December 2026 · T-559.** [Window performance](https://github.com/kolotiloff/kotel/pull/451) goes into 1.0.57 (358). Finish the combined checks and verify all signed targets. Then resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
+
+### Previous baseline
+
 **26 December 2026 · T-557 and T-558.** [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) shipped from `be8bafdb` on 26 December 2026 UTC. Keep [work-blocking issues](#1-fix-work-blocking-bugs) first. Check task status animation cost on long commands. Live trials of [coordinator wakes](TEAM_CHAT.md#switching-project-tabs-t-558) and [model context](MODELS.md#codex-context-in-kotel-t-557) remain deferred.
 
 ### Previous release plan
@@ -96,6 +100,8 @@ Open checks | exact next action, required hardware or permission
 
 The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 and 28 earlier reports. Numbers below refer to their positions in that snapshot. Several reports cover multiple attempts. Use the earlier [worker investigation](reports/T-546-worker-reliability.md) and [API findings](reports/T-547-api-feedback.md) to distinguish paired native agents from API and direct CLI runs.
 
+- [x] T-559. Compare the moving highlight in isolated WebKit, test meter updates on an unchanged transcript, shared reads across panes, and hidden task and chat recovery.
+- [ ] Measure whole-window CPU on an updated idle client during a long command, multiple visible panes and a hidden window when a live trial is appropriate.
 - [x] Reconcile the snapshot with the shipped baseline. Exercise controlled cancellation, five active CLI fixtures, long paged instructions, lost initial responses, late note confirmation and a four-path report in isolation. See [local checks and remaining evidence](reports/T-550-reliability.md).
 - [x] Classify seven follow-up Antigravity reports (45–51) and test the difference between tool discovery, a first read and a final report. See the [follow-up](reports/T-550-reliability.md#antigravity-follow-up) and D-629.
 - [ ] Verify the [paired command timeout follow-up](reports/T-553-paired-timeouts.md) on isolated workspaces after CI. Capture the host refusal category if a result upload fails. Keep this investigation separate from the version check.

@@ -2130,18 +2130,22 @@ window.kotelWindowReady=(async () => {
     if(sidebarRequest||!online||(document.hidden&&!conversationAudio?.watch))return;
     const names=(conversationAudio?.watch?(view?.projects||[]).map(entry=>entry.name):sidebarProjects()).filter(name=>name!==project),scope=names.map(taskWindowQuery);
     if(!names.length)return;
+    let changed=false;
     sidebarRequest=Promise.allSettled(names.map(async(name,index)=>{
       const query=new URLSearchParams(scope[index]);
       query.set('history','1');
       const snapshot=await api('/api/project-activity?'+query,4500);
       if(snapshot.project!==name||taskWindowQuery(name)!==scope[index])return;
-      sidebarSnapshots.set(name,{snapshot,scope:scope[index]});
       conversationAudio?.observe(snapshot);
+      const previous=sidebarSnapshots.get(name);
+      if(previous?.scope===scope[index]&&JSON.stringify(snapshot)===JSON.stringify(previous.snapshot))return;
+      sidebarSnapshots.set(name,{snapshot,scope:scope[index]});
+      changed=true;
       syncTaskHistory(snapshot);
     }));
     await sidebarRequest;
     sidebarRequest=null;
-    renderMachines();renderTaskList();
+    if(changed){renderMachines();renderTaskList();}
   }
   function projectOptions(select,options,value,disabled=false){
     if(select.options.length!==options.length||options.some(([value,label,,hint,route,cloud],i)=>
@@ -7297,6 +7301,20 @@ window.kotelWindowReady=(async () => {
       else host.insertBefore(child,cursor);
     }
   }
+  function activityCaption(text,cls,active){
+    const label=el('span',text,cls);
+    if(active){
+      // Keep exactly one readable, selectable label. Clip the moving layer
+      // separately so it never changes the label's measured overflow.
+      const light=el('span',undefined,'am-activity-light');
+      light.setAttribute('aria-hidden','true');
+      const mask=el('span');
+      mask.dataset.caption=text;
+      light.append(mask);
+      label.append(light);
+    }
+    return label;
+  }
   function keepFeedContent(previous,next){
     if(previous.tagName!==next.tagName)return false;
     if(window.taskFiles?.sameHTMLPreviewContent(previous,next))return true;
@@ -7313,8 +7331,8 @@ window.kotelWindowReady=(async () => {
       if(mark&&!nextMark)mark.remove();
       else if(!mark&&nextMark)previous.insertBefore(nextMark,label);
       label.className=next.lastElementChild.className;
-      if(label.textContent!==next.lastElementChild.textContent){
-        label.textContent=next.lastElementChild.textContent;
+      if(!label.isEqualNode(next.lastElementChild)){
+        label.replaceChildren(...next.lastElementChild.childNodes);
         label.getAnimations?.().forEach(animation=>animation.cancel());
         if(!matchMedia('(prefers-reduced-motion:reduce)').matches)
           label.animate?.([{opacity:.25},{opacity:1}],{duration:150,easing:'ease-out'});
@@ -7339,8 +7357,8 @@ window.kotelWindowReady=(async () => {
           const heading=old.querySelector('.am-tool-group-title'),updated=child.querySelector('.am-tool-group-title');
           const title=heading.firstElementChild,newTitle=updated.firstElementChild;
           title.className=newTitle.className;
-          if(title.textContent!==newTitle.textContent){
-            title.textContent=newTitle.textContent;
+          if(title.textContent!==newTitle.textContent||title.childElementCount!==newTitle.childElementCount){
+            title.replaceChildren(...newTitle.childNodes);
             if(streamMotion())title.animate?.([{opacity:.45},{opacity:1}],{duration:150,easing:'ease-out'});
           }
           if(newTitle.hasAttribute('role'))title.setAttribute('role','status');
@@ -7495,14 +7513,26 @@ window.kotelWindowReady=(async () => {
     previous.className=next.className;
     return true;
   }
+  let meterSignature='',lastHarnessTiming='';
   function renderFeed(t,prependHistory=false){
     if(filePress!==null&&feedShown===t.id)return;
     const thread=$('thread'),head=$('task-head');
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const pendingStatus=t.pending_launch?taskStatus(t)[0]:'';
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);
+    // A server cursor covers the item sequence and structure revision.
+    // Older clients without versioned history still need content comparison.
+    const transcript=feed.history_version?[feed.history_version,feed.history_before]:
+      feed.cursor?['live',feed.cursor]:feed.items;
+    const content=taskSidebarPreview?{...t,usage:undefined,context_window:undefined,telemetry:undefined,
+      quiet:t.quiet?{...t.quiet,live_tokens:undefined}:t.quiet}:t;
+    const signature=JSON.stringify([content,feed.task.created_at,feed.task.started_at,transcript,online,coordinatorComputer,pendingStatus]);
+    const meters=taskSidebarPreview?JSON.stringify([t.usage,t.context_window,t.telemetry,t.quiet?.live_tokens]):'';
     if(signature===feedSignature){
+      if(taskSidebarPreview&&meters!==meterSignature){
+        renderComposerTokens({...t,harnessTiming:lastHarnessTiming},taskModelLabel(t),!$('compose').hidden);
+        meterSignature=meters;
+      }
       // A poll can replace the response without changing the visible text.
       // Keep the snapshot current so later scroll events save the position.
       const recent=recentTaskFeeds.get(t.id);
@@ -7631,7 +7661,7 @@ window.kotelWindowReady=(async () => {
           }
           const heading=el('span',undefined,'am-tool-group-title');
           const currentCommand=liveCommand&&tools.current;
-          const caption=el('span',label,'am-activity-caption');
+          const caption=activityCaption(label,'am-activity-caption',currentCommand);
           if(currentCommand)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
@@ -7645,10 +7675,7 @@ window.kotelWindowReady=(async () => {
           const notable=['edit','read','search','webSearch','webPage','folder','test','subtask','plan'].find(kind=>tools.counts.has(kind));
           const usesIntegration=['integration','kotel','wait'].some(kind=>tools.counts.has(kind));
           const iconKind=currentKind||latest?.kind||tools.icon||notable||(usesIntegration?'integration':commandsOnly?'command':'group');
-          // Keep text on a static layer. Moving a gradient across an entire
-          // command makes WebKit repaint the surrounding conversation.
-          const icon=currentCommand?el('span',undefined,'am-activity-glyph'):actionIcon(iconKind);
-          if(currentCommand)icon.append(activityMark());
+          const icon=actionIcon(iconKind);
           summary.className='am-tool-group-label';
           summary.dataset.tooltip=liveCommand&&phase?.runner?phase.source||'':'';
           summary.append(icon,heading);
@@ -8073,6 +8100,8 @@ window.kotelWindowReady=(async () => {
       showComposerRoute($('answer-project'),closedProjectFolder,projectTitle(name),t.folder||projectTitle(name));
       showComposerRoute($('answer-computer'),serverIconPaths,computerName(computer)||t.remote?.name||computer);
       renderComposerTokens({...t,harnessTiming},displayModel,!compose.hidden);
+      meterSignature=meters;
+      lastHarnessTiming=harnessTiming;
       $('answer-context').hidden=false;
     }
     box.disabled=!canDraft;
@@ -8136,8 +8165,8 @@ window.kotelWindowReady=(async () => {
     }
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
-    if(working)progress.append(activityMark());
-    const phase=el('span',text,'am-turn-phase');
+    if(working&&lastKind==='thinking_start')progress.append(activityMark());
+    const phase=activityCaption(text,'am-turn-phase',working);
     phase.dataset.tooltip='';
     progress.append(phase);
     progress.setAttribute('role','status');
@@ -9298,7 +9327,12 @@ window.kotelWindowReady=(async () => {
   }
   function render(){
     renderComputerLabels();
-    renderProjects();renderMachines();renderTaskList();renderThread();renderAgents();renderProjectPage();autoCheck();updateSetupWorkspace();
+    renderProjects();renderMachines();renderTaskList();renderThread();
+    // Opening the Agents tab rebuilds its cards from the current snapshot.
+    // Permission controls and open setup dialogs still need live changes.
+    if(tab==='agents'||!$('agents').childElementCount||$('window-setup-dialog')?.open||$('agent-setup').open)renderAgents();
+    else renderPermissions();
+    renderProjectPage();autoCheck();updateSetupWorkspace();
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
   let feedRequest=0,feedInFlight=null,localHistory=null,chatOpenFailure=null,openingChat=null;
@@ -9383,7 +9417,7 @@ window.kotelWindowReady=(async () => {
           if(!full)return await loadFeed(true);
           throw Error('incomplete task transcript');
         }
-        f.items=[...previous.items,...f.items];
+        f.items=f.items.length?previous.items.concat(f.items):previous.items;
       }
       chatOpenFailure=null;feed=f;renderThread();
       return true;
@@ -9455,7 +9489,7 @@ window.kotelWindowReady=(async () => {
           if(loaded===false&&windowWatch===watch&&activeWatchScope()===watch.scope)throw Error('feed unavailable');
         }
         if(windowWatch!==watch||activeWatchScope()!==watch.scope)break;
-        if(changedWindow&&await refresh(false)===false)throw Error('window unavailable');
+        if(changedWindow&&await refresh(false,query=>readWatchSnapshot(query,next.window))===false)throw Error('window unavailable');
         current=next;
       }
     }catch(_){
@@ -9464,6 +9498,19 @@ window.kotelWindowReady=(async () => {
       if(windowWatch===watch){windowWatch=null;startWindowWatch();}
     }
   }
+  // Coalesce overlapping pane reads only for the same project, filters,
+  // history version and committed window revision. Keep feed reads independent.
+  const pendingWindows=new Map();
+  function readWatchSnapshot(query,revision){
+    if(paneHost?.messengerWatchSnapshot)return paneHost.messengerWatchSnapshot(query,revision);
+    if(!taskPanes.size||typeof structuredClone!=='function')return api('/api/window?'+query);
+    const key=JSON.stringify([query,revision]);
+    if(!pendingWindows.has(key)){
+      pendingWindows.set(key,api('/api/window?'+query).finally(()=>pendingWindows.delete(key)));
+    }
+    return pendingWindows.get(key).then(data=>structuredClone(data));
+  }
+  if(!paneHost)window.messengerWatchSnapshot=readWatchSnapshot;
   // The recovery poll can be shared across visible chats. Keep watcher
   // events, task feeds and explicit refreshes independent of this one tick.
   function pollWindowViews(){

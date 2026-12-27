@@ -52,6 +52,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       return route.fulfill({body,contentType:filename.endsWith('.js')?'text/javascript':filename.endsWith('.css')?'text/css':'text/html'});
     });
     const thread = page.locator('#thread');
+    // A counter sample with an unchanged cursor should not reconstruct
+    // paragraphs from a long live transcript.
+    const historyRows=Array.from({length:80},(_,i)=>item('text',2,{author:'worker',text:'Row '+i+' with `code`.'}));
+    const longRows=[items[0],...historyRows];
+    chatFeed={task,items:longRows,cursor:'long'};
+    await page.goto('https://messenger.test/#fixture');
+    await thread.getByText('Row 79',{exact:false}).last().waitFor();
+    await page.evaluate(()=>{
+      const create=document.createElement.bind(document);
+      window.paragraphs=[];
+      document.createElement=(tag,...args)=>{
+        const node=create(tag,...args);
+        if(tag==='p')window.paragraphs.push(node);
+        return node;
+      };
+    });
+    chatFeed={task:{...task,telemetry:{tokens_per_sec:35}},items:[],append_from:longRows.length,cursor:'long'};
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-token-speed').filter({hasText:'35.0 tok/s'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.paragraphs.filter(p=>p.textContent.includes('Row ')).length),0);
+    assert.ok(await thread.getByText('Row 79',{exact:false}).last().isVisible());
     const questionText = 'Which file should I update?';
     const otherQuestion = 'Which file should I read?';
     const progress = 'I checked the project folder.';
@@ -183,20 +204,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-message-body').evaluateAll(
       bodies=>bodies.every(body=>body.firstElementChild.matches('.am-message-content'))),true);
     const activeCaption=thread.locator('.am-activity-caption[role=status]');
-    const commandMark=thread.locator('.am-tool-group-label > .am-activity-glyph > .am-activity-mark');
+    const shine=activeCaption.locator('.am-activity-light > span');
     assert.equal(await activeCaption.count(),1);
-    assert.equal(await commandMark.count(),1);
+    assert.equal(await shine.count(),1);
     assert.deepEqual(await activeCaption.evaluate(label=>{
       const style=getComputedStyle(label);
       return [style.animationName,style.backgroundImage,style.color===getComputedStyle(label.parentNode).color];
     }),['none','none',true]);
-    assert.deepEqual(await commandMark.evaluate(mark=>{
-      const style=getComputedStyle(mark);
-      return [style.animationName,style.width,mark.getAttribute('aria-hidden')];
-    }),['am-spin','16px','true']);
+    assert.deepEqual(await shine.evaluate(mask=>{
+      const strip=getComputedStyle(mask),text=getComputedStyle(mask,'::before');
+      const label=mask.parentNode.parentNode;
+      return [mask.parentNode.getAttribute('aria-hidden'),mask.dataset.caption===label.textContent,
+        strip.animationName,text.animationName,strip.animationDirection,text.animationDirection,
+        strip.animationDuration===text.animationDuration,label.scrollWidth===label.clientWidth];
+    }),['true',true,'am-light-pass','am-light-pass','normal','reverse',true,true]);
     assert.equal(await thread.getByText('Проверить два шага',{exact:true}).count(),0);
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await commandMark.evaluate(mark=>getComputedStyle(mark).animationName),'none');
+    await shine.waitFor({state:'hidden'});
+    assert.equal(await shine.evaluate(mask=>mask.getAnimations({subtree:true}).length),0);
     await page.emulateMedia({reducedMotion:'no-preference'});
     items.push(item('tool',9,{title:'kotel.wait'}),item('tool',9,{title:'kotel.wait'}));
     const waitHeading=thread.locator('.am-tool-group > summary').filter({hasText:/^Ожидание события$/});

@@ -489,11 +489,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     clearTimeout(timer);
     const token=++generation;
     const loader=setTimeout(()=>{
-      if(token===generation&&!drawer.hidden&&!feed.childElementCount)
+      if(token===generation&&!drawer.hidden&&!document.hidden&&!feed.childElementCount)
         feed.append(activityLoader('am-archive-loading',tr('Загружаем…')));
     },150);
     try{
-      const history=!drawer.hidden&&view?.state==='active';
+      const history=!drawer.hidden&&!document.hidden&&view?.state==='active';
       // A paused history window only needs counters and membership updates.
       const paused=history&&newer;
       const next=await request(history&&!paused?{action:'history',...identity(),room,
@@ -529,7 +529,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       }
       if(offline){offline=false;message();}
       counts();
-      if(!drawer.hidden){
+      if(!drawer.hidden&&!document.hidden){
         if(next.local&&next.state==='active'&&room==='all'&&!history){schedule(0);return;}
         render();
         if(next.state==='active'&&!history){schedule(0);return;}
@@ -543,7 +543,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       clearTimeout(loader);
       if(token===generation)feed.querySelector(':scope > .am-archive-loading')?.remove();
     }
-    if(token===generation)schedule(drawer.hidden?(view?.state==='active'?8000:45000):3000);
+    if(token===generation)schedule(drawer.hidden||document.hidden?(view?.state==='active'?8000:45000):3000);
   }
   async function act(q){
     if(busy)return;
@@ -1044,7 +1044,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     checkEdge();clearTimeout(readTimer);readTimer=setTimeout(markRead,200);
   },{passive:true});
   window.addEventListener('focus',markRead);
-  document.addEventListener('visibilitychange',markRead);
+  document.addEventListener('visibilitychange',()=>{
+    // Retain the scroll position while hidden. Reconcile history and
+    // membership before advancing the read receipt on return.
+    if(!document.hidden&&!drawer.hidden)refresh();
+  });
   function updateSend(){
     const r=current();if(!r)return;
     sizeComposer(input);

@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-559 — Reduce task window repaint and background work** · `perf/t-559-task-rendering` · D-648. Confirm fixed command geometry, reduced motion and cursor recovery in Chromium and WebKit. Measure whole-window CPU separately on a future build.
+**T-559 — Reduce task window repaint and background work** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-649. Highlight retained. Focused local checks passed for meter updates, pane sharing and background recovery. Gate 1.0.57 (358) on hosted checks and signed updates. Whole-window CPU on a working client remains unmeasured.
 
 **T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.
 
