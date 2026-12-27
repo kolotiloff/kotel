@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-27 — T-559 — Dictation in chat
 
-Chat uses the task dictation controller and field spacing. WebKit measured 18.75 CSS pixels from the right edge of the plus glyph to the text in both fields. The previous chat gap was eight pixels larger. WebKit and Chromium checked selection replacement without sending and ignored a late result after switching rooms. WebKit also passed the task dictation suite. No microphone recording or live conversation was used.
+Chat uses the task dictation controller and field spacing. WebKit measured 18.75 CSS pixels from the right edge of the plus glyph to the text in both fields. The previous chat gap was eight pixels larger. WebKit and Chromium checked selection replacement without sending and ignored a late result after switching rooms. WebKit also passed the task dictation suite. The cancel button takes the attachment slot during capture and recognition in both chat and tasks. The attachment control returns after dictation. No microphone recording or live conversation was used.
 
 ## 2026-12-27 — T-559 — Chat navigation and typing
 

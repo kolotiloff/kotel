@@ -911,6 +911,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-compose-entry { --am-compose-entry-start:var(--am-space-2); }
 #am-concept .am-compose-entry:has(> :is(.am-dictation-display:not([hidden]),#task-draft-sending:not(:empty),#answer-sending:not(:empty))) > textarea { opacity:0; }
 #am-concept :is(#task-draft-sending,#answer-sending) { position:absolute; inset-inline:var(--am-compose-entry-start) 0; inset-block-start:calc((var(--am-control) - 1lh) / 2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+/* Reuse the attachment slot for cancel during capture and recognition. */
+#am-concept .am-compose-field:has(> .am-compose-entry > .am-dictation-display:not([hidden])) > :is(#task-draft-add,#answer-add,#team-chat-add) { display:none; }
 #am-concept .am-dictation-display {
   position:absolute; inset-inline:0; inset-block-end:0; display:flex; align-items:center;
   gap:var(--am-gap-control); min-block-size:var(--am-control);

@@ -2885,4 +2885,4 @@ Drive the macOS status item from the primary window's existing unread total, inc
 
 Keep the floating panel in the main window. Reposition the existing drawer and exclude its rectangle from native task file drops. Do not start a second chat client. Use a short original notification sound with a separate switch and preview. The first unread snapshot stays silent, and a batch of new messages plays at most one cue.
 
-Use the task field spacing and dictation controller for chat. Bind a recording to the active chat scope, identity, room and audience. Recognition edits the draft and requires a separate send action. Keep coordinator selection on typed `@`.
+Use the task field spacing and dictation controller for chat. Reuse the same button position for attachments when idle and cancellation during dictation. Bind a recording to the active chat scope, identity, room and audience. Recognition edits the draft and requires a separate send action. Keep coordinator selection on typed `@`.

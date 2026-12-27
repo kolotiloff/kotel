@@ -104,7 +104,7 @@ The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 a
 - [x] Align the chat header, show the chat list on demand or in a left column with active room counts, restore the team page on return and show temporary human typing hints in a shared room. Keep [live acceptance](TEAM_CHAT.md#switching-project-tabs-t-558) separate.
 - [x] Mirror the unread badge setting and count in the macOS menu bar. Verify changes in isolation with native controls.
 - [x] Float and dock chat inside the window. Preview or disable a local notification sound.
-- [x] Share the task microphone and input spacing with chat. Check insertion and cancellation with simulated dictation.
+- [x] Share the task microphone and input spacing with chat. Check insertion, in-place cancellation and restoration of the attachment button with simulated dictation.
 - [ ] Measure whole-window CPU on an updated idle client during a long command, multiple visible panes and a hidden window when a live trial is appropriate.
 - [x] Reconcile the snapshot with the shipped baseline. Exercise controlled cancellation, five active CLI fixtures, long paged instructions, lost initial responses, late note confirmation and a four-path report in isolation. See [local checks and remaining evidence](reports/T-550-reliability.md).
 - [x] Classify seven follow-up Antigravity reports (45–51) and test the difference between tool discovery, a first read and a final report. See the [follow-up](reports/T-550-reliability.md#antigravity-follow-up) and D-629.
