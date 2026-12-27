@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**27 December 2026 · T-559 through T-561.** Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for one update. The owner approved 1.0.57 (358) after the combined checks. Verify the signed draft and the five update targets. After this batch, resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
+**27 December 2026 · T-562.** [1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) shipped with [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451). T-562 keeps chat just left of the archive and uses the same four-pixel gap as the project toolbar. Include it with the next functional update. Resume [priority 1](#1-fix-work-blocking-bugs) with isolated paired timeout and command cancellation cases. Keep live trials deferred.
 
 ### Previous baseline
 
@@ -100,6 +100,7 @@ Open checks | exact next action, required hardware or permission
 
 The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 and 28 earlier reports. Numbers below refer to their positions in that snapshot. Several reports cover multiple attempts. Use the earlier [worker investigation](reports/T-546-worker-reliability.md) and [API findings](reports/T-547-api-feedback.md) to distinguish paired native agents from API and direct CLI runs.
 
+- [x] T-562. Match chat and archive button spacing to the project toolbar. Check the unread badge and both button targets.
 - [x] T-561. Show elapsed wait time for owner and coordinator questions on the existing sidebar clock.
 - [x] T-560. Keep newly successful tasks visible for one minute by default, show elapsed seconds inline and verify the transition to history locally.
 - [x] T-559. Compare the moving highlight in isolated WebKit, test meter updates on an unchanged transcript, shared reads across panes, and hidden task and chat recovery.

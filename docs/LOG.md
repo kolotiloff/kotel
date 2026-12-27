@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-562 — Chat and archive spacing
+
+Codex reduced the button gap from 16 to 4 pixels on `fix/t-562-chat-toolbar-spacing`. The chat fixture passed in WebKit and Chromium. Local checks included formatting, module integrity, vet and focused race tests. This change follows the published build.
+
+## 2026-12-27 — T-559 through T-561 — Publication
+
+[1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) shipped from `67bb0f93b08bfdee1b25fa37eaa52d181a04fa7b` with [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451). [Main checks](https://github.com/kolotiloff/kotel/actions/runs/52033132201), [signed draft](https://github.com/kolotiloff/kotel/actions/runs/52033158217) and [publication](https://github.com/kolotiloff/kotel/actions/runs/52044683680) passed. All five update targets were verified. The [PR browser check](https://github.com/kolotiloff/kotel/actions/runs/52026667791) crossed midnight and passed on retry without changes. The relative archive date fixture can still cross a day boundary. Only unassigned jobs were retried on main and the draft. No live model or working client was used.
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.
