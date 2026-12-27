@@ -29,7 +29,6 @@ type TaskBrief struct {
 	// HeldReport is the report that was not sent because of them.
 	OwnerNotes  string           `json:"owner_notes,omitempty"`
 	HeldReport  string           `json:"held_report,omitempty"`
-	ActiveHolds []string         `json:"active_holds,omitempty"`
 	Attachments []TaskAttachment `json:"-"`
 	// CurrentAttachments excludes the original task files on later turns.
 	CurrentAttachments []TaskAttachment `json:"-"`
@@ -72,19 +71,6 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		b = TaskBrief{TaskID: t.ID, Project: t.Project, Folder: t.Folder, Title: t.Title, Task: t.Text, Run: r.Ordinal}
 		if err := tx.QueryRow(`SELECT rules FROM tasks WHERE id=?`, t.ID).Scan(&b.Rules); err != nil {
 			return err
-		}
-		if pctx, err := readProjectContextTx(tx, t.Project); err == nil && len(pctx.ActiveHolds) > 0 {
-			b.ActiveHolds = pctx.ActiveHolds
-			var holdLines []string
-			for _, h := range pctx.ActiveHolds {
-				holdLines = append(holdLines, "ACTIVE PROJECT HOLD: "+h)
-			}
-			holdBlock := strings.Join(holdLines, "\n")
-			if strings.TrimSpace(b.Rules) == "" {
-				b.Rules = holdBlock
-			} else {
-				b.Rules = holdBlock + "\n\n" + b.Rules
-			}
 		}
 		// T-212: when no earlier run read the task (the first one failed
 		// before it could), the conversation lacks it: give it in full.

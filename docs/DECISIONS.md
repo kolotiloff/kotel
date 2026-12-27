@@ -2902,3 +2902,7 @@ Send only the optional timestamp alongside the existing state in shared summarie
 ## D-668 — Link directly to each user guide (T-571)
 
 Use [kotel.dev](https://kotel.dev/) as the repository website. Link the Russian description to the [Russian guide](https://kotel.dev/docs/). Offer both that guide and the [English guide](https://kotel.dev/en/docs/) above the downloads in the README.
+
+## D-669 — Use project documentation and live task state (T-572)
+
+Use the project’s `AGENTS.md` and its `Docs/` (or `docs/`) for standing rules and project decisions. Use `tasks` followed by `wait` from its event cursor for live state. Look up specific prior tasks through archive search when needed. Retire `project_brief` and `save_project_context` and stop adding their fields to coordinator or worker results. Keep stored task rules, worker requests and clarifications, reports, and explicit computer dispatch holds. Existing project brief rows are kept for rollback. New profiles do not create the retired table.

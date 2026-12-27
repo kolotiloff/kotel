@@ -31,7 +31,7 @@ func coordinatorTools() []map[string]any {
 				"reply_to": map[string]any{"type": "integer", "minimum": 1, "description": "For an answer, the message seq in this room. Omit for a new topic."},
 				"through":  map[string]any{"type": "integer", "minimum": 1, "description": "Last handled seq for read."},
 			}, "action")},
-		{"name": "list_agents", "description": "List this project's computers (this one and its own network), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). For paid OpenAI API models look for agent=openai on the key host. codex uses a signed-in account. local model_options map executor-specific IDs to names, runtime models and harnesses. Never infer API billing from a local ID. Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
+		{"name": "list_agents", "description": "List this project's computers (this one and its own network), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). machine_states lists configured dispatch holds and tags for these computers. For paid OpenAI API models look for agent=openai on the key host. codex uses a signed-in account. local model_options map executor-specific IDs to names, runtime models and harnesses. Never infer API billing from a local ID. Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
 			"inputSchema": obj(map[string]any{})},
 		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex, Grok Build or Google Antigravity agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
 			"inputSchema": obj(map[string]any{
@@ -223,18 +223,6 @@ func coordinatorTools() []map[string]any {
 				"run_id": str("run id from list_benchmarks or run_benchmark"),
 				"offset": map[string]any{"type": "integer", "minimum": 0},
 			}, "run_id")},
-		{"name": "project_brief", "description": "Return a compact 1-screen brief for this project: active_holds first, goal, current_focus, machine_rules, machine_states (holds/tags), owner_agreements, blockers, next_steps, live active tasks summary, and context_stale_events.",
-			"inputSchema": obj(map[string]any{})},
-		{"name": "save_project_context", "description": "Update or clear fields in this project's compact project_brief using a flat merge/replace patch, and reset context_stale_events to 0. Pass empty string or empty array to clear a field.",
-			"inputSchema": obj(map[string]any{
-				"goal":             map[string]any{"type": "string", "maxLength": core.MaxProjectContextText, "description": "project goal (max 500 chars; empty string clears)"},
-				"current_focus":    map[string]any{"type": "string", "maxLength": core.MaxProjectContextText, "description": "current focus (max 500 chars; empty string clears)"},
-				"owner_agreements": map[string]any{"type": "array", "maxItems": core.MaxOwnerAgreements, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "standing agreements with the owner (max 20 items; empty array clears)"},
-				"machine_rules":    map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "map of computer name/id to short status/rule; empty string value deletes a key, empty object {} clears all"},
-				"active_holds":     map[string]any{"type": "array", "maxItems": core.MaxActiveHolds, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "active project-wide holds such as commit freezes (max 10 items; empty array clears)"},
-				"blockers":         map[string]any{"type": "array", "maxItems": core.MaxBlockers, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "current blockers (max 10 items; empty array clears)"},
-				"next_steps":       map[string]any{"type": "array", "maxItems": core.MaxNextSteps, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "planned next steps (max 10 items; empty array clears)"},
-			})},
 		{"name": "search_task_archive", "description": "Search finished and archived tasks in this project using full-text search (FTS5) and optional status/file filters.",
 			"inputSchema": obj(map[string]any{
 				"query":  str("search text (matched across title, summary, problems, files, commit_ref)"),

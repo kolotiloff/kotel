@@ -4,6 +4,8 @@ This document inventories Kotel application functions and defines which capabili
 
 Related tasks: T-449, T-450, T-451, T-452, T-453, T-462.
 
+Use the project’s `AGENTS.md` and its `Docs/` (or `docs/`) for standing rules and project decisions. Use `tasks` for live work and pass its cursor to `wait`. Stored project briefs were retired in T-572.
+
 ## 1. Allowed Directly for the Coordinator
 
 ### Inspection and Read-Only State
@@ -11,6 +13,7 @@ Related tasks: T-449, T-450, T-451, T-452, T-453, T-462.
 - `agent_version` — check the installed CLI version of a registered agent on this computer or another online computer in My Network.
 - `tasks` — list open or historical tasks for this project with cursor and version.
 - `wait` — wait for project task events after a cursor. An active linked coordinator can also receive a separate unread conversation signal.
+- `search_task_archive` — find specific finished or archived tasks by text, status, or file path.
 - `coordinator_chat` — read the shared coordinator room of the explicitly linked project, send a message or reply to the current audience and advance this coordinator’s read position. Project selection, binding and disconnection remain owner actions. No human-only room, ordinary worker or cross-project access.
 - `task_messages`, `task_output`, `task_images`, `shared_task_cards` — read worker progress, full final messages, attached images, and shared cards.
 - `transfer_network_server` (`action: "status"`) — inspect My Network server host/member/transfer state.

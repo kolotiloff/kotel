@@ -133,10 +133,22 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return nil, errors.New("review_task was retired; continue with the normal task workflow")
 	case "list_agents":
 		out, _, err := c.projectAgents(ctx)
-		if err == nil {
-			c.addNewestRelease(out)
+		if err != nil {
+			return nil, err
 		}
-		return out, err
+		c.addNewestRelease(out)
+		if states, err := c.store.ListMachineStates(); err == nil && len(states) != 0 {
+			computers, _ := out["computers"].([]core.ComputerSummary)
+			states = slices.DeleteFunc(states, func(state core.MachineState) bool {
+				return !slices.ContainsFunc(computers, func(computer core.ComputerSummary) bool {
+					return computer.Computer == state.Computer
+				})
+			})
+			if len(states) != 0 {
+				out["machine_states"] = states
+			}
+		}
+		return out, nil
 	case "agent_version":
 		var a struct {
 			Agent     string `json:"agent"`
@@ -702,18 +714,8 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.installAgentCLI(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
-	case "project_brief":
-		var a struct{}
-		if err := strict(&a); err != nil {
-			return nil, err
-		}
-		return c.projectBrief()
-	case "save_project_context":
-		var a core.ProjectContextPatch
-		if err := strict(&a); err != nil {
-			return nil, err
-		}
-		return c.saveProjectContext(a)
+	case "project_brief", "save_project_context":
+		return nil, fmt.Errorf("%s is retired. Use AGENTS.md and the project documentation for context, and tasks for live task state", p.Name)
 	case "search_task_archive":
 		var a struct {
 			Query  string `json:"query"`

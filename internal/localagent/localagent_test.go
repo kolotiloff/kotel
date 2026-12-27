@@ -706,6 +706,8 @@ func TestBuildSystemPromptIncludesUniversalWorkerRules(t *testing.T) {
 		Workspace: t.TempDir(),
 	}, ProfileForEffort("medium", 0, 0))
 	for _, want := range []string{
+		"AGENTS.md",
+		"Docs/",
 		"max 4 attached images",
 		"never only stdout",
 		"never commit or revert unrelated or unknown working-tree changes",
@@ -894,10 +896,10 @@ func TestOwnerPromptKeepsLatestRequestAndRules(t *testing.T) {
 			sink := &fakeSink{}
 			opts := RunOptions{OwnerChat: true, Sink: sink, Snapshot: TaskSnapshot{Agent: AgentConfig{Harness: h}}}
 			for _, title := range []string{"Проверь формат", "Проверь ф…", "Custom title"} {
-				raw, _ := json.Marshal(map[string]any{"task": request, "title": title, "run": 1, "rules": "No edits", "active_holds": []string{"Hold A"}, "extra": "retain"})
+				raw, _ := json.Marshal(map[string]any{"task": request, "title": title, "run": 1, "rules": "No edits", "project": "Fixture", "extra": "retain"})
 				sink.taskText = string(raw)
 				got, err := opts.readPrompt(true)
-				if err != nil || !strings.HasSuffix(got, request) || strings.Count(got, "Проверь") != 1 || strings.Contains(got, "Custom title") != (title == "Custom title") || !strings.Contains(got, "No edits") || !strings.Contains(got, "Hold A") || !strings.Contains(got, "retain") {
+				if err != nil || !strings.HasSuffix(got, request) || strings.Count(got, "Проверь") != 1 || strings.Contains(got, "Custom title") != (title == "Custom title") || !strings.Contains(got, "No edits") || !strings.Contains(got, `"project":"Fixture"`) || !strings.Contains(got, "retain") {
 					t.Fatal(got, err)
 				}
 				for _, mode := range []string{"resume", "coordinator", "benchmark", "messenger"} {

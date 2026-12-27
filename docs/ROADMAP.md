@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**27 December 2026 · Priority 1 · T-572.** Remove automatic project-memory loading and writing. Read project instructions from the project’s own documentation. Keep `tasks` and its cursor for live work, including reports and clarifications. Review isolated upgrade checks alongside the gateway recovery and chat candidates.
+
 **27 December 2026 · T-559 through T-561.** Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for one update. The owner approved 1.0.57 (358) after the combined checks. Verify the signed draft and the five update targets. After this batch, resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
 
 ### Previous baseline

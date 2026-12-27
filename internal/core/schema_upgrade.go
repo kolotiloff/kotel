@@ -220,7 +220,6 @@ func upgradeQueue(tx *sql.Tx) error {
 		taskImagesSchema +
 		taskAttachmentsSchema +
 		messageAttachmentsSchema +
-		projectContextSchema +
 		taskArchiveSchema +
 		machineHoldsSchema); err != nil {
 		return err

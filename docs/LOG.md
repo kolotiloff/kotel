@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-572 — Project documentation and live tasks
+
+Codex retired the stored project brief. Coordinator startup points to the applicable project instructions, `tasks` and the current event cursor. Existing brief rows are left on disk for rollback. The current build no longer reads or updates them. Isolated single-file and split profiles kept exact task rules, accepted a report and found it through archive search.
+
 ## 2026-12-27 — T-571 — Website and user guides
 
 Codex updated GitHub's About section and added [links above the README downloads](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-571-website-links). The homepage and both guides returned HTTP 200. Both guides include the server installer and invitation commands.

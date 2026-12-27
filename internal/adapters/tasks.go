@@ -49,6 +49,9 @@ func isCoordinatorActivity(tool string) bool {
 
 const taskBrandingPrompt = " Refer to this product as Kotel when talking to the owner."
 
+// ProjectDocumentationInstruction applies to coordinators and live project workers.
+const ProjectDocumentationInstruction = "Use the project's AGENTS.md and relevant files in Docs/ (or docs/) for standing project context."
+
 // WorkerProtocolRules include the default delivery format for CLI workers.
 const WorkerProtocolRules = "Protocol: finish via report or ask (never only stdout); max 4 attached images; keep report compact (3-5 key facts plus Changes / Checks / Files). " + WorkerProjectRules
 
@@ -61,7 +64,7 @@ const WorkerProjectRules = "VCS hygiene: never commit or revert unrelated or unk
 // through read_task, after the conversation identity is bound.
 const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this project folder. " +
 	"First call the " + TaskServerName + " tool read_task silently to get the task (and, on a resumed run, the answer to your question). " +
-	"Do the work with your normal tools, following this project's own instructions and the owner's rules that read_task returns. " +
+	"Do the work with your normal tools and follow the owner's rules that read_task returns. " + ProjectDocumentationInstruction + " " +
 	"If you changed or created files and the project is under version control, commit (or check in) your work before you report: that is how it reaches the project and the other computers. " +
 	"If you cannot commit (files locked by another agent, the copy is behind the server, a conflict) and cannot fix it within your task's limits, do not report: use ask to describe the problem and what you tried, so this conversation stays open; when the answer comes, try again. " +
 	"End this run with exactly one " + TaskServerName + " call: report (the task is done; at most 8 short lines on what you did and what was verified, " +
@@ -82,7 +85,7 @@ const CoordinatorRoutingInstructions = "Use list_agents to choose an executor fo
 
 // ChatCoordinatorInstructions describe the opt-in workflow for a direct chat.
 const ChatCoordinatorInstructions = "The owner enabled coordination for this conversation. First call read_task to read their request. " +
-	"Follow the project instructions and the owner's rules from read_task. For local work, commit repository changes before reporting and ask_owner if you cannot. " +
+	ProjectDocumentationInstruction + " Follow the owner's rules from read_task. For local work, commit repository changes before reporting and ask_owner if you cannot. " +
 	CoordinatorRoutingInstructions + " " +
 	"Only delegate work the owner asked you to coordinate, with a unique op_id for each assignment, and never retry an uncertain assignment with a new op_id. " +
 	"Before starting assignments, get an event cursor from tasks. While following them, call wait repeatedly with the latest cursor and timeout_seconds 30. " +
@@ -107,7 +110,7 @@ func taskPrompt(spec TaskRunSpec) string {
 
 const directChatPrompt = "You are replying directly to the owner in a Kotel conversation. " +
 	"First call the " + TaskServerName + " tool read_task silently to read their message and project rules. " +
-	"Follow the project's instructions and the owner's rules. Answer in the owner's language with a normal final assistant message. " +
+	ProjectDocumentationInstruction + " Follow the owner's rules. Answer in the owner's language with a normal final assistant message. " +
 	"Ask conversational clarifications in that message. Use ask_owner if you need Kotel to pause the work for a decision. " +
 	"If you created or changed files under version control, commit (or check in) your work before presenting the result. " +
 	"If you cannot check in, explain what blocked you and what you tried. " +

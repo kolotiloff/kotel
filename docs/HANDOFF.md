@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**27 December 2026 · T-572, D-669.** Retire the separate project brief. Use the project’s current documentation for standing instructions and `tasks` plus `wait` for live work. Keep task text, notes, archive search and explicit dispatch holds. Isolated single-file and split profiles passed on fresh and existing databases. Compare hosted results before integration. Keep live trials deferred.
+
 **27 December 2026, T-571.** GitHub's About section and the README link to [kotel.dev](https://kotel.dev/) and the user guides. Both languages were checked over HTTPS. This documentation change needs no app release.
 
 **27 December 2026, T-561, D-652.** The owner resumed release work and approved 1.0.57 (358) after successful checks. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) in a single update. The prior release was 1.0.56 (357). Verify the signed draft and all five update targets against the merged revision. Check the [release page](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) before starting a build.
