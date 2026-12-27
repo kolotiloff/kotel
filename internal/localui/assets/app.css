@@ -1886,7 +1886,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-model-group-title .am-provider-icon,
 #am-concept .am-model-group-title svg { width:var(--am-space-4); height:var(--am-space-4); }
 #am-concept .am-model-group:not([hidden]) ~ .am-model-group:not([hidden]) { border-block-start:1px solid var(--am-menu-line); }
-#am-concept .am-compose-field > :is(#task-draft-add,#answer-add):not([hidden]) ~ .am-compose-entry { --am-compose-entry-start:0px; }
+#am-concept .am-compose-field > :is(#task-draft-add,#answer-add,#team-chat-add):not([hidden]) ~ .am-compose-entry { --am-compose-entry-start:0px; }
 #am-concept .am-compose-field > :is(#task-draft-add,#answer-add):not([hidden]) ~ textarea,
 #am-concept .am-compose-field > .am-compose-entry > textarea { padding-inline-start:var(--am-compose-entry-start, 0px); }
 #am-concept .am-context-menu > button.am-select-option { width:100%; text-align:start; }

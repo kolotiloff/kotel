@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -68,7 +68,9 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   feed.setAttribute('role','region');feed.setAttribute('aria-label',tr('Сообщения команды'));feed.tabIndex=0;
   const composer=el('form',undefined,'am-team-composer am-compose');
   const field=el('div',undefined,'am-compose-field');
-  const input=el('textarea');
+  const entry=el('div',undefined,'am-compose-entry'),input=el('textarea');
+  entry.append(input);
+  let dictating=false;
   input.rows=1;input.placeholder=tr('Написать сообщение…');input.setAttribute('aria-label',input.placeholder);
   const send=button('',submit,'am-send-icon');
   const arrow=$('shared-note-send').querySelector('svg').cloneNode(true);
@@ -76,11 +78,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   const warning=hint(tr('Состав чата изменился. Проверьте участников.'));
   warning.hidden=true;
   const attach=button('',choosePictures,'am-send-icon am-quiet-button');
-  attach.title=tr('Прикрепить картинки');attach.setAttribute('aria-label',attach.title);
+  attach.id='team-chat-add';attach.title=tr('Прикрепить картинки');attach.setAttribute('aria-label',attach.title);
   attach.append($('task-draft-add').querySelector('svg').cloneNode(true));
   const bar=el('div',undefined,'am-composer-attachments');
   bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label',tr('Вложения'));
-  field.append(bar,attach,input,send);composer.append(field,warning);composer.hidden=true;
+  field.append(bar,attach,entry,send);composer.append(field,warning);composer.hidden=true;
   const handle=el('div',undefined,'am-team-resize');handle.tabIndex=0;
   handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
   handle.setAttribute('aria-label',tr('Ширина чата'));
@@ -442,7 +444,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   function suggest(){
     hideSuggestions();
     match=mentionToken();
-    if(!match||busy||view.local)return;
+    if(!match||busy||dictating||view.local)return;
     options=current().people.filter(id=>id.startsWith('c:')&&person(id.slice(2)).toLowerCase().includes(match.query));
     menu.replaceChildren(...options.map((id,i)=>{
       const item=button(person(id),()=>pickCoordinator(id),'am-select-option');
@@ -564,7 +566,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       showMembers(false,false);back.hidden=members.hidden=picker.hidden=otherUnread.hidden=true;
     }
     typingUntil=0;showTyping();
-    composer.hidden=true;input.value='';
+    composer.hidden=true;syncDictation(input);input.value='';
     mention='';reply=null;hideSuggestions();renderLinks();
     preparation=null;showDraft([]);watch.disconnect();
     composer.querySelector('input[type=file]')?.remove();
@@ -714,6 +716,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     railTitle.hidden=!split;
     picker.hidden=!active||(!listing&&!split);
     thread.inert=listing||on;
+    syncDictation(input);
     const project=!on&&!listing&&room!=='all'&&current();
     back.hidden=!on&&(!active||split||(view.local&&listing));
     back.title=on||listing?tr('Назад'):view?.local?tr('Все проекты'):tr('Список чатов');
@@ -852,6 +855,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
         const draft=drafts.get(room);
         input.value=draft?.text||'';showDraft(draft?.pictures||[]);
         mention=draft?.mention||'';reply=draft?.reply||null;composer.hidden=false;
+        syncDictation(input);
       }
       renderLinks();
       if(!menu.hidden)suggest();
@@ -1204,7 +1208,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       send.replaceChildren(stale?label:arrow);
     }
     attach.disabled=busy||!!preparation||pictures.length>=4;
-    send.disabled=(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
+    send.disabled=dictating||(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
   function unresolved(){return !view.local&&current()?.parent&&/(?:^|\s)@/u.test(input.value);}
   input.oninput=()=>{
@@ -1215,6 +1219,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   input.onkeydown=e=>{if(mentionKey(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
   composer.onsubmit=e=>{e.preventDefault();submit();};
   async function submit(){
+    if(dictating){finishDictation(input);return;}
     const r=current(),text=input.value.trim();
     if(!r||(!text&&!pictures.length)||busy||preparation||unresolved()||(mention&&!r.people.includes(mention)))return;
     if(new TextEncoder().encode(text).length>4096){message(tr('Сообщение превышает 4096 байт'));return;}
@@ -1225,7 +1230,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     }
     const op=crypto.randomUUID().replaceAll('-','');
     const id=room;
-    typingUntil=0;busy=true;generation++;input.disabled=true;updateSend();
+    typingUntil=0;busy=true;generation++;input.disabled=true;syncDictation(input);updateSend();
     try{
       const images=pictures.length?pictures.map(({mimeType,data})=>({mimeType,data})):undefined;
       const action=mention||reply?'send_linked':'send';
@@ -1238,10 +1243,24 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       }
     }catch(e){message(e.message);}
     finally{
-      busy=false;input.disabled=false;updateSend();
+      busy=false;input.disabled=false;syncDictation(input);updateSend();
       if(!drawer.hidden&&room===id&&!thread.inert)input.focus();
       refresh();
     }
   }
   refresh();
+  return {
+    input,
+    dictationKey(){
+      const r=current();
+      if(view?.state!=='active'||!r?.audience||(view.local&&!r.bound))return '';
+      return JSON.stringify(['chat',view.scope,view.self,room,r.audience]);
+    },
+    setDictating(active){
+      if(dictating===active)return;
+      dictating=active;
+      if(active){typingUntil=0;hideSuggestions();}
+      updateSend();
+    }
+  };
 };

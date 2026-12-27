@@ -20,7 +20,7 @@ The same audience sees pictures and text. Post to Coordinators to share with the
 
 **Replying (T-555, D-640).** Right-click a posted message in any conversation and select Reply. The composer shows the original author and a short quote. Select the cross to cancel. A reply can include pictures. Select a sent quote to jump back to the original. Someone who joined after the original sees an unavailable reference without the earlier text or images.
 
-**Choosing a coordinator.** In a project’s Coordinators conversation, type @ and part of a network name or use the @ button. Select one linked coordinator by click or with the arrow keys and Enter. Replying to a coordinator preselects that address. The tag above the field can be changed or removed before sending. With no recipient the message is open to the room. When the selected coordinator disappears, review the audience and choose again.
+**Choosing a coordinator.** In a project’s Coordinators conversation, type `@` at the start of a word and optionally enter part of a network name. Select one linked coordinator by click or with the arrow keys and Enter. Escape dismisses the suggestions. Replying to a coordinator preselects that address. The tag above the field can be changed or removed before sending. With no recipient the message is open to the room. When the selected coordinator disappears, review the audience and choose again.
 
 All room members can read a directed post and its answer. Only the addressed coordinator receives the question in its inbox and active wait. Other coordinators cannot submit a linked answer. The reply does not invite further automated answers. A new independent post is still possible. No private delivery, guaranteed answer or automatic provider startup.
 
@@ -38,7 +38,7 @@ The header shares the task caption row. The compact team drawer opens the chat l
 
 **Floating panel (T-559).** Select the upright pin next to settings and drag the header inside the app. Select the tilted pin to dock the panel on the right. With that button focused, the arrow keys move the panel. The same conversation remains mounted. Resizing keeps the controls within reach. Native task drop zones exclude the visible chat rectangle.
 
-**Addressing a coordinator.** In a project coordinator room, type `@` at the start of a word. Select a coordinator with the mouse or use the arrow keys and Enter. Escape cancels the selection. The attachment and send icons flank the input without a separate mention button.
+**Dictation (T-559).** On desktops with task dictation, use the microphone beside Send or the existing dictation shortcut while the chat field has focus. Chat shares the task language, model, input mode and silence settings. Finish dictating to insert text at the cursor or replace a selection. Review the draft and send it separately. Changing the room or its audience, closing chat or hiding the conversation cancels recording and discards late results.
 
 **Sound (T-559).** The chat settings have a separate new-message sound switch and a preview button. The first snapshot is silent. New incoming posts outside a conversation already being read use one 470 ms local cue per batch, at most once in 1.5 seconds. Coordinator notifications respect their room setting. Banner and sound switches work separately. The desktop uses a bundled mono WAV, played by the native macOS shell or the desktop web view. The cue contains no speech.
 

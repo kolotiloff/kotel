@@ -2122,7 +2122,7 @@ window.kotelWindowReady=(async () => {
     window.kotelDesktopDictation=window.createDesktopDictation(token);
   const desktopDictation=(paneHost||window).kotelDesktopDictation;
   const dictationBridge=nativeHandlers?.composerDictation||desktopDictation;
-  let composerDictation=null,conversationAudio=null;
+  let composerDictation=null,conversationAudio=null,teamChat;
   function sidebarProjects(){
     return sidebarProject?[sidebarProject]:(view?.projects||[]).map(entry=>entry.name);
   }
@@ -4837,8 +4837,8 @@ window.kotelWindowReady=(async () => {
   }
   function closeTaskDraft(){
     draftAttachmentContext++;
-    composerDictation?.cancel();
     draftOpen=false;
+    composerDictation?.sync($('task-draft-text'));
     // The same action may select another task or project before it returns.
     queueMicrotask(startWindowWatch);
     $('task-new').setAttribute('aria-expanded','false');
@@ -12166,7 +12166,10 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)window.initTeamChat?.({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
+    if(!paneHost)teamChat=window.initTeamChat?.({
+      syncDictation:input=>composerDictation?.sync(input),
+      finishDictation:input=>composerDictation?.finishFor(input),
+      activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
@@ -12626,6 +12629,7 @@ window.kotelWindowReady=(async () => {
     function context(target){
       const input=target.input;
       if(tab!=='tasks'||input.disabled||input.readOnly||input.closest('[hidden],[inert]'))return '';
+      if(input===teamChat?.input)return teamChat.dictationKey();
       if(input.id==='task-draft-text'){
         return draftOpen&&!draftSending?JSON.stringify(['draft',...['project','computer','model'].map(key=>$('task-draft-'+key).value)]):'';
       }
@@ -12656,7 +12660,8 @@ window.kotelWindowReady=(async () => {
           target.status.hidden=true;
         },noticeDuration);
       }
-      if(target.input.id==='task-draft-text')renderDraftAction();
+      if(target.input===teamChat?.input)teamChat.setDictating(pressed);
+      else if(target.input.id==='task-draft-text')renderDraftAction();
       else renderAnswerAction();
     }
     function paintLevel(target,level){
@@ -12678,8 +12683,9 @@ window.kotelWindowReady=(async () => {
       paint(target);
       send('cancel',id);
     }
-    function sync(){
+    function sync(input){
       for(const target of targets){
+        if(input&&target.input!==input)continue;
         const key=context(target);
         if(active?.target===target&&active.key!==key)cancel();
         if(target.key!==key&&active?.target!==target)paint(target);
@@ -12759,7 +12765,7 @@ window.kotelWindowReady=(async () => {
       testStatus.textContent=messages.processing;
       send('stop',microphoneTest);
     });
-    for(const input of [$('task-draft-text'),$('answer-text')]){
+    for(const input of [$('task-draft-text'),$('answer-text'),teamChat?.input].filter(Boolean)){
       const button=el('button',undefined,'am-send-icon am-quiet-button am-dictation-button');
       const status=el('p',undefined,'am-small am-muted am-status-bad am-dictation-status');
       let entry=input.parentElement;
@@ -12790,7 +12796,7 @@ window.kotelWindowReady=(async () => {
       button.append(microphoneIcon);
       status.setAttribute('role','status');
       entry.append(display);
-      if(taskSidebarPreview)entry.parentElement.append(button);
+      if(taskSidebarPreview&&input!==teamChat?.input)entry.parentElement.append(button);
       else entry.after(button);
       const statusAnchor=input.form||entry.parentElement;
       statusAnchor.append(status);
@@ -12878,7 +12884,8 @@ window.kotelWindowReady=(async () => {
       const to=value===input.value?end:input.selectionEnd;
       const before=input.value.slice(0,from),after=input.value.slice(to);
       const insertion=(before&&!/\s$/.test(before)?' ':'')+text+(/^\S/.test(after)?' ':'');
-      const limit=input.maxLength-before.length-after.length;
+      // Team chat validates the encoded byte count when sending.
+      const limit=input.maxLength<0?insertion.length:input.maxLength-before.length-after.length;
       if(limit>0){
         input.setRangeText(insertion.slice(0,limit),from,to,'end');
         input.dispatchEvent(new Event('input',{bubbles:true}));

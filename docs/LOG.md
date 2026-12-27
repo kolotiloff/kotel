@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-559 — Dictation in chat
+
+Chat uses the task dictation controller and field spacing. WebKit measured 18.75 CSS pixels from the right edge of the plus glyph to the text in both fields. The previous chat gap was eight pixels larger. WebKit and Chromium checked selection replacement without sending and ignored a late result after switching rooms. WebKit also passed the task dictation suite. No microphone recording or live conversation was used.
+
 ## 2026-12-27 — T-559 — Chat navigation and typing
 
 Codex updated [#451](https://github.com/kolotiloff/kotel/pull/451) after the owner reviewed the chat. The title now aligns with the archive control. A responsive conversation list and bounded room previews keep navigation stable. Quoted replies use a straight rule clipped by the rounded card. The gateway uses normal history reads for temporary typing hints and online counts. Linked devices count once per person. A pin switches between docked and floating chat without losing the draft. Typing @ opens the recipient list directly. Chat settings preview a new optional sound. Focused race tests, WebKit, Swift type checking and the macOS status button probe passed. The earlier hosted run lacked Mac capacity. Check the latest head before publishing.
