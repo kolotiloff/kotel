@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -25,7 +25,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   badge.hidden=true;trigger.append(badge);
   const drawer=el('aside',undefined,'am-team-chat');
   drawer.id='team-chat';drawer.hidden=true;drawer.setAttribute('aria-label',label);
-  const head=el('header'),title=el('h3',label);
+  const head=el('header'),title=el('h3',label),subtitle=el('span',undefined,'am-small am-muted');
+  const caption=el('div',undefined,'am-team-caption'),railTitle=el('span',tr('Чаты'),'am-team-rail-title');
+  caption.append(title,subtitle);subtitle.hidden=railTitle.hidden=true;
+  let listing=false,wide=false,preferredWidth;
   const settings=iconButton(tr('Настройки чата'),[],false,()=>show('teamchat'));
   settings.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
   const dismiss=iconButton(tr('Закрыть'),['M6 6l12 12M18 6 6 18'],false,close);
@@ -33,34 +36,29 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   members.id='team-chat-members';members.hidden=true;
   const count=el('span'),requests=el('span',undefined,'am-team-pending');
   members.append(count,requests);members.setAttribute('aria-controls','team-chat-roster');
-  const back=iconButton(tr('Назад'),['M20 12H4M11 5l-7 7 7 7'],false,()=>roster.hidden?showProjects(true):showMembers(false));
+  const back=iconButton(tr('Назад'),['M20 12H4M11 5l-7 7 7 7'],false,()=>roster.hidden?showProjects(!listing):showMembers(false));
   back.hidden=true;
-  head.append(back,title,members,settings,dismiss);
+  const otherUnread=el('span',undefined,'am-team-unread');
+  otherUnread.hidden=true;
+  const undock=iconButton(tr('Открепить чат'),['M10 5H5v14h14v-5','M14 4h6v6M20 4l-9 9'],false,()=>floatChat(true));
+  const dock=iconButton(tr('Закрепить чат справа'),['M3 5h18v14H3zM15 5v14','M6 12h6m-3-3 3 3-3 3'],false,()=>floatChat(false));
+  dock.hidden=true;
+  head.append(railTitle,back,otherUnread,caption,members,undock,dock,settings,dismiss);
+  title.addEventListener('pointerenter',()=>{
+    if(title.scrollWidth>title.clientWidth)title.title=title.textContent;
+    else title.removeAttribute('title');
+  });
   const status=el('p',undefined,'am-small am-muted');
   status.setAttribute('role','status');status.hidden=true;
-  const rooms=el('div',undefined,'am-room-tabs am-segmented-tabs');
-  rooms.setAttribute('role','tablist');rooms.setAttribute('aria-label',label);
-  const teamTab=button(tr('Команда','team'),()=>choose('all'));
-  teamTab.dataset.room='all';
-  const projectTab=button(tr('Проекты'),()=>showProjects(true));
-  rooms.append(teamTab,projectTab);
-  const stack=el('div',undefined,'am-team-body');
-  stack.id='team-chat-panel';stack.setAttribute('role','tabpanel');
-  for(const tab of [teamTab,projectTab]){
-    tab.id=tab===teamTab?'team-chat-team':'team-chat-projects';
-    tab.setAttribute('role','tab');tab.setAttribute('aria-controls',stack.id);
-  }
-  initSegmentedTabs(rooms);
   const thread=el('div',undefined,'am-team-conversation');
   const picker=el('section',undefined,'am-team-picker');
-  picker.hidden=true;
+  picker.hidden=true;picker.id='team-chat-list';picker.setAttribute('aria-label',tr('Список чатов'));
   const search=el('input'),list=el('div',undefined,'am-team-projects');
   search.type='search';search.placeholder=tr('Поиск по названию');search.setAttribute('aria-label',search.placeholder);
   search.oninput=renderProjects;
-  const pickerTitle=el('h3',tr('Выберите проект'));
+  const pickerTitle=el('h3',tr('Проекты'));
   picker.append(pickerTitle,search,list);
   const body=el('div',undefined,'am-team-body');
-  const conversation=el('div',undefined,'am-team-conversation');
   const roster=el('section',undefined,'am-team-roster');
   roster.id='team-chat-roster';roster.hidden=true;roster.setAttribute('aria-label',tr('Участники'));
   const feed=el('div',undefined,'am-team-feed');
@@ -85,27 +83,76 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   handle.setAttribute('aria-label',tr('Ширина чата'));
   const jump=button(tr('К последним сообщениям'),()=>pageHistory('latest'),'am-team-jump am-quiet-button');
   jump.hidden=true;
-  thread.append(feed,jump,composer);
-  stack.append(thread,picker);
-  const topics=el('div',undefined,'am-room-tabs am-segmented-tabs');
-  topics.setAttribute('role','tablist');topics.setAttribute('aria-label',tr('Чаты проекта'));topics.hidden=true;
-  const discussion=button(tr('Обсуждение'),()=>choose(current().parent||room));
-  const coordinators=button(tr('Координаторы'),()=>choose(current().board?.id||room));
-  for(const tab of [discussion,coordinators]){
-    tab.setAttribute('role','tab');tab.setAttribute('aria-controls',stack.id);topics.append(tab);
-  }
-  initSegmentedTabs(topics);
-  conversation.append(rooms,topics,stack);body.append(conversation,roster);
+  const typing=el('div',undefined,'am-team-typing am-small am-muted');
+  typing.setAttribute('role','status');typing.hidden=true;
+  thread.append(feed,jump,typing,composer);
+  body.append(picker,thread,roster);
+  list.addEventListener('keydown',e=>{
+    const rows=[...list.querySelectorAll('button')],i=rows.indexOf(e.target);
+    if(i<0)return;
+    const target={ArrowUp:i-1,ArrowDown:i+1,Home:0,End:rows.length-1}[e.key];
+    if(target==null)return;
+    e.preventDefault();rows[Math.max(0,Math.min(rows.length-1,target))].focus();
+  });
   drawer.append(handle,head,status,body);
-  root.querySelector('.am-window').append(drawer);
-  const size=width=>{
-    const w=Math.min(540,Math.max(300,width));
-    root.style.setProperty('--am-team-width',w+'px');
-    if(!composer.hidden)updateSend();
-    handle.setAttribute('aria-valuenow',w);
+  const workspace=root.querySelector('.am-window');
+  workspace.append(drawer);
+  // Keep the same room, draft, scroll position and single notification loop.
+  let floating=false,right=24,down=24,drag;
+  function place(x=right,y=down){
+    if(!floating||drawer.hidden)return;
+    const maxX=workspace.clientWidth-drawer.offsetWidth;
+    const maxY=workspace.clientHeight-drawer.offsetHeight-drawer.offsetTop;
+    right=Math.max(0,Math.min(x,maxX));
+    down=Math.max(0,Math.min(y,maxY));
+    drawer.style.transform='translate('+-right+'px,'+down+'px)';
+  }
+  function floatChat(on){
+    const bottom=atBottom();
+    floating=on;
+    drawer.classList.toggle('am-team-floating',on);
+    undock.hidden=on;dock.hidden=!on;
+    if(!on)drawer.style.removeProperty('transform');
+    size();
+    if(bottom)feed.scrollTop=feed.scrollHeight;
+    (on?dock:undock).focus({preventScroll:true});
+  }
+  head.onpointerdown=e=>{
+    if(!floating||e.button!==0||!e.isPrimary||e.target.closest('button'))return;
+    drag={x:right+e.clientX,y:down-e.clientY};
+    head.setPointerCapture(e.pointerId);
+    e.preventDefault();
   };
-  handle.setAttribute('aria-valuemin','300');handle.setAttribute('aria-valuemax','540');
-  size(360);
+  head.onpointermove=e=>{
+    if(drag&&head.hasPointerCapture(e.pointerId))place(drag.x-e.clientX,drag.y+e.clientY);
+  };
+  const moved=()=>drawer.dispatchEvent(new Event('chatmove'));
+  head.onlostpointercapture=()=>{drag=null;moved();};
+  dock.onkeydown=e=>{
+    const delta={ArrowLeft:[16,0],ArrowRight:[-16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
+    if(delta){e.preventDefault();place(right+delta[0],down+delta[1]);moved();}
+  };
+  const size=width=>{
+    // On large windows leave the conversation its compact width alongside
+    // the chat list. A manual adjustment takes precedence across resizes.
+    const max=floating?Math.min(720,workspace.clientWidth):Math.min(720,Math.max(540,window.innerWidth-640));
+    if(width!=null)preferredWidth=Math.min(720,Math.max(300,width));
+    const w=Math.min(preferredWidth??(view?.team&&window.innerWidth>=1440?584:360),max);
+    root.style.setProperty('--am-team-width',w+'px');
+    handle.setAttribute('aria-valuemax',max);
+    handle.setAttribute('aria-valuenow',w);
+    if(wide!==(w>=560)){
+      wide=w>=560;
+      if(!drawer.hidden&&view?.state==='active'){
+        showMembers(!roster.hidden,false);
+        if(!picker.hidden)renderProjects();
+      }
+    }
+    place();
+    if(!composer.hidden)updateSend();
+  };
+  handle.setAttribute('aria-valuemin','300');
+  window.addEventListener('resize',()=>size());
   handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);e.preventDefault();};
   handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId))size(drawer.getBoundingClientRect().right-e.clientX);};
   handle.onkeydown=e=>{
@@ -121,7 +168,8 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   panel.append(el('h2',label),card,devices);page.append(panel);views.append(page);
   const pref=key=>recall('kotel-chat-'+key)!=='off';
   const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
-  let view=null,room='all',timer,generation=0,signature='',tabsSignature='',scrollSignature='',busy=false,focusSeq=0;
+  let view=null,room='all',timer,generation=0,signature='',listSignature='',scrollSignature='',busy=false,focusSeq=0;
+  size();
   const windowLimit=120;
   let posts=[],more=false,newer=false,lastRead=0,offline=false,firstUnread=0,paging=null;
   let intent=0,until=0,touchY=0,readTimer,showLatest=false;
@@ -129,30 +177,49 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     if(noticeKeys.has(id))closeNotice(noticeKeys.get(id));
     noticeKeys.delete(id);
   }
-  for(const [key,text] of [['badge',tr('Показывать число непрочитанных сообщений')],['alerts',tr('Показывать уведомления вверху окна')],['coordinators',tr('Уведомления чата координаторов')],['preview',tr('Показывать текст сообщений')]]){
+  for(const [key,text] of [['badge',tr('Показывать число непрочитанных сообщений')],['alerts',tr('Показывать уведомления вверху окна')],['coordinators',tr('Уведомления чата координаторов')],['preview',tr('Показывать текст сообщений')],['sound',tr('Звук новых сообщений')]]){
     const row=el('div',undefined,'am-setting-row');
     const toggle=button('',()=>{
       const next=!pref(key);
       remember('kotel-chat-'+key,next?'on':'off');
       toggle.setAttribute('aria-checked',String(next));
-      if(key!=='badge')for(const id of noticeKeys.keys())clearNotice(id);
+      if(key!=='badge'&&key!=='sound')for(const id of noticeKeys.keys())clearNotice(id);
       counts();
     },'am-switch');
     toggle.id='team-chat-'+key;
     toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',text);
     toggle.setAttribute('aria-checked',String(pref(key)));
     const caption=el('label',text,'am-access-text');caption.htmlFor=toggle.id;
-    row.append(caption,toggle);card.append(row);
+    row.append(caption);
+    if(key==='sound')row.append(iconButton(tr('Прослушать звук сообщения'),['M4 9h4l5-4v14l-5-4H4z','M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14'],false,playChatSound));
+    row.append(toggle);card.append(row);
+  }
+  let lastMenuCount,soundScope,soundReadyAt=0,player;
+  async function playChatSound(){
+    const native=window.webkit?.messageHandlers?.chatSound;
+    if(native){native.postMessage('play');return;}
+    try{
+      // Keep one small, local clip for the lifetime of the desktop page.
+      player??=fetch('/chat-notice.wav').then(async response=>{
+        if(!response.ok)throw Error();
+        return new Audio(URL.createObjectURL(await response.blob()));
+      }).catch(()=>{player=undefined;});
+      const sound=await player;
+      if(sound?.paused){sound.currentTime=0;await sound.play();}
+    }catch{ /* A platform playback restriction must not suppress the banner. */ }
   }
   function counts(){
-    let total=0;
+    let total=0,ring=false;
+    const scope=view?.state==='active'?view.scope+'/'+view.self:null;
     for(const id of noticeKeys.keys())if(!view?.rooms?.some(r=>r.id===id&&r.unread))clearNotice(id);
     for(const r of view?.rooms||[]){
       total+=r.unread;
       const p=r.latest;
       if(!p||p.seq<=(seen.get(r.id)||0))continue;
       seen.set(r.id,p.seq);
-      if((r.parent&&!pref('coordinators'))||!pref('alerts')||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
+      if((r.parent&&!pref('coordinators'))||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
+      if(scope&&scope===soundScope&&p.author!==view.self)ring=true;
+      if(!pref('alerts'))continue;
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
@@ -161,7 +228,19 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
     }
+    // The first snapshot establishes a baseline, including after reconnects.
+    // Several new rooms in the same poll produce one short notification.
+    soundScope=scope;
+    if(ring&&pref('sound')&&Date.now()>=soundReadyAt){
+      soundReadyAt=Date.now()+1500;
+      void playChatSound();
+    }
     badge.hidden=!total||!pref('badge');badge.textContent='+'+Math.min(total,99)+(total>99?'…':'');
+    const menuCount=badge.hidden?0:total;
+    if(menuCount!==lastMenuCount){
+      window.webkit?.messageHandlers?.chatUnread?.postMessage(menuCount);
+      lastMenuCount=menuCount;
+    }
     const caption=badge.hidden?label:label+', '+tr('Непрочитанных — {n}').replace('{n}',total);
     if(trigger.title!==caption){trigger.title=caption;trigger.setAttribute('aria-label',caption);}
   }
@@ -170,10 +249,23 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     if(r.parent)return roomName(view.rooms.find(x=>x.id===r.parent));
     return name(r)+(view.rooms.some(x=>!x.parent&&x.id!==r.id&&name(x)===name(r))?' ('+r.id.slice(0,6)+')':'');
   }
-  function visible(){return picker.hidden&&roster.hidden&&!drawer.hidden&&!document.hidden&&document.hasFocus()&&!root.querySelector('dialog[open]');}
+  function visible(){return !thread.inert&&!drawer.hidden&&!document.hidden&&document.hasFocus()&&!root.querySelector('dialog[open]');}
   function atBottom(){return !newer&&feed.scrollTop+feed.clientHeight>=feed.scrollHeight-8;}
   const request=async q=>(await postAPI('/api/team-chat',q,10000)).result;
   const current=()=>view?.rooms?.find(r=>r.id===room&&!r.invited);
+  let typingUntil=0,typingReset;
+  function showTyping(id){
+    clearTimeout(typingReset);
+    const r=current();
+    const name=id&&id!==view?.self&&r?.people.includes(id)&&sender(id,r,'');
+    const text=name?tr('{name} набирает сообщение…').replace('{name}',()=>name):'';
+    if(typing.textContent!==text){
+      const bottom=atBottom();
+      typing.textContent=text;typing.hidden=!text;
+      if(bottom)feed.scrollTop=feed.scrollHeight;
+    }
+    if(text)typingReset=setTimeout(()=>showTyping(),6000);
+  }
   function message(text=''){status.hidden=!text;status.textContent=text;}
   function identity(){return {scope:view?.scope,self:view?.self};}
   // Re-encode a bounded copy. No paths, original names or camera metadata travel.
@@ -252,7 +344,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       showDraft(list);saveDraft();
       if(!hadDraft)drafts.get(room).audience=audience;
       if(bottom)feed.scrollTop=feed.scrollHeight;
-      if(picker.hidden&&roster.hidden)input.focus();
+      if(!thread.inert)input.focus();
     }catch{if(token===preparation)message(pictureError);}
     finally{if(token===preparation){preparation=null;updateSend();}}
   }
@@ -271,7 +363,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   for(const event of ['dragover','drop'])drawer.addEventListener(event,e=>{
     if(!e.dataTransfer?.types.includes('Files'))return;
     e.preventDefault();e.stopPropagation();
-    if(event==='drop'&&picker.hidden&&roster.hidden)addPictures([...e.dataTransfer.files]);
+    if(event==='drop'&&!thread.inert&&!picker.contains(e.target))addPictures([...e.dataTransfer.files]);
   });
   // History and notifications carry only counts. Fetch media near the viewport.
   const pictureCache=new Map();
@@ -453,18 +545,31 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     const hadContent=old?.text||old?.pictures?.length||old?.mention||old?.reply;
     drafts.set(room,{text:input.value,pictures,mention,reply,audience:hadContent?old.audience:current()?.audience});
   }
-  // Keep only the other tab of the current project. Its bounded page is a
-  // preview until the gateway confirms history for the selected room.
-  let otherTopic=null;
-  function reset(keepProject=false){
-    signature=tabsSignature=scrollSignature='';posts=[];more=newer=false;firstUnread=lastRead=intent=0;
-    clearTimeout(readTimer);paging?.remove();paging=null;jump.hidden=true;jump.disabled=false;showLatest=false;
-    feed.replaceChildren();list.replaceChildren();roster.replaceChildren();
-    thread.inert=false;picker.hidden=true;search.value='';
-    if(!keepProject){
-      otherTopic=null;pictureCache.clear();
-      showMembers(false,false);topics.hidden=back.hidden=members.hidden=rooms.hidden=true;
+  // Keep bounded previews for the team and the two topics of one project.
+  // Never reuse one across a membership change or advance receipts from it.
+  const previews=new Map();
+  function rememberRoom(){
+    const r=current();
+    if(view?.state!=='active'||view.room!==room||!r?.audience||!scrollSignature)return;
+    previews.set(room,{audience:r.audience,posts,more,newer,firstUnread,
+      outbox:view.outbox,top:atBottom()?null:feed.scrollTop});
+  }
+  function prunePreviews(next){
+    for(const [id,page] of previews){
+      if(next.state!=='active'||!next.rooms?.some(r=>r.id===id&&!r.invited&&r.audience===page.audience))previews.delete(id);
     }
+  }
+  function reset(keepProject=false){
+    signature=listSignature=scrollSignature='';posts=[];more=newer=false;firstUnread=lastRead=intent=0;
+    clearTimeout(readTimer);paging?.remove();paging=null;jump.hidden=true;jump.disabled=false;showLatest=false;
+    feed.replaceChildren();roster.replaceChildren();roster.hidden=true;
+    listing=false;thread.inert=false;picker.hidden=true;
+    if(!wide||!keepProject){list.replaceChildren();search.value='';}
+    if(!keepProject){
+      previews.clear();pictureCache.clear();
+      showMembers(false,false);back.hidden=members.hidden=picker.hidden=otherUnread.hidden=true;
+    }
+    typingUntil=0;showTyping();
     composer.hidden=true;input.value='';
     mention='';reply=null;hideSuggestions();renderLinks();
     preparation=null;showDraft([]);watch.disconnect();
@@ -475,18 +580,28 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   function open(id=room,seq=0){
     show('tasks');
-    switchRoom(id);focusSeq=seq;drawer.hidden=false;
+    switchRoom(id);focusSeq=seq;drawer.hidden=false;place();
     trigger.hidden=true;trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh(true);
   }
   function close(){
     saveDraft();drawer.hidden=true;trigger.hidden=false;trigger.setAttribute('aria-expanded','false');trigger.focus();
     reset();focusSeq=0;refresh();
   }
-  drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(!picker.hidden)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
-  function schedule(delay){clearTimeout(timer);timer=setTimeout(refresh,delay);}
+  drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(listing)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
+  let due=0;
+  function schedule(delay){
+    clearTimeout(timer);
+    due=Date.now()+delay;
+    timer=setTimeout(refresh,delay);
+  }
+  // The existing native background tick can service an overdue timer when
+  // WebKit throttles a hidden page. It never advances the polling deadline.
+  window.kotelCheckChatBadge=()=>{
+    if(document.hidden&&due&&Date.now()>=due&&pref('badge'))refresh();
+  };
   async function refresh(enter=false){
     if(busy||paging)return;
-    clearTimeout(timer);
+    clearTimeout(timer);due=0;
     const token=++generation;
     const loader=setTimeout(()=>{
       if(token===generation&&!drawer.hidden&&!document.hidden&&!feed.childElementCount)
@@ -496,7 +611,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       const history=!drawer.hidden&&!document.hidden&&view?.state==='active';
       // A paused history window only needs counters and membership updates.
       const paused=history&&newer;
+      // Piggyback on the normal history read. Never send text or keystrokes.
+      const writing=history&&!view.local&&typingUntil>Date.now()&&visible()&&input===document.activeElement&&
+        current()?.audience&&drafts.get(room)?.audience===current().audience;
       const next=await request(history&&!paused?{action:'history',...identity(),room,
+        ...(writing?{op:'typing-v1',audience:current().audience}:{}),
         seq:focusSeq||undefined,fromUnread:!showLatest&&!posts.length&&!focusSeq||undefined}:{action:enter&&!drawer.hidden?'open':'state'});
       if(next.state==='join'&&view?.state==='link'&&next.scope===view.scope)next.state='link';
       if(token!==generation)return;
@@ -517,13 +636,17 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
         r.board.parent=r.id;
         return [r,r.board];
       });
+      prunePreviews(next);
       if(paused&&next.state==='active'&&next.scope===view?.scope&&next.self===view?.self){
         if(!next.rooms?.some(r=>r.id===room&&!r.invited)){switchRoom('all');drafts.clear();schedule(0);return;}
         next.projects=view.projects;
         next.room=room;
         next.paused=true;
       }
-      view=next;renderDevices();
+      const teamChanged=!!next.team!==!!view?.team;
+      view=next;
+      if(teamChanged)size();
+      renderDevices();
       if(next.local&&room!=='all'&&!current()){
         drafts.delete(room);room='all';reset();focusSeq=0;schedule(0);return;
       }
@@ -538,6 +661,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     }catch{
       if(token!==generation)return;
       offline=true;
+      if(wide&&current()&&!members.hidden)updateParticipants(current(),true);
       message(tr('Нет связи с чатом. Сообщения будут ждать подключения.'));
     }finally{
       clearTimeout(loader);
@@ -573,18 +697,50 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   function roomLabel(r){
     return r.id==='all'?tr('Общий чат'):tr('Проект «{name}»').replace('{name}',roomName(r));
   }
+  const participants=n=>actionCount(n,[tr('участник'),tr('участника'),tr('участников')]);
+  function updateParticipants(r,split){
+    const online=split&&!offline&&r.online>0&&r.online<=r.people.length?r.online:0;
+    const pending=view.devices?.filter(d=>!d.person).length||0;
+    const key=[split,r.people.length,online,pending].join('/');
+    if(count.dataset.summary===key)return;
+    count.dataset.summary=key;
+    const total=split?participants(r.people.length):String(r.people.length);
+    count.textContent=online?tr('{total}, {n} в сети').replace('{total}',total).replace('{n}',online):total;
+    requests.hidden=!pending;requests.textContent='+'+pending;
+    members.title=tr('Участники')+' ('+r.people.length+')'+(pending?' +'+pending:'');
+    if(split)members.removeAttribute('aria-label');
+    else members.setAttribute('aria-label',members.title);
+  }
   function showMembers(on,focus=true){
     roster.hidden=!on;
-    const project=!on&&picker.hidden&&room!=='all'&&current();
-    back.hidden=!on&&!project;
-    back.title=project?tr('Все проекты'):tr('Назад');
+    const active=view?.state==='active',split=wide&&active&&!view.local;
+    if(!active||split)listing=false;
+    else if(view.local)listing=room==='all';
+    drawer.classList.toggle('am-team-split',split);
+    railTitle.hidden=!split;
+    picker.hidden=!active||(!listing&&!split);
+    thread.inert=listing||on;
+    const project=!on&&!listing&&room!=='all'&&current();
+    back.hidden=!on&&(!active||split||(view.local&&listing));
+    back.title=on||listing?tr('Назад'):view?.local?tr('Все проекты'):tr('Список чатов');
     back.setAttribute('aria-label',back.title);
-    conversation.inert=on;
-    members.hidden=on||!picker.hidden||!current()||!!view?.local;
+    const r=current();
+    members.hidden=thread.inert||!r||!!view?.local;
+    caption.hidden=split&&!members.hidden;
+    if(!members.hidden)updateParticipants(r,split);
+    const team=view?.team||tr('Чаты');
+    if(split&&railTitle.textContent!==team)railTitle.textContent=team;
     const home=view?.local?tr('Сеть «{name}»').replace('{name}',()=>view.networkName):
       view?.team?tr('Команда «{name}»').replace('{name}',()=>view.team):label;
-    title.textContent=on?tr('Участники'):project?roomLabel(project):home;
-    title.title=title.textContent;
+    const heading=on?tr('Участники'):project?roomLabel(project):listing&&!view?.local?team:home;
+    if(title.textContent!==heading){title.textContent=heading;title.removeAttribute('title');}
+    const topic=project&&!view.local?(project.parent?tr('Координаторы'):tr('Обсуждение')):'';
+    if(subtitle.textContent!==topic){subtitle.textContent=topic;subtitle.hidden=!topic;}
+    const context=topic?heading+', '+topic:heading;
+    if(feed.getAttribute('aria-label')!==context)feed.setAttribute('aria-label',context);
+    const n=(view?.rooms||[]).reduce((n,r)=>n+(r.id===room?0:r.unread||0),0);
+    otherUnread.hidden=!n||back.hidden||on||listing;
+    if(!otherUnread.hidden)otherUnread.textContent=n>99?'99+':'+'+n;
     if(focus){
       (on?back:members).focus();
       if(on)roster.scrollTop=0;
@@ -633,11 +789,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   function renderRoster(){
     const r=current();
-    const pending=view.devices?.filter(d=>!d.person).length||0;
     if(!r){showMembers(false,false);roster.replaceChildren();return;}
-    count.textContent=r.people.length;requests.hidden=!pending;requests.textContent='+'+pending;
-    members.title=tr('Участники')+' ('+r.people.length+')'+(pending?' +'+pending:'');
-    members.setAttribute('aria-label',members.title);
     roster.replaceChildren(hint(roomLabel(r)));
     for(const id of r.people){
       const row=el('div',undefined,'am-team-row');
@@ -661,7 +813,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
       roster.append(select);
     }
-    if(pending)roster.append(button(tr('Мои устройства'),()=>show('teamchat')));
+    if(view.devices?.some(d=>!d.person))roster.append(button(tr('Мои устройства'),()=>show('teamchat')));
     if(r.parent||r.id==='all')return;
     for(const id of r.invitedByMe||[]){
       if(r.people.includes(id))continue;
@@ -690,7 +842,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
-        composer.hidden=roster.hidden=rooms.hidden=picker.hidden=true;thread.inert=false;
+        composer.hidden=roster.hidden=picker.hidden=true;thread.inert=false;
         feed.replaceChildren();
         if(view.state==='pending'||view.state==='link'){
           feed.append(hint(view.state==='pending'?tr('Ожидаем подтверждения на другом компьютере.'):tr('Переписка уже есть на другом компьютере.')),
@@ -699,15 +851,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
         else feed.append(hint(tr('Нет связи с чатом команды')));
         return;
       }
-      rooms.hidden=!!view.local;
       if(view.local){
-        picker.hidden=room!=='all';
-        thread.inert=!picker.hidden;
-        if(!picker.hidden||!current()?.bound)composer.hidden=true;
-        topics.hidden=true;
-        showMembers(false,false);
+        if(listing||!current()?.bound)composer.hidden=true;
       }else renderRoster();
-      if(composer.hidden&&(!view.local||picker.hidden&&current()?.bound)){
+      if(composer.hidden&&(!view.local||!listing&&current()?.bound)){
         const draft=drafts.get(room);
         input.value=draft?.text||'';showDraft(draft?.pictures||[]);
         mention=draft?.mention||'';reply=draft?.reply||null;composer.hidden=false;
@@ -717,12 +864,13 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       updateSend();
     }
     if(view.state!=='active')return;
-    const tabs=JSON.stringify([room,view.projects,view.rooms.map(r=>[r.id,r.name,r.invited,r.unread,r.bound,r.people?.length])]);
-    if(tabsSignature!==tabs){
-      tabsSignature=tabs;
-      renderTabs();
+    const listKey=JSON.stringify([room,view.team,view.projects,view.rooms.map(r=>[r.id,r.name,r.invited,r.unread,r.bound,r.people?.length])]);
+    if(listSignature!==listKey){
+      listSignature=listKey;
+      if(!picker.hidden)renderProjects();
     }
     if(view.room!==room||(view.local&&room==='all'))return;
+    showTyping(view.typing);
     if(!view.paused){
       const latest=view.posts||[];
       if(!posts.length||!latest.length||latest[0].seq>posts.at(-1).seq){
@@ -745,22 +893,26 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     paint();
   }
   function choose(id){
-    if(room===id){showProjects(false);return;}
+    if(room===id){showMembers(false,false);showProjects(false);return;}
     const from=current(),to=view.rooms.find(r=>r.id===id&&!r.invited);
-    if(!to||!from||(from.parent!==id&&to.parent!==room)){
+    if(view.local||!to||!from){
       switchRoom(id);refresh();return;
     }
-    const cached=otherTopic?.room===id&&otherTopic.audience===to.audience?otherTopic:null;
-    otherTopic=view.room===room?{room,audience:from.audience,posts,more,newer,firstUnread,
-      outbox:view.outbox,top:atBottom()?null:feed.scrollTop}:null;
+    rememberRoom();
+    if(id!=='all'){
+      const project=to.parent||id;
+      for(const key of previews.keys()){
+        if(key!=='all'&&key!==project&&key!=='c:'+project)previews.delete(key);
+      }
+    }
+    const cached=previews.get(id);
     saveDraft();room=id;focusSeq=0;message();reset(true);
-    // Repaint the header, tabs and correct draft in this same frame. Never
+    // Repaint the header, list and correct draft in this same frame. Never
     // show the previous room's posts or allow a late response to replace it.
     view={...view,room:undefined,posts:undefined,outbox:cached?.outbox,paused:false};
     render();
-    if(cached){
+    if(cached&&cached.audience===to.audience){
       ({posts,more,newer,firstUnread}=cached);
-      view.room=room;
       paint();
       if(cached.top!==null)feed.scrollTop=cached.top;
     }
@@ -771,49 +923,21 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       if(!on){close();return;}
       switchRoom('all');refresh();return;
     }
-    picker.hidden=!on;
-    thread.inert=on;
+    listing=on&&!wide;
     showMembers(false,false);
-    search.value='';
-    renderTabs();
-    if(on){list.scrollTop=0;search.focus();}
-    else{(room==='all'?teamTab:projectTab).focus();markRead();}
+    if(on){
+      search.value='';renderProjects();
+      const selected=list.querySelector('[aria-current=true]')||list.querySelector('button');
+      if(!search.hidden)search.focus();
+      else if(selected){selected.focus();selected.scrollIntoView({block:'nearest'});}
+    }else{
+      (back.hidden?input:back).focus();
+      markRead();
+    }
   }
   function unreadBadge(n){
     const b=el('span',n>99?'99+':'+'+n,'am-team-unread');
     b.title=tr('Непрочитанных — {n}').replace('{n}',n);return b;
-  }
-  function renderTabs(){
-    pickerTitle.hidden=false;
-    picker.classList.toggle('am-personal-projects',!!view.local);
-    pickerTitle.textContent=view.local?tr('Проекты'):tr('Выберите проект');
-    if(view.local){
-      stack.removeAttribute('aria-labelledby');
-      if(!picker.hidden)renderProjects();
-      return;
-    }
-    search.hidden=false;
-    const general=view.rooms.find(r=>r.id==='all');
-    const total=view.rooms.reduce((n,r)=>n+(r.id==='all'?0:r.unread||0),0);
-    teamTab.replaceChildren(tr('Команда','team'));
-    projectTab.replaceChildren(tr('Проекты'));
-    if(general?.unread)teamTab.append(unreadBadge(general.unread));
-    if(total)projectTab.append(unreadBadge(total));
-    const selected=picker.hidden&&room==='all'?teamTab:projectTab;
-    stack.setAttribute('aria-labelledby',selected.id);
-    for(const tab of [teamTab,projectTab]){
-      tab.setAttribute('aria-selected',String(tab===selected));tab.tabIndex=tab===selected?0:-1;
-    }
-    const r=current(),project=r?.parent?view.rooms.find(p=>p.id===r.parent):r;
-    topics.hidden=!picker.hidden||!project?.board;
-    if(!topics.hidden){
-      for(const [tab,target,label] of [[discussion,project,tr('Обсуждение')],[coordinators,project.board,tr('Координаторы')]]){
-        tab.replaceChildren(label);
-        if(target.unread)tab.append(unreadBadge(target.unread));
-        tab.setAttribute('aria-selected',String(target.id===room));tab.tabIndex=target.id===room?0:-1;
-      }
-    }
-    if(!picker.hidden)renderProjects();
   }
   function chooseLocalProject(r,trigger){
     const projects=view.projects||[];
@@ -830,17 +954,41 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     popMenu(box.left,box.top,entries,null,'',trigger);
   }
   function renderProjects(){
+    pickerTitle.hidden=!view.local;
     const query=search.value.trim().toLocaleLowerCase();
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.room:null;
-    const offset=list.scrollTop;
+    const offset=list.scrollTop,first=!list.childElementCount;
     list.replaceChildren();
     const local=(view.projects||[]).map(p=>({id:p.key,name:p.name,local:true}));
     const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&(!view.local||r.local||r.board));
-    search.hidden=!!view.local&&projects.length<6;
+    search.hidden=projects.length<(view.local?6:3);
     if(search.hidden)search.value='';
+    function channel(r,name,icon,project=''){
+      const row=button('',()=>choose(r.id),'am-team-project-row am-team-channel');
+      row.dataset.room=r.id;
+      if(r.id===room)row.setAttribute('aria-current','true');
+      if(project)row.setAttribute('aria-label',project+', '+name+(r.unread?', +'+r.unread:''));
+      const glyph=el('span',undefined,'am-team-symbol');
+      glyph.setAttribute('aria-hidden','true');glyph.append(icon);
+      row.append(glyph,el('span',name));
+      if(r.unread)row.append(unreadBadge(r.unread));
+      list.append(row);
+      if(focused===r.id)row.focus({preventScroll:true});
+    }
+    const general=view.rooms.find(r=>r.id==='all'),team=tr('Команда','team');
+    if(!view.local&&general&&(search.hidden||!query||[team,view.team,tr('Общий чат')].some(s=>s?.toLocaleLowerCase().includes(query)))){
+      list.append(el('h4',team,'am-team-project-name'));
+      channel(general,tr('Общий чат'),members.querySelector('svg').cloneNode(true));
+    }
     for(const r of projects){
       if(!search.hidden&&!roomName(r).toLocaleLowerCase().includes(query))continue;
       const name=roomName(r);
+      if(!view.local&&r.board&&!r.invited){
+        list.append(el('h4',name,'am-team-project-name'));
+        channel(r,tr('Обсуждение'),trigger.querySelector('svg').cloneNode(true),name);
+        channel(r.board,tr('Координаторы'),'@',name);
+        continue;
+      }
       const row=button('',()=>{
         if(r.local)act({action:'open_project',op:r.id});
         else if(r.invited)chooseLocalProject(r,row);
@@ -849,7 +997,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       row.dataset.room=r.id;
       const info=el('span',undefined,'am-team-project-info');
       info.append(el('strong',name));
-      if(!view.local)info.append(el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):actionCount(r.people?.length||0,[tr('участник'),tr('участника'),tr('участников')]),'am-small am-muted'));
+      if(!view.local)info.append(el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):participants(r.people?.length||0),'am-small am-muted'));
       row.append(avatar(r.id,name),info);
       const unread=(r.unread||0)+(r.board?.unread||0);
       if(unread)row.append(unreadBadge(unread));
@@ -858,6 +1006,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     }
     if(!list.childElementCount)list.append(hint(query&&!search.hidden?tr('Проекты не найдены'):view.local?tr('Пока нет координаторов'):tr('Пока нет чатов проектов')));
     list.scrollTop=offset;
+    if(first&&wide)list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
   }
   function receipt(readBy,pending=false){
     const status=pending?'sending':readBy?'read':'sent';
@@ -1065,7 +1214,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     send.disabled=(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
   function unresolved(){return !view.local&&current()?.parent&&/(?:^|\s)@/u.test(input.value);}
-  input.oninput=()=>{saveDraft();suggest();updateSend();};
+  input.oninput=()=>{
+    typingUntil=input.value.trim()?Date.now()+4500:0;
+    saveDraft();suggest();updateSend();
+  };
+  input.addEventListener('blur',()=>{typingUntil=0;});
   input.onkeydown=e=>{if(mentionKey(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
   composer.onsubmit=e=>{e.preventDefault();submit();};
   async function submit(){
@@ -1079,7 +1232,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     }
     const op=crypto.randomUUID().replaceAll('-','');
     const id=room;
-    busy=true;generation++;input.disabled=true;updateSend();
+    typingUntil=0;busy=true;generation++;input.disabled=true;updateSend();
     try{
       const images=pictures.length?pictures.map(({mimeType,data})=>({mimeType,data})):undefined;
       const action=mention||reply?'send_linked':'send';
@@ -1093,7 +1246,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     }catch(e){message(e.message);}
     finally{
       busy=false;input.disabled=false;updateSend();
-      if(!drawer.hidden&&room===id&&picker.hidden&&roster.hidden)input.focus();
+      if(!drawer.hidden&&room===id&&!thread.inert)input.focus();
       refresh();
     }
   }

@@ -148,8 +148,14 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if err != nil {
 		return nil, errors.New("Нет связи с чатом команды")
 	}
+	// Use a single local snapshot for both coordinator routing and the picker.
+	var projects []core.ChatProject
 	if syncProjects && v.State == "active" {
-		changed, e := s.syncChatProjects(ctx, v)
+		projects, err = s.store.ChatProjects()
+		if err != nil {
+			return nil, err
+		}
+		changed, e := s.syncChatProjects(ctx, v, projects)
 		if e != nil {
 			return nil, e
 		}
@@ -172,10 +178,6 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	result := chatWindow{ChatView: v, Local: broker.IsPersonalChat(v.Scope)}
 	if v.State == "active" && (q.Action == "history" || q.Action == "read") {
 		if q.Action == "history" {
-			projects, e := s.store.ChatProjects()
-			if e != nil {
-				return nil, e
-			}
 			linked := map[string]*broker.ChatRoom{}
 			for i := range v.Rooms {
 				if k := v.Rooms[i].ProjectKey; k != "" {
@@ -268,11 +270,14 @@ func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
 	if err != nil || v.Scope != scope {
 		return
 	}
+	if v.State != "standalone" && v.State != "active" {
+		return
+	}
+	projects, err := s.store.ChatProjects()
+	if err != nil {
+		return
+	}
 	if v.State == "standalone" {
-		projects, e := s.store.ChatProjects()
-		if e != nil {
-			return
-		}
 		for _, p := range projects {
 			if p.Session != "" {
 				v, err = s.chatExchange(ctx, broker.ChatRequest{Action: "enter", Scope: scope})
@@ -281,7 +286,7 @@ func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
 		}
 	}
 	if err == nil && v.State == "active" {
-		_, _ = s.syncChatProjects(ctx, v)
+		_, _ = s.syncChatProjects(ctx, v, projects)
 	}
 }
 

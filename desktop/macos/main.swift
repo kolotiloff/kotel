@@ -10,12 +10,14 @@ final class TitlebarWebView: WKWebView {
     var dragZones: [NSRect] = []
     var dragHoles: [NSRect] = []
     var fileDropZones: [NSRect] = []
+    var chatArea: [NSRect] = []
     var fileDropDraft: Int?
     private let attachmentQueue = DispatchQueue(label: "Kotel file drop")
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let local = convert(sender.draggingLocation, from: nil)
         let point = NSPoint(x: local.x, y: isFlipped ? local.y : bounds.height - local.y)
-        guard fileDropZones.contains(where: { $0.contains(point) }) else { return super.performDragOperation(sender) }
+        guard !chatArea.contains(where: { $0.contains(point) }),
+              fileDropZones.contains(where: { $0.contains(point) }) else { return super.performDragOperation(sender) }
         let items = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         guard !items.isEmpty else { return super.performDragOperation(sender) }
         if let draft = fileDropDraft {
@@ -158,6 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let conversationAudio = ConversationAudio()
     private var notificationPoll: Timer?
     var statusItem: NSStatusItem?
+    private var hasStatusImage = false
+    private lazy var chatSound = Bundle.main.url(forResource: "chat-notice", withExtension: "wav")
+        .flatMap { NSSound(contentsOf: $0, byReference: false) }
     private var reportWindows: [NSWindow] = []
     private var taskWindows: [String: (window: NSWindow, web: WKWebView, url: URL)] = [:]
     private weak var dictationView: WKWebView?
@@ -236,6 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(self, name: "updates")
         config.userContentController.add(self, name: "appearance")
         config.userContentController.add(self, name: "chatFont")
+        config.userContentController.add(self, name: "chatUnread")
+        config.userContentController.add(self, name: "chatSound")
         config.userContentController.add(self, name: "windowPreference")
         config.userContentController.add(self, name: "folder")
         config.userContentController.add(self, name: "app")
@@ -281,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // Timers inside a hidden WebKit page may be throttled by macOS.
         notificationPoll = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
             guard let self, self.origin != nil, self.conversationAudio.inBackground?() == true else { return }
-            self.web?.evaluateJavaScript("window.kotelCheckBackgroundNotifications?.()")
+            self.web?.evaluateJavaScript("window.kotelCheckChatBadge?.(); window.kotelCheckBackgroundNotifications?.()")
         }
         refreshPageScripts(config.userContentController)
         updates.onStatus = { [weak self] _ in self?.showUpdateStatus() }
@@ -345,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             image.isTemplate = true
             image.accessibilityDescription = "Kotel"
             button.image = image
+            hasStatusImage = true
         } else {
             button.title = "K"
         }
@@ -357,6 +365,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         menu.addItem(withTitle: "Закрыть приложение", action: #selector(quitApplication), keyEquivalent: "")
         button.menu = menu
         statusItem = item
+    }
+    private func showChatUnread(_ count: Int) {
+        guard let item = statusItem, let button = item.button else { return }
+        let number = count > 99 ? "99+" : String(count)
+        let suffix = count > 0 ? " " + number : ""
+        if hasStatusImage {
+            button.title = suffix
+            button.imagePosition = count > 0 ? .imageLeading : .imageOnly
+        } else {
+            button.title = "K" + suffix
+            button.imagePosition = .noImage
+        }
+        item.length = count > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        let label = count > 0 ? "Kotel, непрочитанных сообщений — \(count)" : "Kotel"
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
     }
     // Closing a task window never quits the primary instance. A preview
     // borrows the installed client and does not own its lifetime.
@@ -485,11 +509,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         try? input?.fileHandleForWriting.close(); input = nil
         child = nil
         origin = nil
+        showChatUnread(0)
         if lockFD >= 0 { updates.endpoint = nil }
         web?.stopLoading()
     }
     // A failure: the reason, a retry button and a short note.
     func message(_ text: String) {
+        showChatUnread(0)
         statusSpinner.stopAnimation(nil); statusSpinner.isHidden = true
         statusLabel.stringValue = text; statusLabel.isHidden = false
         retryButton.isHidden = false; statusNote.isHidden = false
@@ -818,6 +844,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "composerDictation", let body = message.body as? [String: Any] { handleDictation(body, in: source) }
         if message.name == "conversationAudio", let body = message.body as? [String: Any] { conversationAudio.handle(body) }
         guard primary else { return }
+        if message.name == "chatSound", message.body as? String == "play", let sound = chatSound, !sound.isPlaying {
+            sound.play()
+        }
+        if message.name == "chatUnread", let count = message.body as? Int, count >= 0 { showChatUnread(count) }
         if message.name == "taskWindow", let body = message.body as? [String: Any] { handleTaskWindow(body) }
         if message.name == "updates", message.body as? String == "check" { updates.check() }
         if message.name == "updates", message.body as? String == "install" { updates.install() }
@@ -854,6 +884,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             view.dragZones = rects(body["zones"])
             view.dragHoles = rects(body["holes"])
             view.fileDropZones = rects(body["fileDrop"])
+            view.chatArea = rects(body["chatArea"])
             view.fileDropDraft = body["fileDropDraft"] as? Int
         }
     }

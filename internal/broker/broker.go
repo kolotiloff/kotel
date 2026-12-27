@@ -103,6 +103,7 @@ type Broker struct {
 	lock        *platform.Lock
 
 	teamEnroll      sync.Mutex
+	chatActivity    chatActivity
 	teamAddress     func() string
 	personalChat    PersonalChatHandler
 	teamNetworkName func() string

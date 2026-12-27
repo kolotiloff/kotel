@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-559 — Chat navigation and typing
+
+Codex updated [#451](https://github.com/kolotiloff/kotel/pull/451) after the owner reviewed the chat. The title now aligns with the archive control. A responsive conversation list and bounded room previews keep navigation stable. Quoted replies use a straight rule clipped by the rounded card. The gateway uses normal history reads for temporary typing hints and online counts. Linked devices count once per person. In-app dragging keeps the same draft. Chat settings preview a new optional sound. Focused race tests, WebKit, Swift type checking and the macOS status button probe passed. The earlier hosted run lacked Mac capacity. Check the latest head before publishing.
+
 ## 2026-12-26 — T-559 — Window performance
 
 Codex restored a moving highlight in [#451](https://github.com/kolotiloff/kotel/pull/451) with paired transforms (D-649). Shared board requests and model sampling, trimmed hidden work, and separated meter updates from history. Local checks passed with one Go scheduler thread, targeted race tests and short WebKit and Chromium fixtures. Verify the complete candidate and publish 1.0.57 (358) after hosted checks.

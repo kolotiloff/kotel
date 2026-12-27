@@ -11521,7 +11521,9 @@ window.kotelWindowReady=(async () => {
         }else if(tabs&&tabs.offsetParent){const r=tabs.getBoundingClientRect();zones.push(new DOMRect(r.left,0,r.width,r.bottom));}
         if(side){const r=side.getBoundingClientRect(),first=side.firstElementChild?.getBoundingClientRect();zones.push(new DOMRect(r.left,r.top,r.width,Math.max(16,(first?first.top:r.top+40)-r.top)));}
         if(navToggle?.offsetWidth)holes.push(navToggle.getBoundingClientRect());
-        for(const parent of [tabs,side,toolbar,...paneHeaders])for(const node of parent?parent.querySelectorAll(titleInteractive):[]){
+        const chatHeader=root.querySelector('#team-chat:not(.am-team-floating) > header');
+        if(chatHeader?.offsetWidth)zones.push(chatHeader.getBoundingClientRect());
+        for(const parent of [tabs,side,toolbar,chatHeader,...paneHeaders])for(const node of parent?parent.querySelectorAll(titleInteractive):[]){
           const r=node.getBoundingClientRect();
           if(r.width&&r.height&&zones.some(z=>r.left<z.right&&r.right>z.left&&r.top<z.bottom&&r.bottom>z.top))holes.push(r);
         }
@@ -11531,17 +11533,20 @@ window.kotelWindowReady=(async () => {
         [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
       // The team drawer overlays task panes. Let WebKit handle files dropped there.
       const drawer=$('team-chat');
-      if(drawer&&!drawer.hidden){
-        const edge=drawer.getBoundingClientRect().left;
-        for(const rect of fileDrop)rect.width=Math.max(0,Math.min(rect.right,edge)-rect.left);
-      }
-      const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
+      const chatArea=drawer&&!drawer.hidden?[drawer.getBoundingClientRect()]:[];
+      if(drawer?.classList.contains('am-team-floating'))holes.push(...chatArea);
+      const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),chatArea:chatArea.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };
     const later=()=>{if(!queued){queued=true;requestAnimationFrame(send);}};
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
-    if($('team-chat'))new ResizeObserver(later).observe($('team-chat'));
+    const drawer=$('team-chat');
+    if(drawer){
+      new ResizeObserver(later).observe(drawer);
+      new MutationObserver(later).observe(drawer.querySelector('header'),{subtree:true,childList:true,attributeFilter:['hidden']});
+      drawer.addEventListener('chatmove',later);
+    }
     const layout=$('task-layout');
     new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file','data-pane-expanded']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
@@ -12161,7 +12166,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)window.initTeamChat?.({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
+    if(!paneHost)window.initTeamChat?.({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],

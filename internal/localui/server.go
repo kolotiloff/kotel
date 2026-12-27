@@ -195,6 +195,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			if desktop.setupRoot != "" {
 				files["/team-chat.js"] = "team-chat.js"
 				files["/team-chat.css"] = "team-chat.css"
+				files["/chat-notice.wav"] = "chat-notice.wav"
 				files["/api-keys.js"] = "api-keys.js"
 				if apiPreview {
 					files["/api-keys.js"] = "api-sources.js"
@@ -219,6 +220,8 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				w.Header().Set("Content-Type", "image/svg+xml")
 			case strings.HasSuffix(name, ".png"):
 				w.Header().Set("Content-Type", "image/png")
+			case strings.HasSuffix(name, ".wav"):
+				w.Header().Set("Content-Type", "audio/wav")
 			case strings.HasSuffix(name, ".woff2"):
 				w.Header().Set("Content-Type", "font/woff2")
 			default:

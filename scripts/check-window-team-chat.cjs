@@ -10,7 +10,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
   try {
     const errors=[],sent=[],pages=[];
     let cursor=500,releasePage;
-    let entry,opened,selected,delayHistory;
+    let entry,opened,selected,delayHistory,typing,typingSignal;
     const actions=[];
     let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
     const fixture=async route=>{
@@ -19,6 +19,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       const send=json=>route.fulfill({json});
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
+        if(data.op==='typing-v1')typingSignal=data;
         if(data.action==='history'&&data.room===delayHistory?.room){
           const pause=delayHistory;delayHistory=null;
           pause.start();await pause.wait;
@@ -72,13 +73,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
-          projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
-            {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
-             board:{id:'c:studio',name:'Работа',offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
+          typing:data.op==='typing-v1'?typing:undefined,projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
+            {id:'studio',name:'Работа',online:2,unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
+             board:{id:'c:studio',name:'Работа',online:2,offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
           room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
-        '/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{project:'Mock',projects:[{name:'Mock',folder:'/demo'}],agents:[],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[]},'/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
       }[p]||{ok:true});
@@ -93,6 +94,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       const page=await browser.newPage({viewport:{width:1260,height:770}});
       page.setDefaultTimeout(13500);
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+      if(!entry)await page.addInitScript(()=>{
+        window.amMacTitlebar=true;window.amDesktop='mac';
+        window.menuCounts=[];window.chatSounds=[];
+        window.webkit={messageHandlers:{titlebar:{postMessage:data=>{window.geometry=data;}},chatSound:{postMessage:action=>window.chatSounds.push(action)},
+          chatUnread:{postMessage:count=>window.menuCounts.push(count)}}};
+      });
       await page.route('**/*',fixture);
       await page.goto('http://127.0.0.1:43283/#fixture');
       await page.locator('#boot-cover').waitFor({state:'hidden'});
@@ -101,7 +108,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const page=await openFixture();
     const badge=page.locator('.am-team-badge'),notice=page.locator('[data-key^="team-chat-"] .am-notice-body');
     await badge.waitFor();
+    const menuCount=()=>page.evaluate(()=>window.menuCounts.at(-1));
+    const sounds=()=>page.evaluate(()=>window.chatSounds.length);
+    assert.equal(await sounds(),0,'existing unread history starts silent');
     assert.equal(await badge.innerText(),'+1');
+    assert.equal(await menuCount(),1);
     assert.equal(await badge.evaluate(b=>b.parentElement.id),'team-chat-open');
     assert(await badge.evaluate(b=>{
       const r=b.getBoundingClientRect(),icon=b.parentElement.getBoundingClientRect();
@@ -114,30 +125,108 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const chat=page.locator('#team-chat'),input=chat.locator('textarea');
     await chat.locator('[data-seq="1"].highlight').waitFor();
     assert.equal(await page.locator('#team-chat-open').isVisible(),false);
+    const centers=await page.evaluate(()=>['#list-toggle','#team-chat .am-team-caption','#team-chat > header button:last-child'].map(selector=>{
+      const r=document.querySelector(selector).getBoundingClientRect();
+      return r.top+r.height/2;
+    }));
+    assert.ok(centers[0]>0&&Math.max(...centers)-Math.min(...centers)<1,'chat and archive controls share a caption row');
     assert.equal(await chat.locator('img').count(),0);
     assert.match(await chat.locator('[data-seq="1"]').innerText(),/<img src=x>/);
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').hidden);
     assert.equal(read,1);
+    assert.equal(await menuCount(),0);
     latest={...latest,text:'Проверьте сборку перед встречей, пожалуйста.'};
     assert.equal(await chat.locator('header h3').innerText(),'Проект «Работа»');
     assert.doesNotMatch(await chat.innerText(),/[·•]/);
     assert.equal(await chat.locator('summary').count(),0);
     const members=chat.getByRole('button',{name:'Участники (2)'});
     const roster=chat.locator('#team-chat-roster');
-    const slowTab=async(room,name)=>{
+    const channel=id=>chat.locator('.am-team-picker button[data-room="'+id+'"]');
+    const openList=async()=>{
+      if(await chat.locator('.am-team-picker').isHidden())await chat.getByRole('button',{name:'Список чатов'}).click();
+      await chat.locator('.am-team-picker').waitFor();
+    };
+    const switchChannel=async id=>{await openList();await channel(id).click();};
+    const divider=chat.getByRole('separator');
+    // Roomy windows start split. Explicit sizing survives a window resize.
+    await page.setViewportSize({width:1480,height:770});
+    await channel('studio').waitFor();
+    assert.equal(await chat.locator('.am-team-caption').isVisible(),false);
+    await page.setViewportSize({width:1260,height:770});
+    await chat.locator('.am-team-picker').waitFor({state:'hidden'});
+    await divider.evaluate(el=>{for(let i=0;i<15;i++)el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));});
+    await channel('studio').waitFor();
+    assert.equal(await channel('studio').getAttribute('aria-current'),'true');
+    assert.deepEqual(await chat.locator('.am-team-project-name').allTextContents(),['Команда','Работа']);
+    assert.equal(await chat.locator('.am-team-caption').isVisible(),false);
+    assert.equal(await chat.locator('#team-chat-members').innerText(),'2 участника, 2 в сети');
+    await channel('c:studio').click();
+    await chat.locator('.am-coordinator-post').waitFor();
+    assert.equal(await chat.locator('#team-chat-members').innerText(),'3 участника, 2 в сети');
+    await chat.locator('#team-chat-members').click();
+    await roster.waitFor();
+    await channel('all').click();
+    await chat.getByText('Здесь пока нет сообщений').waitFor();
+    assert.equal(await chat.locator('#team-chat-members').innerText(),'2 участника');
+    await channel('studio').click();
+    await chat.locator('[data-seq="1"]').waitFor();
+    assert.equal(await input.isVisible(),true);
+    assert.ok(await chat.evaluate(n=>{
+      const list=n.querySelector('.am-team-picker').getBoundingClientRect();
+      const thread=n.querySelector('.am-team-conversation').getBoundingClientRect();
+      return list.right<thread.left&&thread.width>=300;
+    }));
+    await divider.evaluate(el=>{for(let i=0;i<15;i++)el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));});
+    assert.equal(await chat.locator('.am-team-picker').isVisible(),false);
+    assert.equal(await chat.locator('.am-team-caption').isVisible(),true);
+    assert.equal(await members.innerText(),'2');
+    await page.setViewportSize({width:1480,height:770});
+    assert.equal(await chat.locator('.am-team-picker').isVisible(),false);
+    await page.setViewportSize({width:1260,height:770});
+    assert.equal(await input.isVisible(),true);
+    const slowRoom=async(room,name)=>{
       let release,start;
       const wait=new Promise(resolve=>{release=resolve;});
       const requested=new Promise(resolve=>{start=resolve;});
       delayHistory={room,wait,start};
-      const tab=chat.getByRole('tab',{name,exact:true});
+      await openList();
+      const tab=channel(room);
       await tab.click();
       await Promise.race([requested,page.waitForTimeout(2000).then(()=>{throw Error('Missing history request');})]);
-      assert.equal(await tab.getAttribute('aria-selected'),'true');
+      assert.equal(await chat.locator('.am-team-caption span').innerText(),name);
       assert.equal(await input.isVisible(),true);
       assert.equal(await chat.locator('header h3').innerText(),'Проект «Работа»');
       return release;
     };
     await input.fill('Проверю и напишу сюда.');
+    const undock=chat.getByRole('button',{name:'Открепить чат'});
+    const dock=chat.getByRole('button',{name:'Закрепить чат справа'});
+    const shell=page.locator('.am-window > .am-shell');
+    const dockedWidth=(await shell.boundingBox()).width;
+    await undock.click();
+    await dock.waitFor();
+    assert((await shell.boundingBox()).width>dockedWidth);
+    const grip=await chat.locator('.am-team-caption').boundingBox();
+    const start=await chat.boundingBox();
+    await page.mouse.move(grip.x+12,grip.y+10);
+    await page.mouse.down();
+    await page.mouse.move(grip.x-230,grip.y+80,{steps:4});
+    await page.mouse.up();
+    const moved=await chat.boundingBox();
+    assert(moved.x<start.x-200&&moved.y>start.y+40,JSON.stringify({start,moved}));
+    await page.waitForFunction(left=>window.geometry?.chatArea?.some(([x])=>Math.abs(x-left)<2),moved.x);
+    assert(await page.evaluate(()=>window.geometry.holes.some(([x,y,w,h])=>h>200&&w>=300)));
+    await page.setViewportSize({width:780,height:600});
+    await page.waitForFunction(()=>{
+      const r=document.querySelector('#team-chat').getBoundingClientRect();
+      return r.left>=0&&r.right<=window.innerWidth&&r.top>=0&&r.bottom<=window.innerHeight;
+    });
+    await dock.click();
+    await page.setViewportSize({width:1260,height:770});
+    await undock.waitFor();
+    assert(Math.abs((await shell.boundingBox()).width-dockedWidth)<2);
+    assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
+    assert.equal(await chat.locator('[data-seq="1"]').count(),1);
     // A hidden drawer keeps unread notifications current without polling
     // the conversation or advancing the read receipt.
     const visibility=hidden=>page.evaluate(hidden=>{
@@ -148,11 +237,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const hiddenPoll=nextChat();
     await visibility(true);
     assert.equal((await hiddenPoll).postDataJSON().action,'state');
+    assert.deepEqual(await page.evaluate(()=>window.menuCounts),[1,0]);
     const resumed=nextChat();
     await visibility(false);
     assert.equal((await resumed).postDataJSON().action,'history');
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
-    const firstBoard=await slowTab('c:studio','Координаторы');
+    const firstBoard=await slowRoom('c:studio','Координаторы');
     assert.equal(await input.inputValue(),'');
     assert.equal(await chat.locator('[data-seq="1"]').count(),0);
     firstBoard();
@@ -188,17 +278,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.keyboard.press('Escape');
     assert.equal(await input.inputValue(),'');
     await input.fill('Кто берёт меню?');
-    const discussionReady=await slowTab('studio','Обсуждение');
+    const discussionReady=await slowRoom('studio','Обсуждение');
     await page.waitForTimeout(250);
     assert.equal(await chat.locator('.am-team-feed .am-archive-loading').count(),0);
     assert.equal(await chat.locator('[data-seq="1"]').isVisible(),true);
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
-    const boardReady=await slowTab('c:studio','Координаторы');
+    const boardReady=await slowRoom('c:studio','Координаторы');
     assert.equal(await chat.locator('.am-coordinator-post').isVisible(),true);
     assert.equal(await input.inputValue(),'Кто берёт меню?');
     discussionReady();
     boardReady();
-    await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();
+    await switchChannel('studio');
     await chat.locator('[data-seq="1"]').waitFor();
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
     assert.equal(await chat.locator('.am-coordinator-post').count(),0);
@@ -241,7 +331,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await members.click();
     await chat.getByRole('button',{name:'Назад'}).click();
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
-    await chat.getByRole('tab',{name:'Команда',exact:true}).click();
+    assert.equal(await chat.getByRole('tablist').count(),0);
+    await openList();
+    assert.equal(await chat.getByRole('tablist').count(),0);
+    assert.equal(await chat.locator('.am-team-picker input').isVisible(),false);
+    await channel('all').click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
     await input.waitFor();
     const line=await input.evaluate(n=>n.clientHeight);
@@ -249,29 +343,55 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await arrow.evaluate(n=>n.offsetHeight),line);
     await input.fill('Первая строка\nВторая строка\nТретья строка');
     assert(await input.evaluate(n=>n.clientHeight)>line);
+    typing='b';typingSignal=null;
     await input.fill('Обсудим сборку');
+    await chat.getByText('Анна набирает сообщение…',{exact:true}).waitFor();
+    assert.equal(typingSignal?.room,'all');
+    assert.equal(typingSignal.audience,'everyone');
+    assert.equal(typingSignal.text,undefined);
+    typing=undefined;
     assert.equal(await input.evaluate(n=>n.clientHeight),line);
     await arrow.click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
     await chat.locator('.mine [data-status="sending"]').waitFor();
     assert.equal(sent.length,1);assert.equal(sent[0].room,'all');assert.equal(sent[0].audience,'everyone');
     assert.equal(await chat.locator('.am-team-composer .am-small').isVisible(),false);
-    const teamTab=chat.getByRole('tab',{name:'Команда'});
-    await teamTab.press('ArrowRight');
-    await chat.locator('.am-segmented-tabs [aria-selected=true]').filter({hasText:'Проекты'}).waitFor();
-    await chat.getByRole('button',{name:/Работа/}).click();
+    await openList();
+    const teamTab=channel('all');
+    assert.equal(await teamTab.getAttribute('aria-current'),'true');
+    await teamTab.press('ArrowDown');
+    assert.equal(await channel('studio').evaluate(n=>n===document.activeElement),true);
+    await channel('studio').click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='Проверю и напишу сюда.');
     await chat.locator('header h3',{hasText:'Проект «Работа»'}).waitFor();
     assert.doesNotMatch(await chat.locator('.am-team-composer').innerText(),/Работа|Общий чат/);
     if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE});
+    // A cached team room stays visible during a slow refresh.
+    await openList();
+    let releaseTeam;
+    delayHistory={room:'all',start(){},wait:new Promise(resolve=>{releaseTeam=resolve;})};
+    const teamRequest=page.waitForRequest(r=>r.url().endsWith('/api/team-chat')&&r.postDataJSON().room==='all'&&r.postDataJSON().action==='history');
+    await teamTab.click();
+    await teamRequest;
+    await page.waitForTimeout(250);
+    assert.equal(await chat.locator('.am-archive-loading').count(),0);
+    assert.equal(await chat.getByText('Обсудим сборку',{exact:false}).isVisible(),true);
+    assert.equal(await chat.getByRole('tablist').count(),0);
+    releaseTeam();
+    await openList();
+    await channel('studio').click();
+    await chat.locator('header h3',{hasText:'Проект «Работа»'}).waitFor();
     await chat.getByRole('button',{name:'Настройки чата'}).click();
     const preferences=page.locator('[data-screen="teamchat"] .am-card').first();
     assert.equal(await preferences.getByRole('heading').count(),0);
     assert.deepEqual(await preferences.locator('label').allTextContents(),[
       'Показывать число непрочитанных сообщений','Показывать уведомления вверху окна',
-      'Уведомления чата координаторов','Показывать текст сообщений'
+      'Уведомления чата координаторов','Показывать текст сообщений','Звук новых сообщений'
     ]);
-    assert.equal(await preferences.getByRole('switch').count(),4);
+    assert.equal(await preferences.getByRole('switch').count(),5);
+    const prior=await sounds();
+    await preferences.getByRole('button',{name:'Прослушать звук сообщения'}).click();
+    assert.equal(await sounds(),prior+1);
     assert.equal(await page.locator('#team-chat-preview').getAttribute('aria-checked'),'true');
     if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-settings.png')});
     await page.locator('#team-chat-preview').click();
@@ -279,8 +399,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#settings-close').click();
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
     assert.equal(await page.locator('#team-chat-open').isVisible(),true);
+    const beforeBatch=await sounds();
     latest={...latest,seq:4,text:'Скрытый текст'};
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+2');
+    assert.equal(await menuCount(),2);
+    assert.equal(await sounds(),beforeBatch+1);
     assert.doesNotMatch(await notice.innerText(),/Скрытый/);
     await page.setViewportSize({width:700,height:600});
     await page.evaluate(()=>document.documentElement.dataset.theme='dark');
@@ -290,12 +413,21 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').hidden);
     await chat.getByRole('button',{name:'Настройки чата'}).click();
     await page.locator('#team-chat-alerts').click();
+    await page.locator('#team-chat-sound').click();
+    assert.equal(await page.locator('#team-chat-sound').getAttribute('aria-checked'),'false');
     await page.locator('#settings-close').click();
-    await chat.getByRole('tab',{name:'Команда',exact:true}).click();
-    await chat.locator('[data-room="all"][aria-selected="true"]').waitFor();
+    assert.equal(await chat.getByRole('tablist').count(),0);
+    await openList();
+    assert.equal(await chat.getByRole('tablist').count(),0);
+    assert.equal(await chat.locator('.am-team-picker input').isVisible(),false);
+    await channel('all').click();
+    await chat.locator('header h3',{hasText:'Команда «Студия»'}).waitFor();
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
+    const muted=await sounds();
     latest={...latest,seq:5};
     await badge.waitFor();
+    assert.equal(await sounds(),muted);
+    assert.equal(await menuCount(),1);
     assert.equal(await notice.count(),0);
     await page.locator('#team-chat-open').click();
     await chat.locator('[data-seq="5"].highlight').waitFor();
@@ -308,10 +440,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     latest={...latest,seq:6};
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+1');
     assert.equal(await badge.isVisible(),false);
+    assert.equal(await menuCount(),0);
     assert.equal(await notice.count(),0);
     await page.locator('#team-chat-open').click();
     await chat.locator('[data-seq="6"]').waitFor();
-    await chat.getByRole('button',{name:'Все проекты'}).click();
+    await openList();
     extra=[{id:'one',name:'Котёл',people:['a','b'],unread:2},
       {id:'two',name:'Радио с очень длинным названием для проверки переноса',people:['a','b'],unread:4}];
     latest={...latest,seq:7};
@@ -319,7 +452,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await picker.getByText('+4',{exact:true}).waitFor();
     assert.equal(read,6);
     assert.equal(await input.isVisible(),false);
-    const icons=await picker.locator('.am-team-avatar').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
+    const icons=await picker.locator('.am-team-avatar,.am-team-symbol').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
     assert(icons.every(x=>x===icons[0]));
     const rects=await picker.locator('.am-team-unread').evaluateAll(nodes=>nodes.map(el=>{
       const r=el.getBoundingClientRect(),row=el.parentElement.getBoundingClientRect();
@@ -327,7 +460,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     }));
     assert.equal(rects.length,3);
     assert(rects.every(r=>r.right===rects[0].right&&r.offset<1));
-    assert.equal(await picker.locator('svg').count(),0);
+    assert.equal(await picker.locator('.am-activity-chevron').count(),0);
     await picker.locator('input').fill('радио');
     assert.equal(await picker.locator('button').count(),1);
     await page.keyboard.press('Escape');
@@ -348,10 +481,10 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const previews=chat.locator('.am-attachment-preview');
     await previews.first().waitFor();
     assert.ok(await chat.locator('.am-compose-field').evaluate(n=>n.scrollWidth===n.clientWidth));
-    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await switchChannel('c:studio');
     await chat.locator('.am-coordinator-post').waitFor();
     assert.equal(await previews.count(),0);
-    await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();
+    await switchChannel('studio');
     await previews.first().waitFor();
     await input.fill('');
     for(const type of ['paste','drop']){
@@ -385,14 +518,22 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await page.getByRole('menuitem',{name:'Ответить',exact:true}).click();
       await chat.locator('.am-team-links .am-team-quote').waitFor();
     };
+    const checkQuote=async quote=>{
+      assert.deepEqual(await quote.evaluate(node=>{
+        const s=getComputedStyle(node),line=getComputedStyle(node,'::before');
+        return [parseFloat(s.borderRadius)>0,s.overflow,line.borderRadius,line.backgroundColor,parseFloat(line.width)>0];
+      }),[true,'hidden','0px','rgb(255, 255, 255)',true]);
+    };
     await replyTo('article[data-seq="7"]');
+    await checkQuote(chat.locator('.am-team-links .am-team-quote'));
     await input.fill('Спасибо');await input.press('Enter');
     await chat.locator('article.mine .am-team-quote').waitFor();
+    await checkQuote(chat.locator('article.mine .am-team-quote'));
     assert.equal(sent.at(-1).replyTo,7);
     assert.equal(sent.at(-1).mention,undefined);
     await chat.locator('article.mine .am-team-quote').click();
     await chat.locator('article[data-seq="7"].highlight').waitFor();
-    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await switchChannel('c:studio');
     await chat.locator('.am-coordinator-post').waitFor();
     await input.fill('@Ан');
     const choices=chat.locator('#team-chat-mentions');
@@ -402,10 +543,10 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await recipient.innerText(),'@Анна');
     assert.equal(await input.inputValue(),'');
     await input.fill('Проверьте сборку');
-    await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();
+    await switchChannel('studio');
     await chat.locator('article[data-seq="7"]').waitFor();
     assert.equal(await recipient.count(),0);
-    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await switchChannel('c:studio');
     await recipient.waitFor();
     await input.press('Enter');
     await chat.locator('article.mine .am-team-tag').waitFor();
@@ -429,7 +570,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(sent.at(-1).mention,'c:b');
     projects=[{name:'Локальная копия',key:'local'}];
     extra.push({id:'invite',name:'Игра',invited:true});
-    await chat.getByRole('button',{name:'Все проекты'}).click();
+    await openList();
     await picker.getByText('Игра',{exact:true}).click();
     await page.getByRole('menuitem',{name:'Вступить без проекта'}).waitFor();
     const joining=page.waitForResponse(resp=>resp.url().endsWith('/api/team-chat')&&resp.request().postDataJSON()?.action==='accept');
@@ -503,7 +644,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       if(entry==='team'){
         await input.waitFor();
         assert.equal(await chat.locator('header h3').innerText(),'Команда «Студия»');
-        assert.equal(await chat.getByRole('tab').count(),2);
+        assert.equal(await chat.getByRole('tab').count(),0);
         assert.doesNotMatch(await chat.innerText(),/Войти в чат|устройство|названием вашей сети/);
         await capture('team');
       }else{
