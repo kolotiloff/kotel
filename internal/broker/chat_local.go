@@ -29,7 +29,7 @@ func (s *Service) SetPersonalChatHandler(fn PersonalChatHandler) { s.personalCha
 // LocalCoordinatorChat runs in the host's machine store. All of its paired
 // desktops share one human seat but only a project's source can bind an agent.
 func LocalCoordinatorChat(tx *sql.Tx, name, source string, q ChatRequest) (*ChatView, error) {
-	if sessionRoom(q.Room) {
+	if sessionRoom(q.Room) || WorkerChatRoom(q.Room) {
 		q.NetworkName = name
 		return chatDirectory(tx, "", "local", LocalChatScope(), source, q, time.Now().Unix())
 	}

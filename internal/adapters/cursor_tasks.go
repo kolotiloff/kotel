@@ -44,6 +44,9 @@ func TaskEnv(s TaskRunSpec) []string {
 	if s.CoordinatorDB != "" {
 		values["coordinator_db"] = s.CoordinatorDB
 	}
+	if s.WorkerRoot != "" {
+		values["worker_root"] = s.WorkerRoot
+	}
 	raw, _ := json.Marshal(values)
 	if s.Provider == "cursor" {
 		return append(CursorProgramEnv(s.CLI), TaskEnvVariable+"="+string(raw))

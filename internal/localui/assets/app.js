@@ -9816,30 +9816,33 @@ window.kotelWindowReady=(async () => {
     try{
       const s=await api('/api/usage-stats?'+statsQuery(filters),8000,read.signal);
       if(gen!==statsGen)return;
-      if(!matchesStatsProject(s,filters)){stats=null;statsPending=false;renderStats();throw Error(tr('Фильтр не применён: обновите фоновый клиент.'));}
+      if(!matchesStatsProject(s,filters)){stats=null;throw Error(tr('Фильтр не применён: обновите фоновый клиент.'));}
+      statsError=null;
       s.forComputer=filters.computer;s.forPeriod=filters.period;stats=s;statsPending=false;renderStats();
     }
     catch(error){
       if(gen!==statsGen)return;
       if(stats&&!matchesStatsProject(stats,filters))stats=null;
+      statsError=error.message;
       statsPending=false;renderStats();
-      $('stats-total-title').textContent=tr('Статистика недоступна');$('stats-total-note').textContent=error.message;
     }finally{
       clearTimeout(timer);
       if(statsRead===read)statsRead=null;
     }
   }
-  // A new period, filter, computer or project keeps the shown numbers until
-  // the new ones arrive, so the blocks do not collapse and grow again.
+  // Keep the last snapshot for same-period filters and model choices.
   let statsPending=false;
+  let statsError=null;
   function reloadStats(){
     const scope=statsProjectScope();
     statsPending=!!(scope.project||scope.projects);
+    statsError=null;
     renderStats();loadStats();
   }
-  function setStatsBusy(){
+  function setStatsBusy(loadingPeriod){
     const screen=root.querySelector('[data-screen="stats"]');
     if(statsPending)screen.setAttribute('aria-busy','true');else screen.removeAttribute('aria-busy');
+    screen.toggleAttribute('data-period-loading',loadingPeriod);
   }
   function statsBars(box,groups,total,agents){
     box.replaceChildren();
@@ -9950,7 +9953,9 @@ window.kotelWindowReady=(async () => {
     });
     // The card follows the numbers on screen, not the filter still loading.
     $('stats-computers-card').hidden=stats?!!stats.forComputer:!!statisticsComputer();
-    setStatsBusy();
+    const changingPeriod=!!stats&&stats.forPeriod!==statsPeriod;
+    const loadingPeriod=statsPending&&changingPeriod;
+    setStatsBusy(loadingPeriod);
     const projects=taskSidebarPreview?statsProjects().map(entry=>entry.name):splitProjects;
     const projectChoice=projects.includes(statsProject)?statsProject:'';
     $('stats-project-filter').hidden=taskSidebarPreview?false:!splitProjects.length;
@@ -9966,18 +9971,6 @@ window.kotelWindowReady=(async () => {
       tr('Учитываются задачи выбранных проектов, известные этому компьютеру. Задача попадает в день, когда закончилась.'):
       tr('Учитываются задачи выбранного проекта, известные этому компьютеру. Задача попадает в день, когда закончилась.');
     const changingProjects=!!stats&&!matchesStatsProject(stats,statsProjectScope());
-    $('stats-foot').textContent=project?(changingProjects?tr('Загрузка статистики…'):statsNote):'';
-    const missing=!changingProjects&&stats?.missing?.length?stats.missing:[];
-    const note=$('stats-network-note');
-    note.hidden=!missing.length;
-    const reasons={
-      unsupported:tr('нет поддержки сводок'),timeout:tr('время ожидания истекло'),
-      offline:tr('нет связи'),busy:tr('клиент занят'),projects:tr('изменились проекты')
-    };
-    const sources=stats?.gaps?.length?stats.gaps.map(g=>reasons[g.reason]?g.computer+' ('+reasons[g.reason]+')':g.computer):missing;
-    inlineNotice(note,missing.length?tr('Сводки недоступны для {computers}. По этим компьютерам учтены только известные здесь задачи.').replace('{computers}',()=>sources.join(', ')):'','warning');
-    if(!changingProjects&&stats?.reported)$('stats-foot').textContent=tr('Итоги включают сводки компьютеров сети. В таблице и экспорте только задачи, известные этому компьютеру.');
-    $('stats-top').inert=changingProjects;
     $('stats-agent').value=statsAgent;
     root.querySelectorAll('[data-stats-sort]').forEach(b=>{
       const down=b.dataset.statsSort===statsSort,up=b.dataset.statsReverse===statsSort;
@@ -9992,9 +9985,27 @@ window.kotelWindowReady=(async () => {
     if(select.options.length!==models.length||models.some(([v,l],i)=>select.options[i].value!==v||select.options[i].textContent!==l))select.replaceChildren(...models.map(([v,l])=>{const o=el('option',l);o.value=v;return o;}));
     select.value=statsModel;
     syncSelects();
-    if(!stats){
-      $('stats-total-title').textContent=statsPending?tr('Загрузка статистики…'):tr('Выберите проект, чтобы увидеть статистику.');
-      $('stats-total-note').textContent='';
+    // Hide the previous period's figures while keeping their space until the
+    // response arrives so the scrollbar and remaining cards stay in place.
+    if(loadingPeriod){
+      $('stats-total-title').textContent=tr('Загрузка статистики…');
+      return;
+    }
+    $('stats-foot').textContent=project?(statsPending&&changingProjects?tr('Загрузка статистики…'):statsNote):'';
+    const missing=!(statsError||changingPeriod||changingProjects)&&stats?.missing?.length?stats.missing:[];
+    const note=$('stats-network-note');
+    note.hidden=!missing.length;
+    const reasons={
+      unsupported:tr('нет поддержки сводок'),timeout:tr('время ожидания истекло'),
+      offline:tr('нет связи'),busy:tr('клиент занят'),projects:tr('изменились проекты')
+    };
+    const sources=stats?.gaps?.length?stats.gaps.map(g=>reasons[g.reason]?g.computer+' ('+reasons[g.reason]+')':g.computer):missing;
+    inlineNotice(note,missing.length?tr('Сводки недоступны для {computers}. По этим компьютерам учтены только известные здесь задачи.').replace('{computers}',()=>sources.join(', ')):'','warning');
+    if(!(statsError||changingPeriod||changingProjects)&&stats?.reported)$('stats-foot').textContent=tr('Итоги включают сводки компьютеров сети. В таблице и экспорте только задачи, известные этому компьютеру.');
+    $('stats-top').inert=!!statsError||changingProjects||changingPeriod;
+    if(!stats||changingPeriod||statsError){
+      $('stats-total-title').textContent=statsPending?tr('Загрузка статистики…'):(statsError?tr('Статистика недоступна'):tr('Выберите проект, чтобы увидеть статистику.'));
+      $('stats-total-note').textContent=statsError||'';
       $('stats-spend').hidden=true;
       const days=$('stats-days');
       days.replaceChildren();
@@ -10106,7 +10117,12 @@ window.kotelWindowReady=(async () => {
     statsSort=statsSort===b.dataset.statsSort?b.dataset.statsReverse:b.dataset.statsSort;
     remember('messenger-stats-sort',statsSort);renderStats();
   }));
-  root.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>{statsPeriod=b.dataset.period;remember('messenger-stats-period',statsPeriod);reloadStats();}));
+  root.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>{
+    if(statsPeriod!==b.dataset.period)root.querySelector('.am-stats-reports').scrollTop=0;
+    statsPeriod=b.dataset.period;
+    remember('messenger-stats-period',statsPeriod);
+    reloadStats();
+  }));
 
   // Server tab: the broker hosted by this client and this computer's
   // connection to a broker. Messages stay next to the section they belong to.

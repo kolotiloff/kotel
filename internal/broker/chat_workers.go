@@ -1,0 +1,97 @@
+package broker
+
+import "strings"
+
+type workerChatSeat struct {
+	Device, Source, Name string
+	Seen, Read           int64
+}
+
+func WorkerChatRoom(id string) bool { return workerChatID(id) }
+
+func workerChatID(id string) bool {
+	return len(id) == 34 && strings.HasPrefix(id, "w:") && hexKey.MatchString(id[2:]+id[2:])
+}
+
+func WorkerProjectKey(peer, project string) string {
+	return hash("worker-project/" + peer + "/" + project)
+}
+
+func WorkerChatAuthor(id string) string { return "w:" + hash("worker-task/" + id)[:32] }
+
+func touchChatWorker(member *chatSeat, device, source, who, name string, now int64) (allowed, changed bool) {
+	worker, exists := member.Workers[who]
+	if exists {
+		if worker.Device != device || worker.Source != source {
+			return false, false
+		}
+		if now-worker.Seen < 30 {
+			return true, false
+		}
+	} else {
+		if len(member.Workers) >= 512 {
+			var oldest string
+			for id, seat := range member.Workers {
+				if seat.Seen <= now-90 && (oldest == "" || seat.Seen < member.Workers[oldest].Seen) {
+					oldest = id
+				}
+			}
+			if oldest == "" {
+				return false, false
+			}
+			delete(member.Workers, oldest)
+		}
+		worker = workerChatSeat{Device: device, Source: source, Name: name, Read: member.Since}
+	}
+	if member.Workers == nil {
+		member.Workers = map[string]workerChatSeat{}
+	}
+	worker.Seen = now
+	member.Workers[who] = worker
+	return true, true
+}
+
+func workerGroup(g chatGroup, now int64) chatGroup {
+	result := chatGroup{ID: "w:" + g.ID, Name: g.Name, Seats: map[string]chatSeat{}}
+	for id, s := range g.Seats {
+		if s.Since < 0 {
+			continue
+		}
+		result.Seats[id] = chatSeat{Since: s.Since, Read: max(s.WorkerRead, s.Since)}
+		if s.Agent != nil {
+			result.Seats["c:"+id] = chatSeat{Since: s.Since, Read: max(s.Agent.WorkerRead, s.Since)}
+		}
+		for workerID, worker := range s.Workers {
+			if worker.Seen > now-90 {
+				result.Seats[workerID] = chatSeat{Since: s.Since, Read: max(worker.Read, s.Since)}
+			}
+		}
+	}
+	return result
+}
+
+func offlineWorkerReaders(g chatGroup, post ChatPost, now int64) int {
+	count := 0
+	for _, seat := range g.Seats {
+		if seat.Since < 0 || seat.Since >= post.Seq {
+			continue
+		}
+		for id, worker := range seat.Workers {
+			if id != post.Author && worker.Seen <= now-90 && worker.Read >= post.Seq {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func projectChatName(book chatBook, g chatGroup, id string) string {
+	if workerChatID(id) {
+		for person, seat := range g.Seats {
+			if worker, ok := seat.Workers[id]; ok {
+				return worker.Name + " («" + book.People[person] + "»)"
+			}
+		}
+	}
+	return boardName(book, id)
+}

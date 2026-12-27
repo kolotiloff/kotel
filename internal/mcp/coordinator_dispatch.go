@@ -124,8 +124,13 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			// silently dropping a field and broadcasting an open question.
 			a.Action = "send_directed"
 		}
+		if a.Room == "workers" {
+			// An older supervisor must reject the action instead of silently
+			// interpreting the request in the coordinators room.
+			a.Action = "workers_" + a.Action
+		}
 		data, err := c.conversation(ctx, a)
-		if err != nil || a.Action != "images" {
+		if err != nil || (a.Action != "images" && a.Action != "workers_images") {
 			return data, err
 		}
 		return conversationImages(data, a.Seq)

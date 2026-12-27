@@ -65,9 +65,19 @@ func TestTeamChatCoordinatorTool(t *testing.T) {
 		if strings.Contains(string(q.Payload), `"seq":12`) {
 			return control.Response{OK: true, Overview: json.RawMessage(`{"images":[{"mimeType":"image/png","data":"YWJj"}]}`)}, true
 		}
+		if strings.Contains(string(q.Payload), `"room"`) {
+			var msg core.CoordinationRequest
+			if json.Unmarshal(q.Payload, &msg) != nil || msg.Room != "workers" || msg.Action != "workers_inbox" {
+				return control.Response{Error: "lost workers room action"}, true
+			}
+			return control.Response{OK: true, Overview: json.RawMessage(`{"messages":[]}`)}, true
+		}
 		return control.Response{OK: true, Overview: json.RawMessage(`{"unread":1,"latest":12}`)}, true
 	})
 	if _, err := invoke(`{"action":"send","text":"check","mention":"c:other","op_id":"test"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := invoke(`{"action":"inbox","room":"workers"}`); err != nil {
 		t.Fatal(err)
 	}
 	out, err := invoke(`{"action":"status"}`)
