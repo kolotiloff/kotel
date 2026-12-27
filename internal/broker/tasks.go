@@ -55,6 +55,7 @@ type SharedTask struct {
 	Edit             *TaskEditRevision `json:"edit,omitempty"`
 	ChatWrite        bool              `json:"chat_write,omitempty"`
 	Chat             bool              `json:"chat,omitempty"`
+	ArchiveAt        int64             `json:"archive_at,omitempty"`
 	KeepOpen         bool              `json:"keep_open,omitempty"`
 	// Report is the beginning of the worker's report.
 	Report string `json:"report,omitempty"`
@@ -98,6 +99,9 @@ func validateSharedTasks(tasks []SharedTask) error {
 		return errors.New("список задач не прошёл проверку: слишком много задач")
 	}
 	for _, t := range tasks {
+		if t.ArchiveAt < -1 || t.ArchiveAt > 1<<53-1 {
+			return errors.New("список задач не прошёл проверку: время архивации")
+		}
 		if t.ActiveDurationMS != nil && (*t.ActiveDurationMS < 0 || *t.ActiveDurationMS > 1<<53-1) {
 			return errors.New("список задач не прошёл проверку: длительность")
 		}
@@ -267,6 +271,15 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 	var out sharedResponse
 	client := pinnedClient(c.Fingerprint)
 	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	// Older gateways still accept the current placement in KeepOpen.
+	if err == nil && code == http.StatusBadRequest && slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ArchiveAt != 0 }) {
+		tasks = slices.Clone(tasks)
+		for i := range tasks {
+			tasks[i].ArchiveAt = 0
+		}
+		out = sharedResponse{}
+		code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	}
 	// 1.0.41 rejects unknown fields but understands all earlier chat and
 	// editing fields. Preserve those when downgrading a refused snapshot.
 	if err == nil && code == http.StatusBadRequest &&

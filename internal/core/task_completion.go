@@ -55,6 +55,8 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		}
 		return project.FinishTaskRun(run, ev)
 	}
+	// Read the machine preference before locking the worker's project.
+	delays := readArchiveDelays(s.machineDB())
 	var final string
 	err := s.tx(func(tx *sql.Tx) error {
 		r, t, err := runTask(tx, run)
@@ -166,7 +168,7 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 			if held, err := holdForOwnerNotes(tx, t, r); err != nil || held {
 				return err
 			}
-			return publishDisposition(tx, t, r, acceptedReply)
+			return publishDisposition(tx, t, r, acceptedReply, delays)
 		case "cancelled":
 			if err := setTaskState(tx, t.ID, "cancelled", "cancelled by request"); err != nil {
 				return err
@@ -219,10 +221,10 @@ func bound4000(text string) string {
 	return text
 }
 
-func publishDisposition(tx *sql.Tx, t Task, r TaskRun, plainReply bool) error {
+func publishDisposition(tx *sql.Tx, t Task, r TaskRun, plainReply bool, delays ArchiveDelays) error {
 	switch r.Disposition {
 	case DispositionReport:
-		if err := setTaskState(tx, t.ID, "done", "reported"); err != nil {
+		if err := setTaskStateWithDeadline(tx, t.ID, "done", "reported", t.SenderAgent, delays); err != nil {
 			return err
 		}
 		text, err := withOutputNote(tx, t.ID, r.DispositionText)

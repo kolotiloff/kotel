@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-560 — Successful tasks in the sidebar
+
+Codex added per-computer delays to [#451](https://github.com/kolotiloff/kotel/pull/451). Both categories default to one minute. The muted status follows the model and counts up. Focused Go race checks covered placement and remote reports. WebKit and Chromium tested the timer, narrow layout, settings and recovery at expiry. A sidebar refresh at the deadline moves the row into history in the same draw. A full minute in WebKit showed every second through 59, then the entry was already in the archive when opened. The owner put publication on hold for one combined update.
+
 ## 2026-12-27 — T-559 — Dictation in chat
 
 Chat uses the task dictation controller and field spacing. WebKit measured 18.75 CSS pixels from the right edge of the plus glyph to the text in both fields. The previous chat gap was eight pixels larger. WebKit and Chromium checked selection replacement without sending and ignored a late result after switching rooms. WebKit also passed the task dictation suite. The cancel button takes the attachment slot during capture and recognition in both chat and tasks. The attachment control returns after dictation. No microphone recording or live conversation was used.

@@ -236,6 +236,7 @@ type WindowTask struct {
 	Archived        bool   `json:"archived,omitempty"`
 	ArchiveVersion  int64  `json:"archive_version,omitempty"`
 	KeepOpen        bool   `json:"keep_open,omitempty"`
+	ArchiveAt       int64  `json:"archive_at,omitempty"`
 	ChatCoordinator bool   `json:"chat_coordinator,omitempty"`
 	// OwnerQuestion is set while the worker waits for the owner.
 	OwnerQuestion *TaskQuestion `json:"owner_question,omitempty"`
@@ -527,9 +528,10 @@ type WindowAgent struct {
 
 // WindowView is what the window shows for one project.
 type WindowView struct {
-	ExplicitBilling bool      `json:"explicit_billing"`
-	Projects        []Project `json:"projects"`
-	Project         string    `json:"project"`
+	ArchiveDelays   ArchiveDelays `json:"archive_delays"`
+	ExplicitBilling bool          `json:"explicit_billing"`
+	Projects        []Project     `json:"projects"`
+	Project         string        `json:"project"`
 	// ProjectTitle is the name the window shows for the project (T-065).
 	ProjectTitle string `json:"project_title"`
 	Folder       string `json:"folder"`
@@ -619,6 +621,7 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 			return err
 		}
 		v.Computer = computer
+		v.ArchiveDelays = readArchiveDelays(tx)
 		v.CoordinatorModels, err = coordinatorModelLists(tx, computer)
 		if err != nil {
 			return err
@@ -748,7 +751,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	out := make([]WindowTask, 0, len(tasks))
 	for _, t := range tasks {
 		w := WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", OpenAIComputer: t.openAIComputer(), AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
-		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
+		w.KeepOpen, w.ArchiveAt = t.sidebarPlacement()
 		if t.SenderAgent == AudienceOwner {
 			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
 				return nil, err
@@ -835,7 +838,7 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 		return f, t, err
 	}
 	f.Task = WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", OpenAIComputer: t.openAIComputer(), AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
-	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
+	f.Task.KeepOpen, f.Task.ArchiveAt = t.sidebarPlacement()
 	if t.SenderAgent == AudienceOwner {
 		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
 			return f, t, err

@@ -532,6 +532,10 @@ func (s *Supervisor) RenameTask(id, previous, title string) error {
 	return s.store.RenameTask(id, previous, title)
 }
 
+func (s *Supervisor) SetArchiveDelays(owner, coordinator string) error {
+	return s.store.SetArchiveDelays(owner, coordinator)
+}
+
 func (s *Supervisor) SetTaskArchive(id, action string, version int64) error {
 	if err := s.store.SetTaskArchive(id, action, version); err != nil {
 		return err

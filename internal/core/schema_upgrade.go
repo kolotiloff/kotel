@@ -118,6 +118,7 @@ var projectColumns = []schemaColumn{
 	{"tasks", "origin_title_version", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "archive_state", "TEXT NOT NULL DEFAULT ''"},
 	{"tasks", "archive_version", "INTEGER NOT NULL DEFAULT 0"},
+	{"tasks", "sidebar_until", "INTEGER NOT NULL DEFAULT 0"},
 	{"task_events", "report_file_changes", "TEXT NOT NULL DEFAULT ''"},
 	{"task_events", "run_duration_ms", "INTEGER"},
 	{"tasks", "soft_budget_min", "INTEGER NOT NULL DEFAULT 0"},

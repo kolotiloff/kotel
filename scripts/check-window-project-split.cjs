@@ -147,6 +147,104 @@ if (require.main === module) (async()=>{
   const chat=(page,name)=>page.locator('#thread').getByText('Сообщение из '+name);
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
+    // T-560. The deadline moves the card locally without editing the task.
+    {
+      let delays={owner:'60',coordinator:'60'};
+      const saved=[], started=seen.length;
+      const until=Date.now()+57000;
+      const running={...tasks.game[2],active_started_at:new Date(until-75000).toISOString()};
+      const finished={...tasks.game[0],state:'done',keep_open:true,finished_at:new Date(until-60000).toISOString(),archive_at:until};
+      const check=await open([projects[0]],{width:1280,height:800},'dark',(url,p,request)=>{
+        if(url.pathname==='/api/task-archive-delays'){
+          delays=request.postDataJSON();saved.push(delays);
+          return {json:{ok:true}};
+        }
+        if(url.pathname==='/api/window'){
+          const data=reply(url,p,[projects[0]]);
+          return {json:{...data,archive_delays:delays,tasks:[finished,data.tasks[1],running,...data.tasks.slice(3)]}};
+        }
+        if(url.pathname==='/api/task'&&url.searchParams.get('id')===finished.id){
+          const data=reply(url,p,[projects[0]]);
+          return {json:{...data,task:finished}};
+        }
+      },true,'mac-titlebar');
+      try{
+        const side=check.locator('#machines .am-sidebar-task').filter({hasText:finished.title});
+        const timer=side.locator('.am-completed-status [data-elapsed-from]');
+        const active=check.locator('#machines .am-sidebar-task').filter({hasText:running.title}).locator('[data-elapsed-from]');
+        await timer.waitFor();
+        assert.match(await side.locator('.am-sidebar-model').textContent(),/Sol/);
+        const expectSeconds=async seconds=>{
+          await check.evaluate(time=>{Date.now=()=>time;},until+(seconds-60)*1000);
+          await check.waitForFunction(value=>document.querySelector('.am-completed-status [data-elapsed-from]')?.textContent.trim()===value,seconds+' с');
+        };
+        await expectSeconds(12);
+        assert.equal(await side.locator('.am-completed-status').textContent(),', Завершено 12 с');
+        assert.equal(await active.textContent(),', 27 с');
+        assert(await side.evaluate(row=>{
+          const color=node=>getComputedStyle(node).color;
+          const model=color(row.querySelector('.am-sidebar-model'));
+          return [...row.querySelectorAll('.am-completed-status > span')].every(node=>color(node)===model);
+        }));
+        await check.mouse.move(820,120);
+        if(output){
+          const rect=await check.locator('#machines').boundingBox();
+          await check.screenshot({clip:{...rect,height:226},path:path.join(output,'archive-sidebar.png')});
+        }
+        const grip=check.locator('.am-nav-splitter');
+        for(let i=0;i<3;i++)await grip.press('Shift+ArrowLeft');
+        assert.equal(await grip.getAttribute('aria-valuenow'),'160');
+        if(output)await side.screenshot({path:path.join(output,'archive-narrow.png')});
+        assert.match((await side.locator('.am-completed-status').innerText()).trim(),/^Завершено\s+12 с$/);
+        assert(await timer.evaluate(node=>node.getBoundingClientRect().right<=node.closest('button').getBoundingClientRect().right));
+        await grip.press('Home');
+        await check.click('#settings-open');
+        const panel=check.locator('#settings-page');
+        await panel.getByText('Архивация завершённых задач').waitFor();
+        const owner=check.locator('#archive-delay-owner'),other=check.locator('#archive-delay-coordinator');
+        assert.equal(await owner.inputValue(),'60');
+        assert.equal(await other.inputValue(),'60');
+        if(output)await panel.locator('.am-card').last().screenshot({path:path.join(output,'archive-options.png')});
+        await select(check,'archive-delay-owner','Вручную');
+        await check.waitForFunction(()=>!document.querySelector('#archive-delay-owner').disabled);
+        await select(check,'archive-delay-coordinator','Через 10 секунд');
+        await check.waitForFunction(()=>!document.querySelector('#archive-delay-coordinator').disabled);
+        assert.deepEqual(saved,[{owner:'manual',coordinator:'60'},{owner:'manual',coordinator:'10'}]);
+        await check.click('#settings-close');
+        await side.click();
+        await check.locator('#list-toggle').click();
+        const archived=check.locator('#task-list .am-archive-task').filter({hasText:finished.title});
+        assert.equal(await archived.count(),0);
+        await expectSeconds(44);
+        assert.equal(await active.textContent(),', 59 с');
+        await expectSeconds(45);
+        assert.equal(await active.textContent(),', 1 мин');
+        await expectSeconds(59);
+        assert.equal(await archived.count(),0);
+        await check.evaluate(deadline=>{
+          Object.defineProperty(document,'hidden',{value:true,configurable:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+          Date.now=()=>deadline;
+        },until);
+        assert(await side.isVisible());
+        const moved=await check.evaluate(()=>{
+          delete document.hidden;
+          // A roster refresh can draw the sidebar alone at the deadline,
+          // before the timer gets to update the archive.
+          document.getElementById('sidebar-group').dispatchEvent(new Event('change'));
+          const moved=document.getElementById('task-list').textContent.includes('Экран настроек');
+          document.dispatchEvent(new Event('visibilitychange'));
+          return moved;
+        });
+        assert(moved);
+        assert.equal(await archived.count(),1);
+        await archived.waitFor();
+        assert.match(await archived.innerText(),/Завершено/);
+        await side.waitFor({state:'detached'});
+        assert(await chat(check,'game').isVisible());
+        assert(!seen.slice(started).some(r=>r.path==='/api/task-archive'));
+      }finally{await check.close();}
+    }
     // T-511. Each group pages only finished chats and bulk actions cover
     // hidden pages, never running, waiting or read-only conversations.
     {
@@ -1528,7 +1626,9 @@ if (require.main === module) (async()=>{
       const replyAccess=draftPage.locator('#answer-access');
       await replyAccess.waitFor();
       assert.equal(await replyAccess.getAttribute('aria-label'),'Полный доступ');
-      assert.equal(await local.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).locator('[data-elapsed-from]').textContent(),', 1 мин');
+      const liveTime=local.locator('.am-sidebar-task').filter({hasText:'Экран настроек'}).locator('[data-elapsed-from]');
+      assert.equal(await liveTime.getAttribute('data-elapsed-from'),justStarted);
+      assert.match(await liveTime.textContent(),/^, [1-5]?\d с$/);
       for(const theme of ['light','dark']){
         const colors=await replyAccess.evaluate((node,theme)=>{
           const root=document.documentElement,original=root.dataset.theme;

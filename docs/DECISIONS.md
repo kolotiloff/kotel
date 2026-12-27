@@ -2886,3 +2886,9 @@ Drive the macOS status item from the primary window's existing unread total, inc
 Keep the floating panel in the main window. Reposition the existing drawer and exclude its rectangle from native task file drops. Do not start a second chat client. Use a short original notification sound with a separate switch and preview. The first unread snapshot stays silent, and a batch of new messages plays at most one cue.
 
 Use the task field spacing and dictation controller for chat. Reuse the same button position for attachments when idle and cancellation during dictation. Bind a recording to the active chat scope, identity, room and audience. Recognition edits the draft and requires a separate send action. Keep coordinator selection on typed `@`.
+
+## D-651 — Timed sidebar placement after success (T-560)
+
+This supersedes D-274 for new successful completions. Record a deadline at completion for each local task or received remote report. Owner and coordinator preferences on the computer default to 60 seconds each. Allow immediate placement, 5, 10, 30 or 60 seconds, and manual archiving. Preference changes apply to future completions. Zero in storage preserves previous placement for old rows and explicit restores. A negative value represents manual mode. Continuing the task clears its previous deadline.
+
+Expiry moves a task into history without issuing an archive command. An explicit archive has different continuation rules. Share the deadline with compatible clients. Older gateways receive the existing placement flag. Preserve the open conversation and update visible clocks on the existing timer. Running time counts seconds up to the first minute. A muted success label follows the model and counts seconds from completion while the task awaits automatic placement.

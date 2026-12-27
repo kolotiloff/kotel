@@ -1052,13 +1052,16 @@ window.kotelWindowReady=(async () => {
   }
   const workedMinutes=t=>Number.isFinite(t.active_duration_ms)?durationMinutes(t.active_duration_ms):'';
   const activeTiming=t=>!t.pending_launch&&Number.isFinite(Date.parse(t.active_started_at))?t:null;
-  function elapsedMinutes(from,base,now=Date.now()){
-    return durationMinutes(base+Math.max(0,now-Date.parse(from)));
+  function elapsedText(from,base,now=Date.now()){
+    const ms=base+Math.max(0,now-Date.parse(from));
+    return ms<60000?Math.floor(ms/1000)+tr(' с'):durationMinutes(ms);
   }
   function elapsedLabel(t,prefix='',cls=''){
-    const base=t.active_duration_ms??0;
-    const label=el('span',prefix+elapsedMinutes(t.active_started_at,base),cls);
-    label.dataset.elapsedFrom=t.active_started_at;
+    return elapsedSince(t.active_started_at,t.active_duration_ms??0,prefix,cls);
+  }
+  function elapsedSince(from,base=0,prefix='',cls=''){
+    const label=el('span',prefix+elapsedText(from,base),cls);
+    label.dataset.elapsedFrom=from;
     label.dataset.elapsedBase=base;
     label.dataset.elapsedPrefix=prefix;
     return label;
@@ -1185,10 +1188,10 @@ window.kotelWindowReady=(async () => {
           return t.waits_for_lock?[tr('Ожидает ресурс'),'am-status-wait',t.waits_for_lock]:[tr('Ждёт запуска'),'am-status-wait'];
         }
         const timing=activeTiming(t);
-        return timing?[tr('Работает ')+elapsedMinutes(t.active_started_at,t.active_duration_ms??0),'am-status-run','',timing]:[tr('Работает'),'am-status-run'];
+        return timing?[tr('Работает ')+elapsedText(t.active_started_at,t.active_duration_ms??0),'am-status-run','',timing]:[tr('Работает'),'am-status-run'];
       case 'waiting_owner':return [tr('Ждёт вашего ответа'),'am-status-wait'];
       case 'waiting_coordinator':return [tr('Ждёт ответа координатора'),'am-status-wait'];
-      case 'done':return [worked?tr('Работал ')+worked:tr('Завершена'),'am-muted'];
+      case 'done':return [worked?tr('Работал ')+worked:tr('Завершено'),'am-muted'];
       case 'failed':return failureStatus(t)||[worked?tr('Ошибка через ')+worked:tr('Завершилась ошибкой'),'am-status-bad'];
       case 'interrupted':return [tr('Прервана'),'am-status-bad',connectionTimestamp(end)];
       case 'blocked':return [tr('Заблокирована'),'am-status-bad'];
@@ -1211,7 +1214,12 @@ window.kotelWindowReady=(async () => {
   // one is stopped first. Another computer's task can also go when that
   // computer is out of contact, since its last state is stale.
   const finishedStates=['done','failed','cancelled'];
-  const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!task.keep_open);
+  // The issuing computer fixes the deadline at successful completion.
+  // Expiry only moves a row. It must never submit a manual archive edit.
+  const staysInSidebar=t=>!t.archived&&t.keep_open&&
+    !(t.state==='done'&&t.archive_at>0&&t.archive_at<=Date.now());
+  const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!staysInSidebar(task));
+  let nextArchiveAt=Infinity;
   function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t,p);}
   function isRetainedSharedTask(t,p){return !!p?.retained_tasks&&Object.hasOwn(p.retained_tasks,t.id);}
   function sharedStatusUnknown(t,p){return t.state==='running'&&isRetainedSharedTask(t,p)&&!sharedWorkerRunning(t,p);}
@@ -3239,7 +3247,7 @@ window.kotelWindowReady=(async () => {
       const selection=peer?{peer:peer.peer,id:t.id}:null;
       const selected=paneActive?!selection&&paneActive.project===name&&paneActive.id===t.id:
         name===project&&(selection?selectedShared?.peer===selection.peer&&selectedShared?.id===selection.id:t.id===selectedTask);
-      if(finishedStates.includes(t.state)){
+      if(finishedStates.includes(t.state)&&!(t.state==='done'&&t.archive_at>0)){
         finished++;
         if(finished>limit&&(draftOpen||!selected)){hidden++;continue;}
       }
@@ -3283,6 +3291,12 @@ window.kotelWindowReady=(async () => {
       appendTaskIdentity(meta,t,identity,peer);
       if(running){
         if(timer)captionLine.append(elapsedLabel(timer,', '));
+      }else if(t.state==='done'&&t.archive_at){
+        const suffix=el('span',undefined,'am-sidebar-status am-completed-status');
+        suffix.append(el('span',', '),el('span',tr('Завершено')));
+        if(t.archive_at>0&&Number.isFinite(Date.parse(t.finished_at)))
+          suffix.append(elapsedSince(t.finished_at,0,' '));
+        captionLine.append(suffix);
       }else{
         const worked=workedMinutes(t);
         const label=el('span',status,color);
@@ -3385,7 +3399,12 @@ window.kotelWindowReady=(async () => {
     collectNotices();
     pickedComputers=new Set();
     const live=$('machines'),box=live.cloneNode(false),busyTasks=busyTasksByComputer(view?.project===project?view:null);
+    const previousArchiveAt=nextArchiveAt;
     const sidebarTasks=taskSidebarPreview?currentTasksByComputer():null;
+    nextArchiveAt=Infinity;
+    if(sidebarTasks)for(const rows of sidebarTasks.values()){
+      for(const {t} of rows)if(t.state==='done'&&t.archive_at>0)nextArchiveAt=Math.min(nextArchiveAt,t.archive_at);
+    }
     const projectFirst=['project','project-computer'].includes(groupSelect.value);
     const projectActivity=splitProjects.map(name=>{
       const snapshot=view?.project===name?view:auxActivity?.project===name?auxActivity:null;
@@ -3604,6 +3623,13 @@ window.kotelWindowReady=(async () => {
     }
     placeLocalParts();
     renderDeviceMenuFooter();
+    // A roster update can beat the clock tick. Move the row into history
+    // in the same draw that removes it from the sidebar.
+    if(previousArchiveAt<nextArchiveAt&&previousArchiveAt<=Date.now()){
+      renderTaskList();
+      const selected=selectedShared?sharedSelection()?.t:selectedTaskRow();
+      if(selected?.state==='done'&&selected.archive_at>0&&selected.archive_at<=Date.now())$('thread').classList.add('am-archive-thread');
+    }
     // T-271: only the highlighted card shows the chosen computer, so a
     // computer that left the list no longer filters anything.
     if(computerFilter&&!pickedComputers.has(computerFilter))queueMicrotask(()=>{if(computerFilter&&!pickedComputers.has(computerFilter))clearComputer();});
@@ -3903,7 +3929,7 @@ window.kotelWindowReady=(async () => {
       }
       if(needsDecision(it))groups.attention.push(it);
       else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t,it.peer)))groups.planned.push(it);
-      else if(activeStates.includes(it.t.state)||it.t.keep_open&&finishedStates.includes(it.t.state))groups.active.push(it);
+      else if(activeStates.includes(it.t.state)||staysInSidebar(it.t)&&finishedStates.includes(it.t.state))groups.active.push(it);
       else groups.done.push(it);
     }
     return groups;
@@ -6593,8 +6619,9 @@ window.kotelWindowReady=(async () => {
     // T-275: a hidden window draws nothing; it catches up when shown.
     if(document.hidden)return;
     const now=Date.now();
+    if(now>=nextArchiveAt)renderMachines();
     for(const label of root.querySelectorAll('[data-elapsed-from]')){
-      const text=label.dataset.elapsedPrefix+elapsedMinutes(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
+      const text=label.dataset.elapsedPrefix+elapsedText(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
       if(text!==label.textContent)label.textContent=text;
     }
     if(transferDialog.open)updateTransferTime(now);
@@ -9327,6 +9354,7 @@ window.kotelWindowReady=(async () => {
   }
   function render(){
     renderComputerLabels();
+    syncArchiveSettings();
     renderProjects();renderMachines();renderTaskList();renderThread();
     // Opening the Agents tab rebuilds its cards from the current snapshot.
     // Permission controls and open setup dialogs still need live changes.
@@ -12129,6 +12157,48 @@ window.kotelWindowReady=(async () => {
   const resumeSpeechPaths=['M8 5v14l11-7z'];
   const settingsBody=settingsDialog.querySelector('.am-dialog-body');
   const preferencesPanel=settingsBody.querySelector('.am-prefs');
+  let syncArchiveSettings=()=>{};
+  function archiveSettings(panel){
+    const group=el('section',undefined,'am-card');
+    const fields=el('div',undefined,'am-prefs');
+    group.hidden=true;
+    group.append(el('h3',tr('Архивация завершённых задач'),'am-settings-card-title'),fields);
+    panel.append(group);
+    const options=[['0',tr('Сразу')],['5',tr('Через 5 секунд')],['10',tr('Через 10 секунд')],
+      ['30',tr('Через 30 секунд')],['60',tr('Через минуту')],['manual',tr('Вручную')]];
+    let saving=false;
+    const selects={};
+    for(const [key,title] of [['coordinator',tr('Задачи координатора')],['owner',tr('Мои задачи')]]){
+      const row=el('div',undefined,'am-theme-setting');
+      const label=el('label',title),select=el('select');
+      select.id=label.htmlFor='archive-delay-'+key;
+      for(const [value,text] of options)select.add(new Option(text,value));
+      selects[key]=select;
+      row.append(label,select);fields.append(row);
+      enhanceSelect(select);
+      select.onchange=async()=>{
+        if(saving||!view?.archive_delays)return;
+        const delays={owner:selects.owner.value,coordinator:selects.coordinator.value};
+        saving=true;syncArchiveSettings();
+        try{
+          await postAPI('/api/task-archive-delays',delays);
+          view.archive_delays=delays;
+        }catch(error){showError(error);}
+        finally{saving=false;syncArchiveSettings();void refresh();}
+      };
+    }
+    syncArchiveSettings=()=>{
+      group.hidden=!view?.archive_delays;
+      if(group.hidden)return;
+      let changed=false;
+      for(const [key,select] of Object.entries(selects)){
+        const value=view.archive_delays[key];
+        if(!saving&&select.value!==value){select.value=value;changed=true;}
+        if(select.disabled!==saving){select.disabled=saving;changed=true;}
+      }
+      if(changed)syncSelects();
+    };
+  }
   if(taskSidebarPreview){
     const dialog=settingsDialog;
     const panel=el('div',undefined,'am-settings');
@@ -12200,6 +12270,7 @@ window.kotelWindowReady=(async () => {
     sections.append(sectionsBottom);
     layout.append(sections,views);
     settingsBody.replaceWith(layout);
+    if(!paneHost)archiveSettings(panel);
     dialog.classList.add('am-settings-wide');
     // Reuse the sidebar, including platform-specific sections, in the drawer.
     const title=$('settings-title'),wideTitle=title.textContent;

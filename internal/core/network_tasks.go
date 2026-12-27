@@ -590,7 +590,7 @@ var taskStates = map[string]bool{"running": true, "waiting_coordinator": true, "
 
 // applyReport applies a message from the computer that runs one of this
 // computer's tasks.
-func applyReport(tx *sql.Tx, from netLink, b netBody, name string) error {
+func applyReport(machine, tx *sql.Tx, from netLink, b netBody, name string) error {
 	t, err := scanTask(tx.QueryRow(`SELECT `+taskColumns+` FROM tasks WHERE id=? AND remote_broker=? AND remote_peer=?`, from.task, from.broker, from.peer).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -799,7 +799,11 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return err
 		}
 	}
-	if err := setTaskState(tx, t.ID, b.State, clip(b.Detail, 2000)); err != nil {
+	var delays ArchiveDelays
+	if b.State == "done" {
+		delays = readArchiveDelays(machine)
+	}
+	if err := setTaskStateWithDeadline(tx, t.ID, b.State, clip(b.Detail, 2000), t.SenderAgent, delays); err != nil {
 		return err
 	}
 	if t.CancelRequested && canResumeTask(b.State) {
