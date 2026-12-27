@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-565 — Paired command stalls and cancellation
+
+Codex confirmed the interactive Diff behavior from the installed CLI help and tested deadlines and cancellation through a paired Antigravity fixture. The worker and owned comparison processes exited, the remote session closed, and a fresh task completed. See [the acceptance record](reports/T-565-paired-command-cancellation.md).
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.
