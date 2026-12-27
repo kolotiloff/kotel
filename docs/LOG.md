@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-561 — Waiting for replies
+
+Codex added question age to the sidebar in [#451](https://github.com/kolotiloff/kotel/pull/451). Queue fixtures covered reopening, answering a question and receiving another, plus delivery of a remote question. WebKit and Chromium checked elapsed time, narrow layouts and missing timestamps. WebKit also checked a shared task tooltip. Publication remains on hold.
+
 ## 2026-12-27 — T-560 — Successful tasks in the sidebar
 
 Codex added per-computer delays to [#451](https://github.com/kolotiloff/kotel/pull/451). Both categories default to one minute. The muted status follows the model and counts up. Focused Go race checks covered placement and remote reports. WebKit and Chromium tested the timer, narrow layout, settings and recovery at expiry. A sidebar refresh at the deadline moves the row into history in the same draw. A full minute in WebKit showed every second through 59, then the entry was already in the archive when opened. The owner put publication on hold for one combined update.

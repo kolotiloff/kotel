@@ -170,21 +170,21 @@ if (require.main === module) (async()=>{
       },true,'mac-titlebar');
       try{
         const side=check.locator('#machines .am-sidebar-task').filter({hasText:finished.title});
-        const timer=side.locator('.am-completed-status [data-elapsed-from]');
+        const timer=side.locator('.am-timed-status [data-elapsed-from]');
         const active=check.locator('#machines .am-sidebar-task').filter({hasText:running.title}).locator('[data-elapsed-from]');
         await timer.waitFor();
         assert.match(await side.locator('.am-sidebar-model').textContent(),/Sol/);
         const expectSeconds=async seconds=>{
           await check.evaluate(time=>{Date.now=()=>time;},until+(seconds-60)*1000);
-          await check.waitForFunction(value=>document.querySelector('.am-completed-status [data-elapsed-from]')?.textContent.trim()===value,seconds+' с');
+          await check.waitForFunction(value=>document.querySelector('.am-timed-status [data-elapsed-from]')?.textContent.trim()===value,seconds+' с');
         };
         await expectSeconds(12);
-        assert.equal(await side.locator('.am-completed-status').textContent(),', Завершено 12 с');
+        assert.equal(await side.locator('.am-timed-status').textContent(),', Завершено 12 с');
         assert.equal(await active.textContent(),', 27 с');
         assert(await side.evaluate(row=>{
           const color=node=>getComputedStyle(node).color;
           const model=color(row.querySelector('.am-sidebar-model'));
-          return [...row.querySelectorAll('.am-completed-status > span')].every(node=>color(node)===model);
+          return [...row.querySelectorAll('.am-timed-status > span')].every(node=>color(node)===model);
         }));
         await check.mouse.move(820,120);
         if(output){
@@ -195,7 +195,7 @@ if (require.main === module) (async()=>{
         for(let i=0;i<3;i++)await grip.press('Shift+ArrowLeft');
         assert.equal(await grip.getAttribute('aria-valuenow'),'160');
         if(output)await side.screenshot({path:path.join(output,'archive-narrow.png')});
-        assert.match((await side.locator('.am-completed-status').innerText()).trim(),/^Завершено\s+12 с$/);
+        assert.match((await side.locator('.am-timed-status').innerText()).trim(),/^Завершено\s+12 с$/);
         assert(await timer.evaluate(node=>node.getBoundingClientRect().right<=node.closest('button').getBoundingClientRect().right));
         await grip.press('Home');
         await check.click('#settings-open');
@@ -243,6 +243,48 @@ if (require.main === module) (async()=>{
         await side.waitFor({state:'detached'});
         assert(await chat(check,'game').isVisible());
         assert(!seen.slice(started).some(r=>r.path==='/api/task-archive'));
+      }finally{await check.close();}
+    }
+    // T-561. Waiting time starts at the open question, not at launch or a rename.
+    {
+      const now=Date.now();
+      const owner={...tasks.game[1],remote:undefined,waiting_since:new Date(now-17000).toISOString(),updated_at:new Date(now).toISOString()};
+      const legacy=makeTask('waiting-legacy','game','codex','Старый клиент',23,
+        {state:'waiting_owner',updated_at:iso(5)});
+      const coordinator=makeTask('waiting-coord','game','codex','Настройки камеры',12,
+        {state:'waiting_coordinator',waiting_since:new Date(now-180000).toISOString()});
+      const check=await open([projects[0]],{width:1280,height:800},'dark',(url,p)=>{
+        if(url.pathname==='/api/window')return {json:{...reply(url,p,[projects[0]]),tasks:[tasks.game[0],owner,coordinator,legacy]}};
+      },true,'mac-titlebar');
+      try{
+        const row=task=>check.locator('#machines .am-sidebar-task').filter({hasText:task.title});
+        const wait=task=>row(task).locator('.am-timed-status');
+        const clock=task=>wait(task).locator('[data-elapsed-from]');
+        await check.evaluate(time=>{Date.now=()=>time;},now+1000);
+        await check.waitForFunction(from=>document.querySelector('[data-elapsed-from="'+from+'"]')?.textContent.trim()==='18 с',owner.waiting_since);
+        assert.equal(await wait(owner).textContent(),', Ждёт вас 18 с');
+        assert.equal(await wait(coordinator).textContent(),', Ждёт координатора 3 мин');
+        assert.equal(await clock(owner).getAttribute('data-elapsed-from'),owner.waiting_since);
+        assert.equal(await wait(legacy).textContent(),', Ждёт вас');
+        assert.equal(await clock(legacy).count(),0);
+        assert.equal(await row(tasks.game[0]).locator('.am-timed-status').count(),0);
+        await check.mouse.move(820,120);
+        const capture=async name=>{
+          if(!output)return;
+          const rect=await check.locator('#machines').boundingBox();
+          await check.screenshot({clip:{...rect,height:194},path:path.join(output,name+'.png')});
+        };
+        await capture('waiting-sidebar');
+        const grip=check.locator('.am-nav-splitter');
+        for(let i=0;i<3;i++)await grip.press('Shift+ArrowLeft');
+        await capture('waiting-narrow');
+        await check.evaluate(time=>{Date.now=()=>time;},now+12000*1000);
+        await check.waitForFunction(()=>document.querySelector('.am-wait-minutes'));
+        assert.equal(await clock(coordinator).textContent(),' 3 ч 23 мин');
+        for(const task of [owner,coordinator]){
+          assert(await wait(task).locator('.am-wait-icon').isVisible());
+          assert(await clock(task).evaluate(node=>node.getBoundingClientRect().right<=node.closest('.am-timed-status').getBoundingClientRect().right));
+        }
       }finally{await check.close();}
     }
     // T-511. Each group pages only finished chats and bulk actions cover

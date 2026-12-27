@@ -75,7 +75,7 @@ func recordSharedChatPage(tx *sql.Tx, broker, self, peer, task, boundary string,
 		row.ChatWrite = false
 		row.Edit = nil
 		if saved.StatusRevision > 0 {
-			row.State, row.FinishedAt = saved.State, saved.FinishedAt
+			row.State, row.FinishedAt, row.WaitingSince = saved.State, saved.FinishedAt, saved.WaitingSince
 			row.PendingLaunch, row.WaitsForLock = saved.PendingLaunch, saved.WaitsForLock
 		}
 		if saved.ArchiveKnown || saved.Archived {

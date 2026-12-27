@@ -361,7 +361,7 @@ func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, questio
 	}
 	var duration *int64
 	if state != "running" {
-		duration, _, err = taskActiveTiming(tx, task)
+		duration, _, _, err = taskTiming(tx, task)
 		if err != nil {
 			return err
 		}

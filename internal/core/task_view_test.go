@@ -7,6 +7,65 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
+func TestWaitingSinceFollowsOpenQuestion(t *testing.T) {
+	f := newTaskFixture(t)
+	id := f.start(t, "wait", "codex", "Review the menu")
+	const asked = "2026-01-03T08:12:34Z"
+	for step, disposition := range []string{DispositionAsk, DispositionAskOwner} {
+		run := f.launch(t, id, "019a0000-0000-7000-8000-000000000001")
+		f.dispose(t, run, disposition, "Proceed?")
+		if _, err := f.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+			t.Fatal(err)
+		}
+		if step == 0 {
+			if _, err := f.st.db.Exec("UPDATE task_questions SET created_at=? WHERE task_id=? AND state='open'", asked, id); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.st.RenameTask(id, "Review the menu", "New title"); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.st.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := Open(f.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			f.st = reopened
+		}
+		view, err := f.st.WindowView("Game", "")
+		if err != nil || len(view.Tasks) != 1 {
+			t.Fatalf("waiting tasks %d: %v", len(view.Tasks), err)
+		}
+		row := view.Tasks[0]
+		feed, err := f.st.TaskFeed(id)
+		if err != nil || row.WaitingSince == "" || feed.Task.WaitingSince != row.WaitingSince || row.ActiveStartedAt != "" {
+			t.Fatalf("question time in row %q, feed %q: %v", row.WaitingSince, feed.Task.WaitingSince, err)
+		}
+		if step == 1 {
+			if row.WaitingSince == asked || row.State != "waiting_owner" || row.OwnerQuestion == nil {
+				t.Fatal("new owner question inherited the previous wait")
+			}
+			continue
+		}
+		if row.WaitingSince != asked || row.State != "waiting_coordinator" || row.OwnerQuestion != nil {
+			t.Fatal("coordinator wait changed after rename or reopen")
+		}
+		task, err := f.st.TaskByID(id)
+		if err != nil || task.OpenQuestion == nil {
+			t.Fatalf("open question: %v", err)
+		}
+		if err := f.st.AnswerTask(id, task.OpenQuestion.ID, "reply", "Yes", AudienceCoordinator); err != nil {
+			t.Fatal(err)
+		}
+		feed, err = f.st.TaskFeed(id)
+		if err != nil || feed.Task.WaitingSince != "" {
+			t.Fatalf("answered question retained its timer: %v", err)
+		}
+	}
+}
+
 func TestWindowShowsOnlyLiveCoordinatorOfSelectedProject(t *testing.T) {
 	f := newTaskFixture(t)
 	self, err := platform.ReadObservation(os.Getpid())

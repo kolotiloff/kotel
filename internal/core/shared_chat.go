@@ -49,10 +49,11 @@ type SharedChatPage struct {
 // SharedChatStatus is the source task's state at an authenticated access check.
 // Its revision orders replies independently of the transcript's page cursor.
 type SharedChatStatus struct {
-	Revision   int64  `json:"revision"`
-	State      string `json:"state"`
-	FinishedAt string `json:"finished_at,omitempty"`
-	WorkerSeen bool   `json:"worker_seen,omitempty"`
+	WaitingSince string `json:"waiting_since,omitempty"`
+	Revision     int64  `json:"revision"`
+	State        string `json:"state"`
+	FinishedAt   string `json:"finished_at,omitempty"`
+	WorkerSeen   bool   `json:"worker_seen,omitempty"`
 	// Older sources omit both fields. A missing flag must not restore a task.
 	Archived  *bool `json:"archived,omitempty"`
 	KeepOpen  bool  `json:"keep_open,omitempty"`
@@ -161,9 +162,9 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 		}
 	}
 	var status SharedChatStatus
-	err = scope.db.QueryRow(`SELECT version,state,COALESCE(finished_at,''),archive_state='archived',sidebar_until,`+openConversation+` FROM tasks
+	err = scope.db.QueryRow(`SELECT version,state,COALESCE(finished_at,''),archive_state='archived',sidebar_until,`+openConversation+`,`+taskWaitingSinceSQL+` FROM tasks t
  WHERE id=? AND origin_peer IS NULL AND hidden_at IS NULL AND archive_state<>'removed' AND (remote_peer IS NULL OR remote_broker=?)`,
-		task, broker).Scan(&status.Revision, &status.State, &status.FinishedAt, &status.Archived, &status.ArchiveAt, &status.KeepOpen)
+		task, broker).Scan(&status.Revision, &status.State, &status.FinishedAt, &status.Archived, &status.ArchiveAt, &status.KeepOpen, &status.WaitingSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return refused, nil
 	}

@@ -92,7 +92,8 @@ func recordRetainedChatStatus(tx *sql.Tx, broker, peer, task string, status Shar
 	if status.State == "running" && status.WorkerSeen {
 		observed = time.Now().Unix()
 	}
-	changed := row.State != status.State || row.FinishedAt != status.FinishedAt || row.WorkerSeenAt != observed
+	changed := row.State != status.State || row.FinishedAt != status.FinishedAt || row.WorkerSeenAt != observed || row.WaitingSince != status.WaitingSince
+	row.WaitingSince = status.WaitingSince
 	if status.Archived != nil {
 		changed = changed || !row.ArchiveKnown || row.Archived != *status.Archived || row.KeepOpen != status.KeepOpen || row.ArchiveAt != status.ArchiveAt
 		row.ArchiveAt = status.ArchiveAt

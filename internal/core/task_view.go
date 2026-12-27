@@ -250,6 +250,7 @@ type WindowTask struct {
 	StartedAt        string `json:"started_at,omitempty"`
 	ActiveDurationMS *int64 `json:"active_duration_ms"`
 	ActiveStartedAt  string `json:"active_started_at,omitempty"`
+	WaitingSince     string `json:"waiting_since,omitempty"`
 	// FailureReason and FailureReset explain a failed task (T-034).
 	FailureReason string `json:"failure_reason,omitempty"`
 	FailureReset  string `json:"failure_reset,omitempty"`
@@ -456,7 +457,7 @@ func (s *Store) windowModelSource(id string) *WindowModelSource {
 // fillWindowLaunch keeps the list and the open conversation in sync.
 func (s *Store) fillWindowLaunch(t *WindowTask) error {
 	var err error
-	t.ActiveDurationMS, t.ActiveStartedAt, err = taskActiveTiming(s.db, t.ID)
+	t.ActiveDurationMS, t.ActiveStartedAt, t.WaitingSince, err = taskTiming(s.db, t.ID)
 	if err != nil {
 		return err
 	}

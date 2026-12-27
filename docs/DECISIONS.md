@@ -2892,3 +2892,9 @@ Use the task field spacing and dictation controller for chat. Reuse the same but
 This supersedes D-274 for new successful completions. Record a deadline at completion for each local task or received remote report. Owner and coordinator preferences on the computer default to 60 seconds each. Allow immediate placement, 5, 10, 30 or 60 seconds, and manual archiving. Preference changes apply to future completions. Zero in storage preserves previous placement for old rows and explicit restores. A negative value represents manual mode. Continuing the task clears its previous deadline.
 
 Expiry moves a task into history without issuing an archive command. An explicit archive has different continuation rules. Share the deadline with compatible clients. Older gateways receive the existing placement flag. Preserve the open conversation and update visible clocks on the existing timer. Running time counts seconds up to the first minute. A muted success label follows the model and counts seconds from completion while the task awaits automatic placement.
+
+## D-652 — Time the open question in the sidebar (T-561)
+
+Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
+
+Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.

@@ -1161,14 +1161,25 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-sidebar-task > .am-sidebar-task-meta { display:flex; align-items:center; gap:0; }
 #am-concept .am-sidebar-caption > [data-elapsed-from] { flex:none; }
 #am-concept .am-sidebar-status { flex:none; max-width:50%; }
-#am-concept .am-sidebar-identity:has(.am-completed-status) { container:completion / inline-size; }
-#am-concept .am-sidebar-status.am-completed-status { display:flex; max-width:none; white-space:pre; }
-#am-concept .am-completed-status > :nth-child(2) { overflow:hidden; text-overflow:ellipsis; }
-#am-concept .am-completed-status > [data-elapsed-from] { flex:none; }
-@container completion (width < 11em) {
+#am-concept .am-sidebar-identity:has(.am-timed-status) { container:task-timing / inline-size; }
+#am-concept .am-sidebar-status.am-timed-status { display:flex; max-width:none; white-space:pre; }
+#am-concept .am-timed-status > :nth-child(2) { overflow:hidden; text-overflow:ellipsis; }
+#am-concept .am-timed-status > [data-elapsed-from] { flex:none; }
+#am-concept .am-wait-icon { display:none; }
+#am-concept .am-wait-icon svg { width:var(--am-task-provider-size); height:var(--am-task-provider-size); fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+@container task-timing (width < 16em) {
+  #am-concept .am-sidebar-identity:has(.am-wait-icon) > :first-child:not(.am-sidebar-caption),
+  #am-concept .am-sidebar-caption:has(.am-wait-icon) .am-sidebar-model,
+  #am-concept .am-timed-status:has(.am-wait-icon) > :first-child { display:none; }
+  #am-concept .am-sidebar-status:has(.am-wait-icon) { flex-shrink:1; }
+}
+@container task-timing (width < 11em) {
+  #am-concept .am-wait-minutes { display:none; }
+  #am-concept .am-timed-status:has(.am-wait-icon) > :nth-child(2) { display:none; }
+  #am-concept .am-wait-icon { display:flex; flex:none; align-items:center; }
   #am-concept .am-sidebar-identity > :first-child:not(.am-sidebar-caption),
-  #am-concept .am-sidebar-model, #am-concept .am-completed-status > :first-child { display:none; }
-  #am-concept .am-sidebar-status.am-completed-status { flex-shrink:1; }
+  #am-concept .am-sidebar-model, #am-concept .am-timed-status > :first-child { display:none; }
+  #am-concept .am-sidebar-status.am-timed-status { flex-shrink:1; }
 }
 #am-concept .am-sidebar-caption [data-elapsed-from] { font-variant-numeric:tabular-nums; }
 #am-concept .am-sidebar-status:has(.am-sidebar-duration) { display:flex; white-space:pre; flex-shrink:1; min-width:min-content; }

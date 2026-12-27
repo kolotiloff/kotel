@@ -848,6 +848,8 @@ window.kotelSettingsReady=(async()=>{
   'Запуск задач отключён':'Task launching is disabled',
   'Обработка на паузе':'Processing is paused',
   'Работает ':'Running ',
+  'Ждёт вас':'Waiting for you',
+  'Ждёт координатора':'Waiting for coordinator',
   'Ждёт вашего ответа':'Waiting for your reply',
   'Ждёт ответа координатора':'Waiting for the coordinator',
   'Работал ':'Worked ',

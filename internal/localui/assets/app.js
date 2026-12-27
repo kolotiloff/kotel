@@ -34,7 +34,7 @@ window.kotelWindowReady=(async () => {
       const state=anchor.querySelector('.am-sidebar-status');
       const duration=state?.querySelector('.am-sidebar-duration');
       if(label&&(label.querySelector('[data-compact]')||label.scrollHeight>label.clientHeight||model?.scrollWidth>model?.clientWidth||
-          state?.scrollWidth>state?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
+          state?.scrollWidth>state?.clientWidth||state?.querySelector('.am-wait-icon')?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
         return title+'\n'+label.textContent;
     }
     if(caption&&caption.scrollWidth>caption.clientWidth)
@@ -1060,11 +1060,31 @@ window.kotelWindowReady=(async () => {
     return elapsedSince(t.active_started_at,t.active_duration_ms??0,prefix,cls);
   }
   function elapsedSince(from,base=0,prefix='',cls=''){
-    const label=el('span',prefix+elapsedText(from,base),cls);
+    const label=el('span',undefined,cls);
     label.dataset.elapsedFrom=from;
     label.dataset.elapsedBase=base;
     label.dataset.elapsedPrefix=prefix;
+    if(cls==='am-status-wait')label.dataset.waiting='';
+    updateElapsed(label,Date.now());
     return label;
+  }
+  function updateElapsed(label,now){
+    const {elapsedPrefix:prefix,elapsedFrom:from,elapsedBase:base}=label.dataset;
+    if(label.hasAttribute('data-waiting')){
+      // Show whole elapsed units. The narrow sidebar can omit trailing
+      // minutes without losing them in the task tooltip.
+      const seconds=Math.max(0,Math.floor((now-Date.parse(from))/1000));
+      const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+      const main=prefix+(hours?hours+tr(' ч'):minutes?minutes+tr(' мин'):seconds+tr(' с'));
+      const tail=hours&&minutes%60?' '+minutes%60+tr(' мин'):'';
+      if(label.textContent!==main+tail){
+        label.textContent=main;
+        if(tail)label.append(el('span',tail,'am-wait-minutes'));
+      }
+      return;
+    }
+    const text=prefix+elapsedText(from,Number(base),now);
+    if(text!==label.textContent)label.textContent=text;
   }
   const taskStart=t=>t.started_at||t.created_at;
   const waitingForStartTime=t=>!t.started_at&&t.state==='running'&&(t.worker_observed||t.remote?.worker==='running');
@@ -2980,7 +3000,7 @@ window.kotelWindowReady=(async () => {
     };
     icons.append(
       roleIcon(tr('сервер'),serverRole.title,['M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01']),
-      roleIcon(tr('координатор'),coordinatorRole.title,['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3'])
+      roleIcon(tr('координатор'),coordinatorRole.title,coordinatorIconPaths)
     );
     group.append(icons);
     const compact=el('span',undefined,'am-machine-role-option am-machine-role-icons');compact.dataset.form='mark';
@@ -3223,6 +3243,7 @@ window.kotelWindowReady=(async () => {
       loadProjectActivity();
     }
   }
+  const coordinatorIconPaths=['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3'];
   const sidebarShortNames={'OpenAI API':'OpenAI','Google Antigravity':'Antigravity','Claude Code':'Claude','Grok Build':'Grok'};
   // Preserve the full text for tooltips and accessibility. Measure the actual
   // text and caption, so longer times and changes of font also update the fit.
@@ -3289,13 +3310,23 @@ window.kotelWindowReady=(async () => {
       captionLine.append(modelLabel);
       identity.append(captionLine);
       appendTaskIdentity(meta,t,identity,peer);
+      const waiting=color==='am-status-wait'&&(t.state==='waiting_owner'||t.state==='waiting_coordinator')&&!stopProgress(t);
       if(running){
         if(timer)captionLine.append(elapsedLabel(timer,', '));
-      }else if(t.state==='done'&&t.archive_at){
-        const suffix=el('span',undefined,'am-sidebar-status am-completed-status');
-        suffix.append(el('span',', '),el('span',tr('Завершено')));
-        if(t.archive_at>0&&Number.isFinite(Date.parse(t.finished_at)))
-          suffix.append(elapsedSince(t.finished_at,0,' '));
+      }else if(waiting||(t.state==='done'&&t.archive_at)){
+        const suffix=el('span',undefined,'am-sidebar-status am-timed-status');
+        const text=waiting?(t.state==='waiting_owner'?tr('Ждёт вас'):tr('Ждёт координатора')):tr('Завершено');
+        const tone=waiting?color:'';
+        const from=waiting?t.waiting_since:t.archive_at>0?t.finished_at:null;
+        suffix.append(el('span',', '),el('span',text,tone));
+        if(waiting){
+          const icon=el('span',undefined,'am-wait-icon am-status-wait');
+          icon.setAttribute('role','img');
+          icon.setAttribute('aria-label',status);
+          icon.append(svgIcon(t.state==='waiting_owner'?['M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1']:coordinatorIconPaths));
+          suffix.append(icon);
+        }
+        if(from&&Number.isFinite(Date.parse(from)))suffix.append(elapsedSince(from,0,' ',tone));
         captionLine.append(suffix);
       }else{
         const worked=workedMinutes(t);
@@ -3316,7 +3347,7 @@ window.kotelWindowReady=(async () => {
         heading.classList.toggle('am-coordinator-running',coordinating);
         const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
         mark.setAttribute('role','img');mark.setAttribute('aria-label',tr('Координатор'));
-        mark.append(svgIcon(['M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3']));
+        mark.append(svgIcon(coordinatorIconPaths));
         heading.append(title,mark);
         row.append(heading);
       }else row.append(title);
@@ -6620,10 +6651,7 @@ window.kotelWindowReady=(async () => {
     if(document.hidden)return;
     const now=Date.now();
     if(now>=nextArchiveAt)renderMachines();
-    for(const label of root.querySelectorAll('[data-elapsed-from]')){
-      const text=label.dataset.elapsedPrefix+elapsedText(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
-      if(text!==label.textContent)label.textContent=text;
-    }
+    for(const label of root.querySelectorAll('[data-elapsed-from]'))updateElapsed(label,now);
     if(transferDialog.open)updateTransferTime(now);
     const thread=$('thread');
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){

@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-561 — Show how long a task has waited for a reply** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-652. Use the current question timestamp. Keep the two recipients distinct even in the narrow sidebar. Local queue, remote delivery and browser fixtures exercised the change. Keep publication on hold with T-559 and T-560.
+
 **T-560 — Keep successful tasks visible before archiving** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-651. Separate owner and coordinator preferences default to one minute. Count up inline after the model. Focused local storage, network and browser checks passed. Keep the release on hold with T-559.
 
 **T-559 — Reduce task window repaint and background work** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-649 and D-650. Highlight retained. Responsive chat list, bounded previews, online counts, team typing, a pin for floating chat, inline @ selection, shared task dictation with an in-place cancel button, matched input spacing, a local sound cue and a macOS menu bar unread count included. Focused local checks passed for meter updates, pane sharing and background recovery. The owner paused publication on 27 December. Keep this with T-560. Whole-window CPU on a working client remains unmeasured.
