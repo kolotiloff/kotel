@@ -91,7 +91,10 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 		if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&problem) == nil {
 			switch resp.StatusCode {
 			case http.StatusForbidden:
-				if problem.Error.Message == "Сессия агента недоступна" {
+				switch problem.Error.Message {
+				case "Доступ к агенту закрыт":
+					return reply, errors.New("Доступ к агенту закрыт (HTTP 403). Проверьте разрешение на использование агента и состояние его учётной записи.")
+				case "Сессия агента недоступна":
 					return reply, errors.New("Компьютер агента не нашёл сессию (HTTP 403). Проверьте историю задачи и состояние компьютера перед продолжением.")
 				}
 			case http.StatusConflict:

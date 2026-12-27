@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-563 — Paired timeout delivery and interruptions
+
+Codex resumed priority 1 from [1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57). Fixed incomplete command output, false refusal on an interrupted grant check, and missing discovery evidence on nonzero CLI exit. See [the isolated results](reports/T-553-paired-timeouts.md#t-563-verification) for simulated paired and direct runs, process controls and Harness review. No real models or working clients were used.
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.

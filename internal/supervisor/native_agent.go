@@ -221,7 +221,13 @@ func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *
 		if session.ctx.Err() != nil {
 			return reply, 409, "Сессия завершена"
 		}
-		if !s.nativeSessionAllowed(ctx, id, session) {
+		allowed := s.nativeSessionAllowed(ctx, id, session)
+		// The exchange can end while the shared login check is pending.
+		// An interrupted lookup gives no evidence that the grant changed.
+		if ctx.Err() != nil {
+			return reply, 0, ""
+		}
+		if !allowed {
 			session.cancel()
 			return reply, 403, "Доступ к агенту закрыт"
 		}
@@ -451,11 +457,16 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"=native", adapters.TaskEnvVariable+"=native:http://"+ln.Addr().String()+path)
 	var output nativeOutput
 	cmd.Stdout = &output
-	if platform.RunChildGroup(w.ctx, cmd) != nil {
+	waitErr := platform.RunChildGroup(w.ctx, cmd)
+	if !w.read.Load() {
+		// A CLI can exit nonzero before reading the task. Keep the MCP
+		// discovery evidence if the process started and was not cancelled.
+		if cmd.Process != nil && w.ctx.Err() == nil {
+			failure.Error = w.unreadReason()
+		}
 		return failure
 	}
-	if !w.read.Load() {
-		failure.Error = w.unreadReason()
+	if waitErr != nil {
 		return failure
 	}
 	var result adapters.TaskEventResult

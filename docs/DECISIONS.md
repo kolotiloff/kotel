@@ -2898,3 +2898,7 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-654 — Preserve command and session evidence on interruption (T-563)
+
+A successful shell exit with unclosed output leaves the tool result unconfirmed. Keep the existing Harness protection against repeating unknown work and retain evidence of the interrupted check. A cancelled paired lookup during login revalidation gives no new access decision. Check permissions again on the next exchange. Preserve recorded MCP discovery stages when a launched CLI exits before reading the task.

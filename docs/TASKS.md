@@ -11,11 +11,7 @@ How to use it:
 
 ## Now
 
-**T-561 — Show how long a task has waited for a reply** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-652. Use the current question timestamp. Keep the two recipients distinct even in the narrow sidebar. Local queue, remote delivery and browser fixtures exercised the change. The hosted question test checks the new sidebar label and the timer in both themes. Ship with T-559 and T-560 after successful checks.
-
-**T-560 — Keep successful tasks visible before archiving** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-651. Separate owner and coordinator preferences default to one minute. Count up inline after the model. Focused local storage, network and browser checks passed. Include with T-559 in 1.0.57.
-
-**T-559 — Reduce task window repaint and background work** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-649 and D-650. Highlight retained. Responsive chat list, bounded previews, online counts, team typing, a pin for floating chat, inline @ selection, shared task dictation with an in-place cancel button, matched input spacing, a local sound cue and a macOS menu bar unread count included. Focused local checks passed for meter updates, pane sharing and background recovery. The owner approved one update with T-560 and T-561 on 27 December. Whole-window CPU on a working client remains unmeasured.
+**T-563 — Verify paired command timeouts and preserve incomplete results** · `fix/t-563-paired-command-verification` · D-654. See [the isolated results](reports/T-553-paired-timeouts.md#t-563-verification) for timeout delivery and explicit refusal, incomplete output, interrupted session probes and early CLI exit. Test remote note and report reconciliation after reopening both stores. Continue older-peer HTTP 502 and screenshot report cases.
 
 **T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.
 
@@ -23,7 +19,7 @@ How to use it:
 
 **T-554 — Read paired project images through MCP** · agent · WIP on `fix/t-554-paired-images` · D-636. [Controls and remaining acceptance](reports/T-554-paired-images.md). Check PNG, JPEG and static WebP on the paired path. Keep live clients unchanged.
 
-**T-553 — Bound unattended paired commands** · agent · `fix/t-553-paired-command-timeouts` · D-633. Preserve timeout evidence on a refused result upload. Verify [the command cases](reports/T-553-paired-timeouts.md) separately from T-552.
+**T-553 — Bound unattended paired commands** · D-633. Shipped in 1.0.55 and rechecked with [the isolated results](reports/T-553-paired-timeouts.md#t-563-verification). Idle device acceptance stays open.
 
 **T-549 — Team chat and project coordinators** · WIP on `feat/t-549-team-chat` · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md) · D-624, D-628. Human rooms, desktop notifications, navigation from the unread badge and a separate participant view have isolated coverage (D-631, D-632). The picker and compact composer use D-634. D-635 adds personal network labels and project shortcuts. Await owner review of the local preview before release. Gateway-based joining and read receipts replace the administrator experiment. Isolated browser pairs passed. Verify mixed versions and native desktops next. The owner deferred live T-551 acceptance. Keep working computers unchanged.
 
@@ -574,6 +570,10 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+- T-561 — Show elapsed wait time for owner and coordinator questions, D-652. Shipped with [#451](https://github.com/kolotiloff/kotel/pull/451) in [1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57).
+- T-560 — Keep successful tasks visible for a configurable interval, D-651. Shipped in 1.0.57 with both delays at one minute by default.
+- T-559 — Task repaint and background work, chat navigation and typing, floating chat, dictation and notifications, D-649 and D-650. Shipped in 1.0.57. Whole-window CPU on a working client remains unmeasured.
 
 - T-558 — [Project coordinator chat delivery, tab switching and bounded image previews](https://github.com/kolotiloff/kotel/pull/450), D-647. Shipped in [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56).
 - T-557 — [Network-wide Codex model context](https://github.com/kolotiloff/kotel/pull/449), D-646. Astra requests 872,000 tokens by default in 1.0.56. Verify provider behavior separately.

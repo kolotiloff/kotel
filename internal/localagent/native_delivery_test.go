@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -235,5 +236,29 @@ func TestNativeCommandTimeoutThenRefusal(t *testing.T) {
 	_, err = runNativeWorkspace(t.Context(), opts, j, nil, "test", "model", func(Event) {})
 	if err == nil || !strings.Contains(err.Error(), "команды (1 с)") || !strings.Contains(err.Error(), "HTTP 403") || strings.Contains(err.Error(), "private") || launches.Load() != 1 || uploads.Load() != 1 {
 		t.Fatal(err, launches.Load(), uploads.Load())
+	}
+}
+
+func TestRunCommandIncompleteOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX inherited pipe fixture")
+	}
+	box := NewToolbox(t.TempDir(), false, true, false, nil, 10*time.Second)
+	// The shell exits successfully. Its bounded child keeps stdout open
+	// past the pipe grace period, so the complete check is unconfirmed.
+	if err := os.WriteFile(filepath.Join(box.Workspace, "go"), []byte("#!/bin/sh\n/bin/sleep 5 &\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	args := `{"command":"./go test ./..."}`
+	result := box.execRunCommand(t.Context(), args)
+	if !result.commandExitUnknown() || !strings.Contains(result.Output, "output did not close") {
+		t.Fatalf("incomplete command looked like a confirmed shell exit: %+v", result)
+	}
+	reviewer := newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	reviewer.ObserveTool("edit_file", `{"path":"app.go"}`, ToolOutcome{})
+	reviewer.ObserveTool("run_command", args, result)
+	reviewer.ObserveTool("run_command", `{"command":"go build ./..."}`, ToolOutcome{Detail: "local:exec:0"})
+	if _, unresolved := reviewer.NeedsVerification(); !unresolved {
+		t.Fatal("a different successful check hid the interrupted test")
 	}
 }
