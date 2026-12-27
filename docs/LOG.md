@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 — 48-second gateway acceptance
+
+Codex repeated both gateway cuts for 48 seconds on the isolated pair at `007ec7b5`. [The retest](reports/T-567-gateway-reconnect.md#48-second-acceptance) delivered all five pending command outputs and recovered all five cached reports in separate batches. All ten original tasks recorded one report and one run. A fresh task passed after the fixture refreshed presence.
+
 ## 2026-12-27 — T-567 — Recover the pending turn
 
 Codex added a one-minute lookup window and confirmation that the host still expects the original result. In [#457](https://github.com/kolotiloff/kotel/pull/457), all three batches of five returned their own reports after reconnect, including the 8-second outage and the interrupted result upload. Every task executed once. The existing sequence checker handled a late original delivery.

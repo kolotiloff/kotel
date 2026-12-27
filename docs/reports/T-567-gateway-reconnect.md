@@ -29,3 +29,16 @@ The same isolated pair, gateway and Antigravity CLI fixture ran the three batche
 Each of the 15 tasks recorded one run, one command execution, one delivery of its command output and one report in its own history. Each batch cleared its sessions and worker reservations. A fresh task completed through the same gateway and CLI.
 
 The outage applied to gateway connectivity while both clients stayed up. Acceptance used the test CLI and covered outages of about two and eight seconds.
+
+## 48-second acceptance
+
+Two additional batches used both isolated peers at `007ec7b5a44560f8617cb8a116a53f3aef602625`, the same test Antigravity CLI and the same gateway disconnect fixture. The worker and MCP bridge used a clean build of that revision. The test stopped all gateway traffic while both peers stayed up.
+
+| Cut timing | Measured outage | Original task history after reconnect |
+| --- | --- | --- |
+| Before the gateway accepted the completed commands' outputs | 48.011 seconds | Five results delivered once and five reports saved within 2.567 seconds. |
+| After the host had generated all five reports | 48.007 seconds | Five ready reports recovered automatically within 1.995 seconds. |
+
+All five original tasks in each batch were still running just before reconnection. Each of the ten tasks recorded one run, one command execution, one delivery of its command output and one report. Both batches cleared worker reservations and native sessions.
+
+The first batch recovered all in-flight work before the harness tried to queue the next batch. That new submission was refused because the harness's one-time host presence had aged past 45 seconds. The cached-reply run refreshed presence after verifying recovery. A fresh task then completed.
