@@ -440,6 +440,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		stopUsage, usageDone := make(chan struct{}), make(chan struct{})
 		watchingUsage := false
 		bound := false
+		var identityFailure error
 		var outputNoted time.Time
 		var turnDuration time.Duration
 		finalNoted := false
@@ -497,6 +498,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				defer workerIn.Close()
 			}
 			if err := s.store.BindTaskSession(runID, session); err != nil {
+				if errors.Is(err, core.ErrIdentity) {
+					identityFailure = err
+				}
 				return err
 			}
 			if task.Provider == "local" {
@@ -698,6 +702,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		if watchingUsage {
 			close(stopUsage)
 			<-usageDone
+		}
+		if identityFailure != nil {
+			result.Failure = identityFailure.Error()
 		}
 		readDone <- readOutcome{result: result, err: readErr, turnDuration: turnDuration}
 	}()

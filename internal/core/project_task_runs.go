@@ -197,6 +197,41 @@ func beginSplitAdmission(ctx context.Context, computer *sql.DB) (*storeWrite, er
 	return tx, nil
 }
 
+func (s *Store) bindSplitTaskSession(run, session string) error {
+	project, err := s.storeForRun(run)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	// Serialize the lookup and project commit across all connections using
+	// this computer database. The session itself still lives in its project.
+	admission, err := beginSplitAdmission(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	defer admission.Rollback()
+	return project.bindTaskSession(run, session, func(task Task) error {
+		files, err := splitProjectFiles(ctx, admission.Tx)
+		if err != nil {
+			return err
+		}
+		current := projectMigrationFile(task.Project)
+		for _, file := range files {
+			if file == current {
+				continue
+			}
+			db, err := s.split.open(file)
+			if err != nil {
+				return err
+			}
+			if err := checkTaskSessionAvailable(ctx, db, task, session); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func splitTaskProjectFile(ctx context.Context, common projectRouteQuerier, name string) (string, error) {
 	var file string
 	err := common.QueryRowContext(ctx, "SELECT file FROM project_storage_stage WHERE project=?", name).Scan(&file)

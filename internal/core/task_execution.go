@@ -412,16 +412,16 @@ AND NOT EXISTS (SELECT 1 FROM task_runs newer WHERE newer.task_id=t.id AND newer
 // and every resumed run must match the recorded ID exactly. A new Codex task
 // binds the first ID once; an ID already bound to another task is refused.
 func (s *Store) BindTaskSession(run, session string) error {
-	if s.split != nil {
-		project, err := s.storeForRun(run)
-		if err != nil {
-			return err
-		}
-		return project.BindTaskSession(run, session)
-	}
 	if session == "" || len(session) > 128 || strings.TrimSpace(session) != session {
 		return fmt.Errorf("%w: invalid conversation id", ErrRejected)
 	}
+	if s.split != nil {
+		return s.bindSplitTaskSession(run, session)
+	}
+	return s.bindTaskSession(run, session, nil)
+}
+
+func (s *Store) bindTaskSession(run, session string, checkOtherProjects func(Task) error) error {
 	return s.tx(func(tx *sql.Tx) error {
 		r, t, err := runTask(tx, run)
 		if err != nil {
@@ -446,12 +446,13 @@ func (s *Store) BindTaskSession(run, session string) error {
 			if (t.Provider != "codex" && t.Provider != "cursor" && t.Provider != "antigravity" && t.Provider != "local") || r.Ordinal != 1 {
 				return fmt.Errorf("%w: no recorded conversation to resume", ErrIdentity)
 			}
-			var other int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE provider=? AND environment=? AND session_id=?`, t.Provider, t.Environment, session).Scan(&other); err != nil {
+			if err := checkTaskSessionAvailable(context.Background(), tx, t, session); err != nil {
 				return err
 			}
-			if other != 0 {
-				return fmt.Errorf("%w: conversation already belongs to another task", ErrIdentity)
+			if checkOtherProjects != nil {
+				if err := checkOtherProjects(t); err != nil {
+					return err
+				}
 			}
 			if _, err := tx.Exec(`UPDATE tasks SET session_id=? WHERE id=? AND session_id IS NULL`, session, t.ID); err != nil {
 				return err
@@ -462,6 +463,18 @@ func (s *Store) BindTaskSession(run, session string) error {
 		_, err = tx.Exec(`UPDATE task_runs SET identity_bound=1 WHERE id=?`, run)
 		return err
 	})
+}
+
+func checkTaskSessionAvailable(ctx context.Context, db projectRouteQuerier, task Task, session string) error {
+	var exists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE provider=? AND environment=? AND session_id=?)`,
+		task.Provider, task.Environment, session).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return fmt.Errorf("%w: conversation already belongs to another task", ErrIdentity)
+	}
+	return nil
 }
 
 // ErrIdentity means the CLI used a different conversation than recorded.
