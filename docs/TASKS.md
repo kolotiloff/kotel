@@ -13,6 +13,8 @@ How to use it:
 
 **T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. First development task after 1.0.58. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
 
+**T-580 — Reduce chat opening and switching latency** · D-676. First priority for the next update alongside T-576. Measure cold and warm opening, room switches and request count. Fix the measured bottleneck and verify that available history stays visible while new messages refresh. See the [chat rule](TEAM_CHAT.md#chat-opening-performance).
+
 **T-577 — Let coordinators send a note immediately to a running worker** · D-674. Include in the update after 1.0.58. Expose both checkpoint delivery and explicitly requested active-turn delivery through MCP. Teach the coordinator skill when to use each mode and how to verify the result.
 
 **T-579 — Remove room icons from the left chat list** · D-675. Include in the next update. Use text labels for General chat, Discussion, Coordinators and Workers. Check alignment, selected state and unread counts in the shared chat list.

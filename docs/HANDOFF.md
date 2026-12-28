@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**28 December 2026 · T-580, D-676.** The owner reports slow chat opening. Treat it as a first priority alongside test performance for the update after 1.0.58. The cause needs measurement. The [chat rule](TEAM_CHAT.md#chat-opening-performance) covers opening, switching and bounded refresh.
+
 **28 December 2026 · T-579, D-675.** The owner chose text-only room rows in the left chat list for the next update. The change is queued in the [roadmap](ROADMAP.md#resume-here).
 
 **28 December 2026 · T-578.** The owner reported a manual MacBook-to-Mac mini update transfer failure. The Mac mini accepts the coordinator's update according to the same report. Compare the paths on an isolated pair. The cause, versions and point of failure still need evidence.

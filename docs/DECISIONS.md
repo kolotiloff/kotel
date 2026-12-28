@@ -2999,3 +2999,7 @@ Keep queued notes and checkpoint delivery as the default. Add explicit immediate
 ## D-675 — Use text-only room rows in the left chat list (T-579)
 
 In the next update, identify General chat, Discussion, Coordinators and Workers by their names in the left list. Retain the selected row treatment and trailing unread count.
+
+## D-676 — Prioritize fast opening and switching in chat (T-580)
+
+Start the next update with chat opening performance alongside automated check performance. Keep the conversation usable with authorized available history and bounded background refresh. Measure first open, reopening and room switching before choosing the fix.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-580 — Prioritize chat opening performance
+
+Recorded the owner's report of slow chat opening and promoted it to a first priority for the next update. Added the expected loading behavior and the cases to measure.
+
 ## 2026-12-28 — T-579 — Plan text-only chat list rows
 
 Recorded the owner's choice to remove the icons from General chat, Discussion, Coordinators and Workers in the left chat list in the next update.

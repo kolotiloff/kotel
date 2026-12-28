@@ -48,6 +48,12 @@ The header shares the task caption row. The compact team drawer opens the chat l
 
 **Typing (T-559).** An updated desktop can signal recent typing to people in its team room through an updated gateway. A normal foreground history request carries an optional operation marker and the expected audience. The gateway derives the author from current membership. Hints expire after six seconds without renewal and never enter history, notifications, counters, coordinator watches or transfers. Clients send no draft text or keystrokes with the marker. Very short bursts may fall between polls. Reading a post or being online does not indicate that a coordinator is composing a reply.
 
+## Chat opening performance
+
+The chat header, room list and composer should stay in place while the conversation loads. Show available messages immediately when the current identity, scope, room and audience match. Refresh new messages in the background and load older history in bounded pages on demand. Use a loading indicator in the history area when no authorized page is available. Drop cached pages if access changes.
+
+For T-580, measure the time until the first usable message on cold open and on reopen, the time to switch rooms, and the number of requests. Check with a slow gateway and a large history. Report before-and-after timings for the relevant cases.
+
 ## Project coordinator conversations
 
 **Automatic project coordinators (T-555, D-641).** Open a local project in Chat to associate its room. When accepting an invitation, choose the corresponding local project once or join as a person only. The roster offers the same choice later for an unmapped room. A matching title alone never grants access. The project's current coordinator appears automatically after its first claim. Without a claim, the room has no coordinator for that member. Ordinary workers do not receive the tool.

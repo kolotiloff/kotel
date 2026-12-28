@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**28 December 2026 · T-575.** Finish the exact combined GitHub checks and signed update verification for 1.0.58 (359). Publish after both pass. Then start [priority 1](#priority-1-speed-up-automated-checks). Keep live provider and physical fleet checks deferred.
+**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). Start the next update with [automated check performance](#priority-1-speed-up-automated-checks) and chat opening performance.
+
+**Next update · Priority 1 · T-580.** The owner reports that chat takes a long time to open and shows loading. Measure first open, reopening and room switches on the released build. Compare request time with rendering time, then fix the bottleneck. Show authorized cached messages immediately on reopening, fetch new messages in the background and load older pages on demand. Check slow connections, large rooms and repeated navigation against the [chat performance rule](TEAM_CHAT.md#chat-opening-performance).
 
 **Next update · T-577.** Give the coordinator the same two choices the owner has for a running task. Keep regular `note_task` delivery at a worker checkpoint. Add an explicit send-now option through the same active-turn delivery mechanism as the window button where the worker supports it. Update the coordinator skill and MCP tool description. Check local and paired delivery, unsupported workers, and repeat requests with the same operation ID. Report whether the note was queued or delivered. Keep the existing cancellation command separate from this flow.
 
