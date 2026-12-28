@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-569 — Expose the Workers room on paired native hosts
+
+The integration review found that native tool discovery dropped `project_chat` while forwarding its instructions. Reuse the local tool definition on the agent host and keep receipt validation on the project computer. The paired Antigravity fixture reproduces the omitted tool on the previous revision and verifies inbox discovery and a threaded reply after the fix.
+
 ## 2026-12-27 — T-569 — Project workers and statistics
 
 Codex added the Workers conversation, authenticated task assignment routing, worker and coordinator instructions, and explicit loading and failure states for statistics period changes. A paired fixture exercised the shared project conversation and a second project's isolation. WebKit exercised opening and posting in the existing drawer and changing periods with slow and failed responses. Live provider and rollout checks remain open.

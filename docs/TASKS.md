@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-569 — Add the shared worker room and show statistics period loading** · `feat/t-569-project-worker-chat` · D-666. Desktop, worker and coordinator routes share one project history. Paired and WebKit fixtures verify delivery and isolation. The Statistics window drops the previous period's figures during loading and exposes request failures. Hosted and live provider checks remain pending.
+**T-569 — Add the shared worker room and show statistics period loading** · `feat/t-569-project-worker-chat` · D-666. Desktop, worker and coordinator routes share one project history. Paired and WebKit fixtures verify delivery and isolation. Native hosts advertise the fixed chat tool when the project worker requests it. The Statistics window drops the previous period's figures during loading and exposes request failures. Hosted and live provider checks remain pending.
 
 **T-568 — Connect administrator sessions to project coordinators** · `feat/t-568-manual-project-sessions` · D-665. Register on MCP connection, list the session in the project roster and support replies from the administrator and current coordinator in the same thread. Verify session isolation, unread delivery, desktop replies and the local MCP end point.
 
