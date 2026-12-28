@@ -108,18 +108,23 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 		}
 	}
 	local := summary != ""
+	evidence := latestCompactedCommandIssue(history[prefixLen:], tailStart-prefixLen)
 	if !local {
-		summary, usage = summarizeMiddle(ctx, client, model, middle)
+		summary, usage = summarizeMiddle(ctx, client, model, middle, evidence)
 	}
 	if strings.TrimSpace(summary) == "" {
 		summary = deterministicCompactSummary(middle)
+	}
+	recap := summary
+	if evidence != "" && !strings.Contains(recap, evidence) {
+		recap += "\n" + evidence
 	}
 
 	compacted := make([]Message, 0, prefixLen+2+len(history)-tailStart)
 	compacted = append(compacted, history[:prefixLen]...)
 	compacted = append(compacted, Message{
 		Role:    "user",
-		Content: compactStart + summary + compactEnd,
+		Content: compactStart + recap + compactEnd,
 	})
 	// Only a directly claimed update from this run can survive verbatim.
 	// Keep it outside the generated recap, once, before later tool results.
@@ -242,11 +247,66 @@ func fileEditSummary(middle []Message, ownerUpdate string) string {
 	return b.String()
 }
 
-func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle []Message) (string, *UsageMetrics) {
+// Keep a bounded historical record when the latest command issue would leave
+// the active history. Match it to its real call before quoting the command.
+// The output is evidence of what was observed, not a current exit status.
+func latestCompactedCommandIssue(history []Message, tailStart int) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		result := history[i]
+		if result.Role != "tool" || result.Name != "run_command" || result.ToolCallID == "" {
+			continue
+		}
+		output := result.Content
+		if !strings.HasPrefix(output, "command exited with error: ") &&
+			!strings.HasPrefix(output, "Command timed out after ") &&
+			!strings.HasPrefix(output, "command stopped (") {
+			continue
+		}
+		if i >= tailStart {
+			return "" // The full result remains visible in the recent tail.
+		}
+		parent := i - 1
+		for parent >= 0 && history[parent].Role == "tool" {
+			parent--
+		}
+		if parent < 0 || history[parent].Role != "assistant" {
+			continue
+		}
+		calls := history[parent].ToolCalls
+		offset := i - parent - 1
+		if offset >= len(calls) {
+			continue
+		}
+		call := calls[offset]
+		var input commandInput
+		if call.ID != result.ToolCallID || call.Function.Name != result.Name ||
+			json.Unmarshal([]byte(call.Function.Arguments), &input) != nil || strings.TrimSpace(input.Command) == "" {
+			continue
+		}
+		// Exclude appended runner hints and stdin. The recap keeps a short
+		// excerpt of the command output already shown in conversation.
+		output, _, _ = strings.Cut(output, "\n\n[Kotel: ")
+		output, _, _ = strings.Cut(output, "\n\n[Note: ")
+		diagnostic := strings.Join(strings.Fields(compactEnds(output, 240, " ... ")), " ")
+		command := compactPrefix(input.Command, 96)
+		label := compactEnds(fmt.Sprintf("%q", command), 108, " ... ")
+		return fmt.Sprintf("- Earlier command output for %s: %s", label, diagnostic)
+	}
+	return ""
+}
+
+func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle []Message, evidence string) (string, *UsageMetrics) {
 	if client == nil || strings.TrimSpace(model) == "" {
 		return "", nil
 	}
-	transcript := buildCompactionTranscript(middle, 12000)
+	transcriptBudget := 12000
+	if evidence != "" {
+		transcriptBudget -= len(evidence) + 1
+	}
+	transcript := buildCompactionTranscript(middle, transcriptBudget)
+	if evidence != "" {
+		transcript += "\n" + evidence
+	}
 	req := ChatRequest{
 		Model: model,
 		Messages: []Message{

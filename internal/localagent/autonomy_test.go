@@ -1,6 +1,7 @@
 package localagent
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,6 +20,65 @@ func TestRetainRecentFailureAcrossCompaction(t *testing.T) {
 		if len(s) > 12000 || !utf8.ValidString(s) || !strings.Contains(s, "initial constraint") || !strings.Contains(s, "new requirement") || !strings.Contains(s, "FAILED edge case 42") {
 			t.Fatal(len(s))
 		}
+	}
+}
+
+func TestCompactionRetainsFailureBetweenReads(t *testing.T) {
+	const update = "Owner correction: revise the report only after the current check."
+	const failure = "FAIL refund with a missing receipt"
+	const command = "go test ./billing"
+	const privateInput = "fixture-input-excluded-from-recap"
+	history := []Message{{Role: "system", Content: "instructions"}, {Role: "user", Content: "original task"}}
+	for i := range 50 {
+		name, args := "read_file", fmt.Sprintf(`{"path":"file-%02d.txt"}`, i)
+		output := "Showing lines 1-8 of 8:\n" + strings.Repeat("test file output\n", 36)
+		if i == 19 || i == 49 {
+			name, args = "run_command", fmt.Sprintf(`{"command":%q,"stdin":%q}`, command, privateInput)
+			output = "ok github.com/example/billing"
+		}
+		if i == 19 {
+			output = "command exited with error: exit status 1\n" + strings.Repeat("test runner output\n", 30) + failure
+		}
+		if i == 31 {
+			history = append(history, Message{Role: "user", Content: update})
+		}
+		id := fmt.Sprintf("call-%02d", i)
+		history = append(history,
+			Message{Role: "assistant", ToolCalls: []ToolCall{{ID: id, Function: ToolFunction{Name: name, Arguments: args}}}},
+			Message{Role: "tool", ToolCallID: id, Name: name, Content: output},
+		)
+	}
+	for _, name := range []string{"fallback", "generated"} {
+		t.Run(name, func(t *testing.T) {
+			var client LLMClient
+			model := &scriptedClient{turns: []ChatResult{{Text: "Reviewed the files."}}}
+			if name == "generated" {
+				client = model
+			}
+			compacted, summary, ok, _ := compactHistory(t.Context(), client, "fixture", history, 4, update)
+			if !ok || len(compacted) != 8 || !reflect.DeepEqual(compacted[:2], history[:2]) ||
+				compacted[3].Content != update || !reflect.DeepEqual(compacted[4:], history[len(history)-4:]) {
+				t.Fatal("compaction changed the fixed prefix, owner correction or complete recent tool pairs")
+			}
+			recap := compacted[2].Content
+			for _, text := range []string{"Earlier command output", command, "exit status 1", failure} {
+				if !strings.Contains(recap, text) {
+					t.Errorf("compacted history lost %q", text)
+				}
+			}
+			if strings.Contains(recap, privateInput) || strings.Count(recap, "Earlier command output") != 1 {
+				t.Fatal("command recap included stdin or repeated historical output")
+			}
+			if name == "generated" {
+				if len(model.calls) != 1 {
+					t.Fatal("expected one summary request")
+				}
+				transcript := model.calls[0].Messages[1].Content
+				if len(transcript) > 12000 || !strings.Contains(transcript, failure) || strings.Contains(summary, failure) {
+					t.Fatal("the model transcript must retain bounded evidence without copying raw evidence to the event")
+				}
+			}
+		})
 	}
 }
 
