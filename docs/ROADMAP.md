@@ -332,6 +332,8 @@ The owner requested this immediately after T-550, before stage 2.
 
 **T-538.** [Fourteen scripted BFCL attempts](reports/2026-12-20-t538-benchmark.md) cover the first three checks with separate worker and UI fixtures. [Eight live controls](reports/2026-12-20-t538-benchmark.md#live-controls) passed submission and history reconciliation, including one correctly scored malformed file. The earlier stream timeout remains unexplained.
 
+**T-494.** A loopback model stream exposed a missing timeout flag in the built-in Harness. When the run deadline interrupts the stream, history now records the stream deadline. The existing BFCL grade and elapsed time remain unchanged. Caller cancellation still has its own outcome, and a deadline outside a stream keeps its existing classification.
+
 - [x] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
 - [x] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.
 - [x] Reopen the store and reconcile each attempt, suite and run with its status, time, steps and tokens. Verify compact and expanded history.

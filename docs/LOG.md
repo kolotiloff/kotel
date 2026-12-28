@@ -2,9 +2,11 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
-## 2026-12-27 — T-538 and T-513 — Harness evidence and process guard
+## 2026-12-27 — T-538, T-494 and T-513 — Harness evidence and process guard
 
 Codex reproduced redundant file results with review hints, and missing command diagnostics after compaction. The [scripted controls](reports/2026-12-27-t538-repeat-reads-and-compaction.md) verified fresh changed reads and carryover of incomplete command evidence through two compactions. A disposable macOS guard check also completed delayed quit and competing starts with a single bridge and unchanged profile markers.
+
+A separate loopback test reproduced a model stream hitting the built-in run deadline with no stream-specific result in history. Propagate that outcome while preserving the original error, usage and benchmark grade.
 
 ## 2026-12-27 — T-563, T-567 and T-570 — Reconcile paired recovery fixes
 
