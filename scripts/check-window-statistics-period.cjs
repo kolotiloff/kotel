@@ -12,6 +12,7 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     const page = await browser.newPage({viewport: {width: 1260, height: 770}});
     page.setDefaultTimeout(5000);
     const requested = [];
+    let failDay = true;
     let releaseMonth;
     const month = new Promise(resolve => { releaseMonth = resolve; });
     await page.route('**/*', async route => {
@@ -21,9 +22,9 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
         const period = searchParams.get('period');
         const project = searchParams.get('project');
         requested.push(period);
-        if (period === 'day') return route.fulfill({status: 503, body: 'fixture unavailable'});
+        if (period === 'day' && failDay) return route.fulfill({status: 503, body: 'fixture unavailable'});
         if (period === 'month') await month;
-        const tasks = period === 'month' ? 45 : 12;
+        const tasks = {day: 3, week: 12, month: 45}[period];
         const usage = {tasks, tokens: tasks * 100, input_tokens: tasks * 90, output_tokens: tasks * 10};
         return send({
           project, total: usage, agents: [{key: 'codex', ...usage}],
@@ -68,10 +69,15 @@ const engine = process.env.BROWSER_ENGINE || 'chromium';
     await title.getByText('Статистика недоступна', {exact: true}).waitFor();
     assert.doesNotMatch(await tasks.textContent(), /45 задач/);
     assert.equal(await spend.isVisible(), false);
+    failDay = false;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await tasks.getByText('3 задачи', {exact: true}).waitFor();
+    assert.doesNotMatch(await title.textContent(), /Статистика недоступна/);
+    await spend.waitFor();
     await page.locator('[data-period=week]').click();
     await tasks.getByText('12 задач', {exact: true}).waitFor();
-    assert.deepEqual(requested, ['week', 'month', 'day', 'week']);
-    console.log(engine, 'statistics period loading, failure and retry OK');
+    assert.deepEqual(requested, ['week', 'month', 'day', 'day', 'week']);
+    console.log(engine, 'statistics period loading, failure and automatic recovery OK');
   } finally {
     await browser.close();
   }

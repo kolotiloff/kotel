@@ -9817,6 +9817,7 @@ window.kotelWindowReady=(async () => {
       const s=await api('/api/usage-stats?'+statsQuery(filters),8000,read.signal);
       if(gen!==statsGen)return;
       if(!matchesStatsProject(s,filters)){stats=null;throw Error(tr('Фильтр не применён: обновите фоновый клиент.'));}
+      statsError=null;
       s.forComputer=filters.computer;s.forPeriod=filters.period;stats=s;statsPending=false;renderStats();
     }
     catch(error){
