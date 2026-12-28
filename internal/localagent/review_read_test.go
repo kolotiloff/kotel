@@ -81,6 +81,70 @@ func TestVisibleWriteRequiresIntactContext(t *testing.T) {
 	}
 }
 
+func TestReviewRepeatedRangeWithReplyHint(t *testing.T) {
+	const read = `{"path":"file.py","end_line":65}`
+	body := strings.Repeat("x=12345678\n", 90)
+	write, _ := json.Marshal(map[string]string{"path": "file.py", "content": body})
+	tool := func(id, name, args string) ChatResult {
+		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
+	}
+	for _, changed := range []bool{false, true} {
+		name := "unchanged"
+		if changed {
+			name = "changed"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			client := &scriptedClient{turns: []ChatResult{
+				tool("write", "write_file", string(write)),
+				{Text: "DONE"},
+				tool("first", "read_file", read),
+				tool("second", "read_file", read),
+				tool("third", "read_file", read),
+				{Text: "DONE"},
+			}}
+			result, err := Run(t.Context(), RunOptions{
+				OwnerChat: true, Workspace: root, SkillRoots: []string{root}, Client: client,
+				InitialUser: "Edit file.py. Reply exactly DONE.",
+				Snapshot:    NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"}),
+				Emit: func(e Event) {
+					if changed && e.Type == "command_end" && e.Title == "first" {
+						revised := strings.Replace(body, "x=12345678", "x=87654321", 1)
+						if err := os.WriteFile(filepath.Join(root, "file.py"), []byte(revised), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+				},
+			})
+			if err != nil || !result.Completed || result.FinalText != "DONE" || result.ReviewReminders != 1 || len(client.calls) != len(client.turns) {
+				t.Fatalf("unexpected run outcome: %+v, %v", result, err)
+			}
+			messages := client.calls[5].Messages
+			reads := make(map[string]string)
+			for _, m := range messages {
+				if m.Name == "read_file" {
+					reads[m.ToolCallID] = m.Content
+				}
+			}
+			if !strings.Contains(reads["first"], "65: x=12345678") || !strings.Contains(reads["first"], "[Kotel:") {
+				t.Fatal("first read must provide file evidence and its reply hint")
+			}
+			if !strings.Contains(reads["second"], "[Kotel:") {
+				t.Fatal("the second read must keep its reply hint")
+			}
+			if changed {
+				if !strings.Contains(reads["second"], "1: x=87654321") || !strings.Contains(reads["third"], "This range is unchanged") {
+					t.Fatal("a changed range must be sent in full before compressing a subsequent read")
+				}
+			} else if !strings.Contains(reads["second"], "This range is unchanged") || strings.Contains(reads["second"], "65: x=12345678") ||
+				!strings.Contains(reads["third"], "Duplicate tool call blocked") {
+				t.Fatal("an unchanged range must use the visible evidence and retain the duplicate limit")
+			}
+			t.Logf("read results: %d, %d, %d bytes", len(reads["first"]), len(reads["second"]), len(reads["third"]))
+		})
+	}
+}
+
 func TestReviewKeepsDraftOnBlindReplacement(t *testing.T) {
 	tool := func(id, name, args string) ChatResult {
 		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}

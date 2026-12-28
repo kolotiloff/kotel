@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 func TestRetainRecentFailureAcrossCompaction(t *testing.T) {
@@ -26,6 +28,10 @@ func TestReadEvidenceNeedsExactVisibleRange(t *testing.T) {
 	h := []Message{{Role: "tool", Name: "read_file", Content: original}}
 	if !previousReadVisible(h, original) || previousReadVisible(h, changed) || previousReadVisible(nil, original) {
 		t.Fatal("visible read")
+	}
+	h[0].Content += "\n\n" + tasknotes.PendingHint
+	if !previousReadVisible(h, original) || previousReadVisible(h, changed) {
+		t.Fatal("task note reminder altered the visible read")
 	}
 	h = append(h, Message{Role: "tool", Name: "read_file", Content: changed})
 	if previousReadVisible(h, original) || !previousReadVisible(h, changed) {
