@@ -2913,4 +2913,4 @@ In an isolated 2× WebKit sample with one long caption and eight-second measurem
 
 Use three local cues for reports and failures from coordinator-launched assignments and new questions addressed to the owner. Play a cue on the originating desktop for a new event, regardless of the visible project, task filters or sidebar placement. Use a silent initial cursor to skip existing history. Ordinary cancellation remains silent.
 
-Notifications settings have one task sound switch, enabled by default on each computer. The three original cues use a playful desktop messenger style and mono 24 kHz PCM at low levels. Each lasts at most 0.7 seconds.
+Notifications settings have one task sound switch, enabled by default on each computer. The three original cues sound like reactions from one robot. A question rises at the end, an error drops quickly, and a report ends with a three-part cheer. The quiet mono 24 kHz PCM files last at most 0.62 seconds.

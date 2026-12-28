@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-27 — T-574 — Sounds for task outcomes and questions
 
-Codex added the Notifications switch and three original short cues. The owner asked for a playful messenger style after auditioning the first set. The updated sounds are bundled for macOS and Windows with desktop web audio fallback. See D-671.
+Codex added the Notifications switch and three original short cues. After auditioning the initial sounds, the owner chose distinct reactions from a single robot. The sounds are bundled for macOS and Windows with desktop web audio fallback. See D-671.
 
 ## 2026-12-27 — T-573 — Activity highlight without duplicate text
 
