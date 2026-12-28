@@ -128,7 +128,7 @@ func TestHarnessMonitorActions(t *testing.T) {
 		t.Fatal(diagnostics.problem)
 	}
 	var elapsed time.Duration
-	_, _ = readHarnessOutput(strings.NewReader(`{"type":"tool_use","part":{"tool":"bash","state":{"status":"completed","time":{"start":1000,"end":1350}}}}`), "opencode", func(_ int, _ string, d time.Duration, _ string) { elapsed = d })
+	_, _ = readHarnessOutput(strings.NewReader(`{"type":"tool_use","part":{"tool":"bash","state":{"status":"completed","time":{"start":1000,"end":1350}}}}`), "opencode", func(_ int, _ string, d time.Duration, _ string, _ *int) { elapsed = d })
 	if elapsed != 350*time.Millisecond {
 		t.Fatal(elapsed)
 	}
@@ -276,13 +276,13 @@ func TestLongHarnessParallelToolProgress(t *testing.T) {
 		a, b := fmt.Sprintf("private-a%d", i), fmt.Sprintf("private-b%d", i)
 		result := ChatResult{ToolCalls: []ToolCall{{ID: a, Function: ToolFunction{Name: "read_file", Arguments: `{"file_path":"a.txt"}`}}, {ID: b, Function: ToolFunction{Name: "tool_call", Arguments: `{"name":"read_file","arguments":{"file_path":"b.txt","private":"hidden"}}`}}}}
 		if i%2 == 0 {
-			m.progress(1, "read_error", 12*time.Millisecond, b)
+			m.progress(1, "read_error", 12*time.Millisecond, b, nil)
 		}
 		m.observe(i, result, 2400*time.Millisecond, "")
 		if i%2 != 0 {
-			m.progress(1, "read_error", 12*time.Millisecond, b)
+			m.progress(1, "read_error", 12*time.Millisecond, b, nil)
 		}
-		m.progress(1, "read", 56*time.Millisecond, a)
+		m.progress(1, "read", 56*time.Millisecond, a, nil)
 		for j, want := range []string{"read_pending:2400:a.txt", "read_pending:2400:b.txt", "read_error:12:slot=1", "read:56"} {
 			n := (i-1)*4 + j
 			if len(events) <= n || events[n] != fmt.Sprintf("local:harness:%d:%s", i, want) {
@@ -300,8 +300,8 @@ func TestCodexStdinKeepsNextCommandSlot(t *testing.T) {
 		call := ToolCall{Function: ToolFunction{Name: name, Arguments: `{"chars":"private","session_id":42}`}}
 		m.observe(m.calls, ChatResult{ToolCalls: []ToolCall{call}}, time.Second, "")
 	}
-	m.progress(0, "bash", time.Second, "")
-	m.progress(0, "bash_error", time.Second, "")
+	m.progress(0, "bash", time.Second, "", nil)
+	m.progress(0, "bash_error", time.Second, "", nil)
 	want := []string{"local:harness:1:bash_pending:1000:", "local:harness:2:stdin:1000", "local:harness:3:bash_pending:1000:", "local:harness:1:bash:1000", "local:harness:3:bash_error:1000"}
 	if len(m.pendingTools) != 0 || strings.Join(events, ",") != strings.Join(want, ",") {
 		t.Fatal(events)

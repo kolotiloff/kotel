@@ -243,6 +243,52 @@ func TestCodexWorkerReportsItsDefaultModel(t *testing.T) {
 	h.stop()
 }
 
+func TestCodexTaskRejectsAnotherProjectsConversation(t *testing.T) {
+	launcher := AdapterLauncher{AllowTasks: true}
+	h := newTaskHarness(t, "reused-session", launcher)
+	h.stop()
+	if err := h.st.CreateProject("Site", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.ActivateProjectStorage(context.Background(), filepath.Join(h.root, dbName)); err != nil {
+		t.Fatal(err)
+	}
+	h.st = mustStore(t, h.root)
+	defer h.st.Close()
+	h.start(launcher)
+	defer h.stop()
+
+	first := h.startTask("first", "codex", "Report on Game")
+	original := h.waitState(first, "done")
+	second, created, err := h.st.StartTask(core.StartTaskRequest{Project: "Site", OpID: "second", Provider: "codex", Text: "Report on Site"})
+	if err != nil || !created || original.SessionID == "" {
+		t.Fatalf("fixture setup: created=%v err=%v", created, err)
+	}
+	denied := h.waitState(second, "failed")
+	const reason = "conversation already belongs to another task"
+	if denied.SessionID != "" || !strings.Contains(denied.Detail, reason) || strings.Contains(denied.Detail, original.SessionID) {
+		t.Fatal("the failed task did not report a safe identity refusal")
+	}
+	feed, err := h.st.TaskFeed(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var explained bool
+	for _, item := range feed.Items {
+		if strings.Contains(item.Text, original.SessionID) {
+			t.Fatal("the foreign conversation ID reached the task feed")
+		}
+		explained = explained || strings.Contains(item.Text, reason)
+	}
+	if !explained {
+		t.Fatal("the task feed omitted the reason for the refusal")
+	}
+	waitNoTaskReservations(t)
+}
+
 func TestCodexTaskStreamsBeforeCompletion(t *testing.T) {
 	h := newTaskHarness(t, "stream", AdapterLauncher{AllowTasks: true})
 	defer h.stop()

@@ -153,7 +153,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	// Some CLIs run their own tools outside model requests. Keep those
 	// confirmations when there is no corresponding proxy observation.
 	for _, tool := range monitor.earlyTools {
-		monitor.complete(tool.step, 0, tool.action, tool.elapsed)
+		monitor.complete(tool.step, 0, tool.action, tool.elapsed, tool.exitCode)
 	}
 	if probe, ok := adapter.harnessAdapter.(shellProbe); ok && !opts.Benchmark && ctx.Err() == nil {
 		monitor.diagnoseShell(func() string { return probe.shellReadiness(ctx, opts, cliModel, bin) })

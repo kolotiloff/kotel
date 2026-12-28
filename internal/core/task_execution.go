@@ -168,12 +168,12 @@ func (s *Store) BeginTaskRun(run, reservation string) (TaskRun, Task, error) {
 		if conflict {
 			return ErrRejected
 		}
-		return beginTaskRunTx(tx, tx, &r, &t, reservation)
+		return beginTaskRunTx(tx, tx, &r, &t, reservation, nil)
 	})
 	return r, t, err
 }
 
-func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string) error {
+func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string, checkResume func(Task) error) error {
 	if t.State != "running" {
 		return fmt.Errorf("%w: task is %s", ErrRejected, t.State)
 	}
@@ -216,6 +216,11 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 			return err
 		}
 		return ErrCancelled
+	}
+	if checkResume != nil && r.Kind != "start" && t.SessionID != "" {
+		if err := checkResume(*t); err != nil {
+			return err
+		}
 	}
 	// A follow-up or an answer is a new run the owner or coordinator
 	// asked for now: it takes the agent's current «Любые команды», so
@@ -313,14 +318,19 @@ func (s *Store) TaskRunNotStarted(run, reason string) error {
 		if r.Observation.PID != 0 {
 			return fmt.Errorf("%w: a process was recorded", ErrRejected)
 		}
-		if err := setRunState(tx, run, "failed", "not started: "+reason, "launching"); err != nil {
-			return err
-		}
-		if err := setTaskState(tx, t.ID, "failed", "the agent program did not start: "+reason); err != nil {
-			return err
-		}
-		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "failed", "the agent program did not start: "+reason, "")
+		return failTaskBeforeStart(tx, r, t, reason, "launching")
 	})
+}
+
+func failTaskBeforeStart(tx *sql.Tx, run TaskRun, task Task, reason, from string) error {
+	if err := setRunState(tx, run.ID, "failed", "not started: "+reason, from); err != nil {
+		return err
+	}
+	detail := "the agent program did not start: " + reason
+	if err := setTaskState(tx, task.ID, "failed", detail); err != nil {
+		return err
+	}
+	return insertTaskEvent(tx, task.Project, task.ID, AudienceCoordinator, "failed", detail, "")
 }
 
 // RecordTaskRunProcess stores the observed process. Tools stay closed until
@@ -412,16 +422,16 @@ AND NOT EXISTS (SELECT 1 FROM task_runs newer WHERE newer.task_id=t.id AND newer
 // and every resumed run must match the recorded ID exactly. A new Codex task
 // binds the first ID once; an ID already bound to another task is refused.
 func (s *Store) BindTaskSession(run, session string) error {
-	if s.split != nil {
-		project, err := s.storeForRun(run)
-		if err != nil {
-			return err
-		}
-		return project.BindTaskSession(run, session)
-	}
 	if session == "" || len(session) > 128 || strings.TrimSpace(session) != session {
 		return fmt.Errorf("%w: invalid conversation id", ErrRejected)
 	}
+	if s.split != nil {
+		return s.bindSplitTaskSession(run, session)
+	}
+	return s.bindTaskSession(run, session, nil)
+}
+
+func (s *Store) bindTaskSession(run, session string, checkOtherProjects func(Task) error) error {
 	return s.tx(func(tx *sql.Tx) error {
 		r, t, err := runTask(tx, run)
 		if err != nil {
@@ -434,34 +444,47 @@ func (s *Store) BindTaskSession(run, session string) error {
 		if err := tx.QueryRow(`SELECT identity_bound FROM task_runs WHERE id=?`, run).Scan(&bound); err != nil {
 			return err
 		}
-		if bound != 0 {
-			var current string
-			_ = tx.QueryRow(`SELECT COALESCE(session_id,'') FROM tasks WHERE id=?`, t.ID).Scan(&current)
-			if current == session {
-				return nil
-			}
+		if bound != 0 && t.SessionID != session {
 			return fmt.Errorf("%w: a second conversation id was reported", ErrIdentity)
 		}
 		if t.SessionID == "" {
 			if (t.Provider != "codex" && t.Provider != "cursor" && t.Provider != "antigravity" && t.Provider != "local") || r.Ordinal != 1 {
 				return fmt.Errorf("%w: no recorded conversation to resume", ErrIdentity)
 			}
-			var other int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE provider=? AND environment=? AND session_id=?`, t.Provider, t.Environment, session).Scan(&other); err != nil {
-				return err
-			}
-			if other != 0 {
-				return fmt.Errorf("%w: conversation already belongs to another task", ErrIdentity)
-			}
-			if _, err := tx.Exec(`UPDATE tasks SET session_id=? WHERE id=? AND session_id IS NULL`, session, t.ID); err != nil {
+			if err := checkTaskSessionAvailable(context.Background(), tx, t, session); err != nil {
 				return err
 			}
 		} else if t.SessionID != session {
 			return fmt.Errorf("%w: expected the recorded conversation", ErrIdentity)
 		}
+		if checkOtherProjects != nil {
+			if err := checkOtherProjects(t); err != nil {
+				return err
+			}
+		}
+		if bound != 0 {
+			return nil
+		}
+		if t.SessionID == "" {
+			if _, err := tx.Exec(`UPDATE tasks SET session_id=? WHERE id=? AND session_id IS NULL`, session, t.ID); err != nil {
+				return err
+			}
+		}
 		_, err = tx.Exec(`UPDATE task_runs SET identity_bound=1 WHERE id=?`, run)
 		return err
 	})
+}
+
+func checkTaskSessionAvailable(ctx context.Context, db projectRouteQuerier, task Task, session string) error {
+	var exists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE provider=? AND environment=? AND session_id=?)`,
+		task.Provider, task.Environment, session).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return fmt.Errorf("%w: conversation already belongs to another task", ErrIdentity)
+	}
+	return nil
 }
 
 // ErrIdentity means the CLI used a different conversation than recorded.

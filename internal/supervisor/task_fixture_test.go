@@ -139,7 +139,7 @@ func taskWorkerFixture(mode string) int {
 	if codex && session == "" {
 		session = "019a0000-0000-7000-8000-" + fmt.Sprintf("%012d", time.Now().UnixNano()%1e12)
 	}
-	if mode == "wrong-session" {
+	if mode == "wrong-session" || mode == "reused-session" {
 		session = "00000000-0000-4000-8000-000000000bad"
 	}
 	emit := func(v any) {
@@ -419,7 +419,7 @@ func taskWorkerFixture(mode string) int {
 			return 1
 		}
 		tool("report", map[string]any{"text": "remote probe complete"})
-	case "report", "report-model", "wrong-session", "stream":
+	case "report", "report-model", "wrong-session", "reused-session", "stream":
 		tool("report", map[string]any{"text": "done: " + brief.Task})
 	case "reconnect-report", "capacity-report":
 		tool("report", map[string]any{"text": "work summary"})

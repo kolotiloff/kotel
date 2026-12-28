@@ -122,7 +122,7 @@ func (d *openCodeDecoder) consume(line []byte, out *harnessOutputState) error {
 	case "step_start":
 		out.text.Reset()
 		if out.progress != nil {
-			out.progress(out.Steps+1, "start", 0, "")
+			out.progress(out.Steps+1, "start", 0, "", nil)
 		}
 	case "tool_use":
 		if out.progress != nil {
@@ -133,9 +133,9 @@ func (d *openCodeDecoder) consume(line []byte, out *harnessOutputState) error {
 			}
 			switch ev.Part.State.Status {
 			case "completed":
-				out.progress(out.Steps+1, action, elapsed, ev.Part.CallID)
+				out.progress(out.Steps+1, action, elapsed, ev.Part.CallID, nil)
 			case "error":
-				out.progress(out.Steps+1, action+"_error", elapsed, ev.Part.CallID)
+				out.progress(out.Steps+1, action+"_error", elapsed, ev.Part.CallID, nil)
 			}
 		}
 	case "text":

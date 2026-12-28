@@ -150,7 +150,7 @@ func (d *codexDecoder) consume(line []byte, out *harnessOutputState) error {
 				action += "_error"
 			}
 			if out.progress != nil {
-				out.progress(0, action, elapsed, e.Item.CallID)
+				out.progress(0, action, elapsed, e.Item.CallID, e.Item.ExitCode)
 			}
 		}
 	case "turn.completed":
