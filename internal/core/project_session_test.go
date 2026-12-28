@@ -32,14 +32,12 @@ func startSessionTask(t *testing.T, f taskFixture, project, operation string) (s
 	return task, f.launch(t, task, "")
 }
 
-func TestSplitTaskSessionOwnershipAfterReopen(t *testing.T) {
-	f := splitSessionFixture(t)
-	const session = "fixture-existing-conversation"
-	first, run := startSessionTask(t, f, "Game", "first")
+func finishSessionTask(t *testing.T, f taskFixture, task string, run TaskRun, session string) {
+	t.Helper()
 	if err := f.st.BindTaskSession(run.ID, session); err != nil {
 		t.Fatal(err)
 	}
-	path, err := f.st.WorkerTaskDatabase(f.path, first)
+	path, err := f.st.WorkerTaskDatabase(f.path, task)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +53,13 @@ func TestSplitTaskSessionOwnershipAfterReopen(t *testing.T) {
 	if err := worker.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestSplitTaskSessionOwnershipAfterReopen(t *testing.T) {
+	f := splitSessionFixture(t)
+	const session = "fixture-existing-conversation"
+	first, run := startSessionTask(t, f, "Game", "first")
+	finishSessionTask(t, f, first, run, session)
 	if err := f.st.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +83,62 @@ func TestSplitTaskSessionOwnershipAfterReopen(t *testing.T) {
 	resumed := f.launch(t, first, session)
 	if resumed.Ordinal != 2 || f.sessionOf(t, first) != session {
 		t.Fatal("same-project continuation lost its conversation")
+	}
+}
+
+func TestSplitTaskSessionOwnershipRejectsStoredDuplicates(t *testing.T) {
+	f := splitSessionFixture(t)
+	const session = "fixture-previously-duplicated-conversation"
+	game, first := startSessionTask(t, f, "Game", "first")
+	finishSessionTask(t, f, game, first, session)
+	site, second := startSessionTask(t, f, "Site", "second")
+	finishSessionTask(t, f, site, second, "fixture-second-conversation")
+	if err := f.st.ContinueTask(game, "bind-follow-up", "Check existing work", AudienceCoordinator); err != nil {
+		t.Fatal(err)
+	}
+	alreadyStarted := f.launch(t, game, "")
+
+	// Older clients could persist a duplicate because each project had
+	// its own unique index. Recreate only that historic database state.
+	project, err := f.st.projectStore("Site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := project.db.Exec("UPDATE tasks SET session_id=? WHERE id=?", session, site); err != nil {
+		t.Fatal(err)
+	}
+	const reason = "conversation already belongs to another task"
+	if err := f.st.BindTaskSession(alreadyStarted.ID, session); !errors.Is(err, ErrIdentity) || !strings.Contains(err.Error(), reason) {
+		t.Fatalf("known conflicting session was bound: %v", err)
+	}
+	if err := f.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.st = mustOpen(t, f.path)
+	if _, err := f.st.RevokeInherited(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.ContinueTask(site, "launch-follow-up", "Check the other project", AudienceCoordinator); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := f.st.TaskRuns(site)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("follow-up intent: count=%d err=%v", len(runs), err)
+	}
+	intent := runs[1]
+	if _, _, err := f.st.BeginTaskRun(intent.ID, "fixture-must-not-launch"); !errors.Is(err, ErrIdentity) || !strings.Contains(err.Error(), reason) {
+		t.Fatalf("conflicting continuation was accepted at launch: %v", err)
+	}
+	rejected, err := f.st.TaskRun(intent.ID)
+	if err != nil || rejected.State != "failed" || rejected.Reservation != "" ||
+		rejected.Observation.PID != 0 || !strings.Contains(rejected.Detail, reason) || strings.Contains(rejected.Detail, session) {
+		t.Fatalf("the refusal was not recorded before launch: state=%q err=%v", rejected.State, err)
+	}
+	if eligible, err := f.st.NextTaskRunIntents(10); err != nil || len(eligible) != 0 {
+		t.Fatalf("a refused continuation can be retried: count=%d err=%v", len(eligible), err)
+	}
+	if f.sessionOf(t, game) != session || f.sessionOf(t, site) != session {
+		t.Fatal("the saved conversation owners were changed")
 	}
 }
 

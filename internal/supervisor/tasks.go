@@ -192,6 +192,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	run, task, err := s.store.BeginTaskRun(runID, reservation)
 	if err != nil {
+		if errors.Is(err, core.ErrIdentity) {
+			journal.Printf("run %s of %s: not started: %s", runID, task.ID, err)
+			s.WakeTaskQueues()
+		}
 		return // paused, cancelled or no longer pending: nothing was launched
 	}
 	if task.TeamRefusal != "" {

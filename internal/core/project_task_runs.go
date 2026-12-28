@@ -161,7 +161,21 @@ func beginSplitLocalRun(ctx context.Context, computer *sql.DB, openProject func(
 			return r, t, err
 		}
 	}
-	if err := beginTaskRunTx(common, project, &r, &t, reservation); err != nil {
+	err = beginTaskRunTx(common, project, &r, &t, reservation, func(task Task) error {
+		return checkOtherProjectTaskSessions(ctx, common, openProject, task, task.SessionID)
+	})
+	if errors.Is(err, ErrIdentity) {
+		// An older client may have saved the same conversation in two
+		// projects. Refuse before recording a launch or starting an agent.
+		if rejectErr := failTaskBeforeStart(project, r, t, err.Error(), "intent"); rejectErr != nil {
+			return r, t, rejectErr
+		}
+		if commitErr := projectWrite.Commit(); commitErr != nil {
+			return r, t, commitErr
+		}
+		return r, t, err
+	}
+	if err != nil {
 		return r, t, err
 	}
 	// The computer transaction only reads and holds the writer lock; the
@@ -211,25 +225,29 @@ func (s *Store) bindSplitTaskSession(run, session string) error {
 	}
 	defer admission.Rollback()
 	return project.bindTaskSession(run, session, func(task Task) error {
-		files, err := splitProjectFiles(ctx, admission.Tx)
+		return checkOtherProjectTaskSessions(ctx, admission.Tx, s.split.open, task, session)
+	})
+}
+
+func checkOtherProjectTaskSessions(ctx context.Context, computer projectFileQuerier, openProject func(string) (*sql.DB, error), task Task, session string) error {
+	files, err := splitProjectFiles(ctx, computer)
+	if err != nil {
+		return err
+	}
+	current := projectMigrationFile(task.Project)
+	for _, file := range files {
+		if file == current {
+			continue
+		}
+		db, err := openProject(file)
 		if err != nil {
 			return err
 		}
-		current := projectMigrationFile(task.Project)
-		for _, file := range files {
-			if file == current {
-				continue
-			}
-			db, err := s.split.open(file)
-			if err != nil {
-				return err
-			}
-			if err := checkTaskSessionAvailable(ctx, db, task, session); err != nil {
-				return err
-			}
+		if err := checkTaskSessionAvailable(ctx, db, task, session); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func splitTaskProjectFile(ctx context.Context, common projectRouteQuerier, name string) (string, error) {
