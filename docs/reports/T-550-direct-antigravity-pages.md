@@ -1,0 +1,9 @@
+# T-550 · Direct Antigravity task brief
+
+The paired CLI already reads long briefs using offsets. The direct Antigravity worker on the project computer used the ordinary stdio MCP server, which returned the entire brief in one JSON text block. In the first failing fixture run on `163fa2ae`, a synthetic clarification containing Unicode and JSON escapes produced a 57,956-byte unpaged result. The test CLI rejected the oversized result and the continuation failed.
+
+The direct worker now returns long briefs as an ordered series of UTF-8 pages. The page carries the next byte offset when more data is available. The response budget includes the JSON escaping needed to carry text in MCP. The initial result puts the run and current request before the previous task and other large context. Every continuation requires the original run receipt to remain active. The server keeps the snapshot for the current MCP connection and can serve the same offset again. A new connection can restart retrieval at the first page.
+
+Short briefs retain their original JSON shape. The change applies at the project computer when it launches Antigravity directly. Other direct worker providers retain their unpaged results. The paired route keeps its existing pagination and exchange.
+
+The isolated CLI fixture completes an original task and then explicitly continues the same Antigravity conversation. It reconstructs a **22,380-byte** clarification exactly, including its final line, multibyte characters and escaped text. Each encoded page fits within 5,000 bytes. It verifies the original task ID and text, the second run, the current request on the first page, and one launch per requested run. A separate test checks that an invalid receipt and a finished run cannot read a cached page. A live provider session, the historical truncation boundary and historical startup failures remain open.

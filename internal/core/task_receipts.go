@@ -9,6 +9,7 @@ import (
 
 // TaskBrief is what read_task returns to the worker.
 type TaskBrief struct {
+	Provider string `json:"-"`
 	TaskID   string `json:"task_id"`
 	Project  string `json:"project"`
 	Folder   string `json:"folder"`
@@ -69,7 +70,7 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		if err != nil {
 			return err
 		}
-		b = TaskBrief{TaskID: t.ID, Project: t.Project, Folder: t.Folder, Title: t.Title, Task: t.Text, Run: r.Ordinal}
+		b = TaskBrief{Provider: t.Provider, TaskID: t.ID, Project: t.Project, Folder: t.Folder, Title: t.Title, Task: t.Text, Run: r.Ordinal}
 		if err := tx.QueryRow(`SELECT rules FROM tasks WHERE id=?`, t.ID).Scan(&b.Rules); err != nil {
 			return err
 		}
@@ -154,6 +155,14 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		return updateSharedNotes(tx, t.ID, run, "delivered")
 	})
 	return b, err
+}
+
+// CheckTaskReceipt verifies that a worker may still read its open task.
+func (s *Store) CheckTaskReceipt(run, receipt string) error {
+	return s.readTx(func(tx *sql.Tx) error {
+		_, _, err := taskRunForReceipt(tx, run, receipt)
+		return err
+	})
 }
 
 // RecordDisposition stores the run's one terminal disposition provisionally.

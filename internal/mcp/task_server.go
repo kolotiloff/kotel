@@ -24,6 +24,7 @@ import (
 // provisionally and published only after the run is verified.
 
 const taskInstructions = "Kotel worker tools for this task only. Call read_task at the start of every run, including after a resume. Check the returned run number and the latest instructions. " +
+	adapters.TaskBriefPagingInstructions + " " +
 	tasknotes.Instructions + " " +
 	"End the run with exactly one of report, ask or ask_owner (never only stdout; max 4 attached images), then stop."
 
@@ -35,9 +36,10 @@ func taskTools() []map[string]any {
 			"properties": map[string]any{"text": map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxDispositionText, "description": desc}, "images": images}}
 	}
 	return []map[string]any{
-		{"name": "read_task", "description": "Read your task: its text, project and folder. attachment_paths are absolute paths to files or directories the owner shared with this task. On a resumed run it returns your question and its answer instead of the task text, which this conversation already has; pass include_task: true to get the text again. owner_notes is what the owner wrote to you while you worked: take it into account.",
+		{"name": "read_task", "description": "Read your task: its text, project and folder. attachment_paths are absolute paths to files or directories the owner shared with this task. On a resumed run it returns your question and its answer instead of the task text, which this conversation already has; pass include_task: true to get the text again. owner_notes is what the owner wrote to you while you worked: take it into account. " + adapters.TaskBriefPagingInstructions,
 			"inputSchema": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 				"include_task": map[string]any{"type": "boolean", "description": "also return the task text on a resumed run"},
+				"offset":       map[string]any{"type": "integer", "minimum": 1, "description": "next_offset returned on the previous page"},
 			}}},
 		{"name": tasknotes.Tool, "description": tasknotes.Description, "inputSchema": json.RawMessage(tasknotes.Schema)},
 		{"name": "report", "description": "Finish the task. For a direct question from the owner, put your answer to that question in text, in the owner's language. For a work assignment, describe what you did, verified and what remains, in at most 8 short lines. Put longer work details in a project file and list its path in files. Commit changes first; if you cannot commit, ask for help. Ends this run.",
@@ -125,8 +127,8 @@ func serveChatCoordinator(worker *core.Store, workerDB, run, receipt, coordinato
 func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writer) error {
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	var attachments taskAttachmentFiles
-	defer attachments.close()
+	var tools taskToolSession
+	defer tools.files.close()
 	for scanner.Scan() {
 		var request rpcRequest
 		if json.Unmarshal(scanner.Bytes(), &request) != nil || request.ID == nil {
@@ -159,7 +161,7 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 				result = map[string]any{"content": []map[string]any{{"type": "text", "text": "not a Kotel task run"}}, "isError": true}
 				break
 			}
-			result = callTaskTool(store, run, receipt, request.Params, &attachments)
+			result = tools.call(store, run, receipt, request.Params)
 		default:
 			rpcErr = map[string]any{"code": -32601, "message": "Method not found"}
 		}
@@ -180,32 +182,19 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 	return scanner.Err()
 }
 
-func callTaskTool(store *core.Store, run, receipt string, params map[string]any, files ...*taskAttachmentFiles) map[string]any {
+type taskToolSession struct {
+	files     taskAttachmentFiles
+	longBrief string
+}
+
+func (s *taskToolSession) call(store *core.Store, run, receipt string, params map[string]any) map[string]any {
 	name, _ := params["name"].(string)
 	args, _ := params["arguments"].(map[string]any)
 	var value any
 	var err error
 	switch name {
 	case "read_task":
-		include, isBool := args["include_task"].(bool)
-		if len(args) > 1 || (len(args) == 1 && !isBool) {
-			err = errors.New("read_task takes only include_task")
-			break
-		}
-		var brief core.TaskBrief
-		brief, err = store.ReadTask(run, receipt, include)
-		if err != nil {
-			break
-		}
-		// Use the same private directory for repeated reads in this MCP process.
-		var paths []string
-		if len(brief.Attachments) > 0 && len(files) != 0 {
-			paths, err = files[0].materialize(brief.Attachments)
-		}
-		value = struct {
-			core.TaskBrief
-			Paths []string `json:"attachment_paths,omitempty"`
-		}{brief, paths}
+		value, err = s.readTask(store, run, receipt, args)
 	case tasknotes.Tool:
 		raw, _ := json.Marshal(args)
 		var checkpoint tasknotes.Request

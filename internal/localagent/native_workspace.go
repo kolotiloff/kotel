@@ -222,12 +222,9 @@ func recoverNativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchang
 	}
 }
 
-// A resumed brief can have a large task or held report before the latest
-// instruction. Put the live fields first without dropping the rest.
-func currentNativeRequest(user string) string {
-	if len(user) < 5000 {
-		return user
-	}
+// PrioritizeTaskBrief puts the latest instruction before a long original task
+// or held report without dropping any fields.
+func PrioritizeTaskBrief(user string) string {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal([]byte(user), &fields) != nil {
 		return user
@@ -289,8 +286,8 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 	}
 	brief := user
-	if opts.Sink != nil {
-		brief = currentNativeRequest(user)
+	if opts.Sink != nil && len(user) >= 5000 {
+		brief = PrioritizeTaskBrief(user)
 	}
 	if reportAttachments(opts) {
 		brief = reportImageInstruction + "\n" + brief

@@ -283,8 +283,8 @@ func serveCoordinatorIn(store *core.Store, project, watch, dataRoot string, in i
 func (c *coordinator) serve(in io.Reader) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	var attachments taskAttachmentFiles
-	defer attachments.close()
+	var taskSession taskToolSession
+	defer taskSession.files.close()
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
@@ -360,7 +360,7 @@ func (c *coordinator) serve(in io.Reader) error {
 				_ = json.Unmarshal(req.Params, &params)
 				name, _ := params["name"].(string)
 				if slices.Contains(adapters.TaskToolNames, name) {
-					c.respond(req.ID, callTaskTool(c.task.store, c.task.run, c.task.receipt, params, &attachments), nil)
+					c.respond(req.ID, taskSession.call(c.task.store, c.task.run, c.task.receipt, params), nil)
 					continue
 				}
 			}

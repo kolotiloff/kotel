@@ -1202,3 +1202,58 @@ func TestAntigravityTaskRecordsSpeedWithoutInventingContext(t *testing.T) {
 		t.Fatalf("telemetry %+v, %v", tel, err)
 	}
 }
+
+func TestAntigravityTaskReadsLongFollowUpInPages(t *testing.T) {
+	h := newTaskHarness(t, "antigravity-pages", AdapterLauncher{AllowTasks: true})
+	defer h.stop()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.SetComputerAgent("antigravity", self, "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	const taskText = "Check the menu."
+	taskID := h.startTask("paged-brief", "antigravity", taskText)
+	h.waitState(taskID, "done")
+	clarification := strings.Repeat("ё\"<&\n", 3728) + "конец!!"
+	if err := h.st.ContinueTask(taskID, "paged-clarification", clarification, core.AudienceCoordinator); err != nil {
+		t.Fatal(err)
+	}
+	for until := time.Now().Add(10 * time.Second); ; {
+		runs, err := h.st.TaskRuns(taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runs) == 2 && runs[1].State == "finished" {
+			break
+		}
+		if len(runs) == 2 && runs[1].State == "failed" {
+			t.Fatalf("the continued CLI failed: %s", runs[1].Detail)
+		}
+		if time.Now().After(until) {
+			t.Fatal("the continued CLI did not finish")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	raw, err := os.ReadFile(filepath.Join(h.logDir, "read-task.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var brief core.TaskBrief
+	if err := json.Unmarshal(raw, &brief); err != nil {
+		t.Fatal(err)
+	}
+	if brief.TaskID != taskID || brief.Run != 2 || brief.Task != taskText || brief.FollowUp != clarification {
+		t.Fatalf("the continued CLI received task %q, run %d, original %q and %d of %d follow-up bytes",
+			brief.TaskID, brief.Run, brief.Task, len(brief.FollowUp), len(clarification))
+	}
+	logged := h.runs()
+	if len(logged) != 2 {
+		t.Fatalf("expected one launch for the original task and one for the explicit continuation")
+	}
+	i := slices.Index(logged[1].Args, "--conversation")
+	if i < 0 || i+1 == len(logged[1].Args) || logged[1].Args[i+1] != "10000000-0000-4000-8000-000000000002" {
+		t.Fatal("the explicit continuation did not reuse the original Antigravity conversation")
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
@@ -119,7 +120,7 @@ func taskWorkerFixture(mode string) int {
 			session = fmt.Sprintf("cursor-chat-%d", time.Now().UnixNano())
 		}
 	}
-	if mode == "antigravity-usage" || mode == "antigravity-missing-mcp" {
+	if strings.HasPrefix(mode, "antigravity-") {
 		home, _ := os.UserHomeDir()
 		raw, err := os.ReadFile(filepath.Join(home, ".gemini", "config", "mcp_config.json"))
 		var cfg struct {
@@ -228,7 +229,7 @@ func taskWorkerFixture(mode string) int {
 				return 7
 			}
 		}
-	} else if mode == "antigravity-usage" || mode == "antigravity-missing-mcp" {
+	} else if strings.HasPrefix(mode, "antigravity-") {
 		emit(map[string]any{"event": "init", "conversation_id": session})
 		if mode == "antigravity-missing-mcp" {
 			emit(map[string]any{"event": "result", "result": map[string]any{"conversation_id": session, "status": "SUCCESS", "response": "Cannot access the task tools."}})
@@ -286,7 +287,7 @@ func taskWorkerFixture(mode string) int {
 	if _, err := call("initialize", map[string]any{"protocolVersion": "2025-06-18"}); err != nil {
 		return 4
 	}
-	if mode == "antigravity-usage" {
+	if mode == "antigravity-usage" || mode == "antigravity-pages" {
 		result, err := call("tools/list", map[string]any{})
 		tools, _ := result["tools"].([]any)
 		if err != nil || len(tools) != len(adapters.TaskToolNames) {
@@ -301,9 +302,13 @@ func taskWorkerFixture(mode string) int {
 	}
 	var raw string
 	var ok bool
+	readArgs := map[string]any{}
+	if mode == "antigravity-pages" {
+		readArgs["include_task"] = true
+	}
 	// Tools open once Messenger has bound the conversation; retry briefly.
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		raw, ok = tool("read_task", map[string]any{})
+		raw, ok = tool("read_task", readArgs)
 		if ok || time.Now().After(deadline) || mode == "wrong-session" {
 			break
 		}
@@ -327,7 +332,45 @@ func taskWorkerFixture(mode string) int {
 		}
 	}
 	switch mode {
-	case "antigravity-usage":
+	case "antigravity-usage", "antigravity-pages":
+		if mode == "antigravity-pages" {
+			original := raw
+			var data strings.Builder
+			for {
+				wire, _ := json.Marshal(raw)
+				if len(wire) > 5000 || !utf8.ValidString(raw) {
+					fmt.Fprintf(os.Stderr, "read_task returned a page of %d encoded bytes\n", len(wire))
+					return 9
+				}
+				var page struct {
+					Text       string `json:"page"`
+					NextOffset int    `json:"next_offset"`
+				}
+				if json.Unmarshal([]byte(raw), &page) != nil || !utf8.ValidString(page.Text) {
+					return 9
+				}
+				if data.Len() == 0 && page.Text != "" && !strings.HasPrefix(page.Text, `{"run":2,"follow_up":`) {
+					return 9
+				}
+				data.WriteString(page.Text)
+				if page.NextOffset == 0 {
+					break
+				}
+				if page.Text == "" || page.NextOffset != data.Len() {
+					return 9
+				}
+				raw, ok = tool("read_task", map[string]any{"offset": page.NextOffset})
+				if !ok {
+					return 9
+				}
+			}
+			if data.Len() > 0 {
+				original = data.String()
+			}
+			if err := os.WriteFile(filepath.Join(os.Getenv("MESSENGER_TASK_DIR"), "read-task.json"), []byte(original), 0o600); err != nil {
+				return 9
+			}
+		}
 		if _, accepted := tool("report", map[string]any{"text": "done"}); !ok || !accepted {
 			return 7
 		}

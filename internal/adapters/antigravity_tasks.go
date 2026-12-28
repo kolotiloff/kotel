@@ -79,8 +79,10 @@ func antigravityTaskArgs(s TaskRunSpec) ([]string, error) {
 	if s.Resume {
 		args = append(args, "--conversation", s.Session)
 	}
-	return append(args, "-p", taskPrompt(s)), nil
+	return append(args, "-p", taskPrompt(s)+" "+TaskBriefPagingInstructions), nil
 }
+
+const TaskBriefPagingInstructions = "If read_task returns a page and next_offset, read the remaining pages with read_task({offset: next_offset}) before starting work. The pages make up the complete JSON task brief."
 
 var antigravityConfigMu sync.Mutex
 

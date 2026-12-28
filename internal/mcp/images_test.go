@@ -69,7 +69,8 @@ func testCoordinatorPictures(t *testing.T, large bool) {
 	if err := os.WriteFile(filepath.Join(tk.Folder, "notes.txt"), []byte("not a picture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	bad := callTaskTool(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "done", "images": []any{"notes.txt"}}})
+	var tools taskToolSession
+	bad := tools.call(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "done", "images": []any{"notes.txt"}}})
 	if bad["isError"] != true {
 		t.Fatalf("a text file was taken as a picture: %v", bad)
 	}
@@ -91,7 +92,7 @@ func testCoordinatorPictures(t *testing.T, large bool) {
 			paths = append(paths, name)
 		}
 	}
-	good := callTaskTool(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "Level drawn", "images": paths}})
+	good := tools.call(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "Level drawn", "images": paths}})
 	if good["isError"] != false {
 		t.Fatalf("report with a picture refused: %v", good)
 	}
