@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-550 — Preserve long Antigravity task briefs
+
+The direct route now pages long briefs and checks the active receipt on continuation. The paired route budgets the encoded MCP reply and keeps the existing offset hint. The [isolated controls](reports/T-550-direct-antigravity-pages.md) preserved long assignments and an escaped 22,380-byte clarification. The historical provider case remains open.
+
 ## 2026-12-27 — T-563, T-567 and T-570 — Reconcile paired recovery fixes
 
 The audit compared the combined recovery branch with the successful standalone T-563 checks and found that two fixes remained on the standalone branch. Include them in [#460](https://github.com/kolotiloff/kotel/pull/460). An interrupted login recheck leaves the session available for recovery, and a shell exit with open output remains an unconfirmed command. Keep the more specific MCP startup diagnostics. On the first combined build, the isolated pair recovered five original reports after 48 seconds offline and accepted a fresh task without a manual refresh. The four-image report persisted and the next coordinator call succeeded.
