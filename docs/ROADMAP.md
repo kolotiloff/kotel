@@ -261,6 +261,8 @@ The owner requested this immediately after T-550, before stage 2.
 
 **T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
 
+**T-497 paired control on `d91491e0`.** Two disposable clients ran an idle control and a control with a 128 KiB package held at gateway entry, three times each. The 95th percentile of each 20-probe version sample stayed below 259 ms. The real owner cancellation reached the executor and confirmed a single cancelled run within 336 ms, before the held package was released and accepted once. Independent hosts, updates under load and the historical 502 remain open.
+
 **Start here.** Read the [delivery and upload experiments](reports/2026-12-17-t510-overnight.md) and [broker contract](BROKER.md). Inspect `internal/broker/mailbox.go`, `internal/core/network_inbox.go` and `internal/supervisor/remote_local_model.go`. The current ordinary task allowance is 112 KiB total. The mailbox limits encoded messages to 256 KiB.
 
 - [x] Ship the [1.0.51 transfer window and diagnostics](https://github.com/kolotiloff/kotel/pull/434). The Internet relay trial used two endpoints on one physical machine.
