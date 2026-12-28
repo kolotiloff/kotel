@@ -94,3 +94,18 @@ Each startup case recorded one failed run, no report and no automatic restart. T
 The test submitted **22,380 UTF-8 bytes** (13,308 characters) through the ordinary owner message action in three cases. It continued a completed task, explicitly continued the task that had failed before its first MCP read, and sent a note while a project command was still running. In every case the second run kept the original task ID and received both the full clarification and the 17,103-byte original assignment. The new instruction began on the first page. Reading all ten pages and following the byte offsets reconstructed the text byte for byte, including its final line and multibyte characters.
 
 The resumed run after the MCP failure produced a valid report on the original task. The run handling the note saw the first run's held draft and saved one final report for the updated task. The local check script passed with focused race tests for task startup, MCP evidence, continuation and pagination. Discovery and pagination in a live provider session, and more specific diagnostics when the CLI exits early with an error, remain open.
+
+## Early CLI exit and MCP history
+
+The same isolated pair used a rebuilt Kotel binary, the shared gateway and the Antigravity test CLI. The test CLI used the configured stdio bridge for MCP requests and exited with code 1 at each selected stage. The project history recorded the following results.
+
+| Last observed stage | History message |
+| --- | --- |
+| No confirmed connection | «Задание не прочитано. Котёл не зафиксировал подключение к MCP этой задачи.» |
+| MCP initialized | «Агент подключился к MCP. Отправка списка инструментов не подтверждена.» |
+| Tool list including `read_task` sent | «Котёл отправил список инструментов с read_task. Агент не прочитал задание.» |
+| `read_task` returned successfully | The ordinary execution failure. Task history records the nonzero exit. |
+
+The first three messages were checked by passing the recorded failures through the window's formatter. Each failure had one launch, one outcome and zero reports. Sessions and worker reservations cleared. The three clean exits before a task read still gave their respective MCP messages.
+
+The paired test also delivered all 22,380 clarification bytes and the original 17,103-byte task through ten pages in each of the three continuation and note paths. A task that failed before reading resumed on explicit continuation and saved its report. The live provider session remains deferred.

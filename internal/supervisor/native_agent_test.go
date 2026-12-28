@@ -392,6 +392,24 @@ func TestFiveNativeSessions(t *testing.T) {
 	}
 }
 
+func TestNativeAgentExitBeforeRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	t.Setenv("HOME", t.TempDir())
+	agent := core.AgentPresence{Agent: "antigravity"}
+	w := &nativeSession{ctx: context.Background(), model: "gemini-4-hydrogen-medium"}
+	reply := runNativeAgent(w, agent, []string{"/bin/sh", "-c", "exit 1"})
+	if !strings.HasPrefix(reply.Error, "[mcp_unconfirmed]") || reply.Final != "" {
+		t.Fatalf("nonzero CLI exit before MCP discovery: %+v", reply)
+	}
+
+	reply = runNativeAgent(w, agent, []string{filepath.Join(t.TempDir(), "missing-cli")})
+	if reply.Error == "" || strings.Contains(reply.Error, "[mcp_") || reply.Final != "" {
+		t.Fatalf("CLI launch failure: %+v", reply)
+	}
+}
+
 func TestNativeDiscoveryEvidence(t *testing.T) {
 	w := &nativeSession{ctx: context.Background(), brief: "fixture"}
 	if !strings.Contains(w.unreadReason(), "не зафиксировал подключение") {

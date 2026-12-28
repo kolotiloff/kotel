@@ -575,7 +575,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 ## Done
 
-- T-567 — [Recover paired tasks after a shared gateway outage](https://github.com/kolotiloff/kotel/pull/457), D-658 through D-663. The isolated pair covered turn recovery, automatic host status, single-task denial and timeout, [502 and 409 isolation](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409), and [MCP discovery and byte-exact clarifications](reports/T-567-gateway-reconnect.md#paired-mcp-discovery-and-long-clarifications). Historical shared failures, live acceptance and early CLI exit diagnostics remain open under stages 1.2 and 1.3.
+- T-567 — [Recover paired tasks after a shared gateway outage](https://github.com/kolotiloff/kotel/pull/457), D-658 through D-664. The isolated pair covered turn recovery, automatic host status, single-task denial and timeout, [502 and 409 isolation](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409), and [early CLI exit diagnostics and byte-exact clarifications](reports/T-567-gateway-reconnect.md#early-cli-exit-and-mcp-history). Historical shared failures and live acceptance remain open under stages 1.2 and 1.3.
 
 - T-558 — [Project coordinator chat delivery, tab switching and bounded image previews](https://github.com/kolotiloff/kotel/pull/450), D-647. Shipped in [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56).
 - T-557 — [Network-wide Codex model context](https://github.com/kolotiloff/kotel/pull/449), D-646. Astra requests 872,000 tokens by default in 1.0.56. Verify provider behavior separately.

@@ -2922,3 +2922,7 @@ Keep the other four sessions active while observing the affected request at the 
 ## D-663 — Verify paired MCP discovery and all pages of the latest request (T-567)
 
 Use the same isolated pair and its actual task bridge. Check startup without contact, with initialization alone and with a tool list but no successful read. Record the separate early nonzero exit in task history. For a long clarification, follow the server's UTF-8 byte offsets and compare the current run's reassembled text with the original input. See [paired MCP acceptance](reports/T-567-gateway-reconnect.md#paired-mcp-discovery-and-long-clarifications).
+
+## D-664 — Preserve the last confirmed MCP stage on early CLI exit (T-567)
+
+When a native CLI exits before reading the task, apply the same MCP discovery evidence to clean exits and process exit errors. Distinguish no confirmed connection, initialization without a tool list, and a sent tool list without a task read. Use the existing failure handling for a launch error, cancellation or an exit after the task read.

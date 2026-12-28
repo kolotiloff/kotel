@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 — MCP history on early CLI exit
+
+Codex preserved MCP discovery evidence when the native CLI exits with an error before `read_task`. The [paired retest](reports/T-567-gateway-reconnect.md#early-cli-exit-and-mcp-history) verified three distinct history messages before the read, the ordinary failure after it and complete delivery of the long clarification. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
 ## 2026-12-27 — T-567 — Paired MCP discovery and long clarifications
 
 Codex verified four startup paths and three ways to deliver a 22,380-byte clarification on the isolated pair. [The acceptance](reports/T-567-gateway-reconnect.md#paired-mcp-discovery-and-long-clarifications) checked the original assignment and all UTF-8 pages on the second run. Early nonzero CLI exit still yields a generic error. See [#457](https://github.com/kolotiloff/kotel/pull/457).

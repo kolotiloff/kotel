@@ -458,11 +458,15 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"=native", adapters.TaskEnvVariable+"=native:http://"+ln.Addr().String()+path)
 	var output nativeOutput
 	cmd.Stdout = &output
-	if platform.RunChildGroup(w.ctx, cmd) != nil {
+	runErr := platform.RunChildGroup(w.ctx, cmd)
+	if !w.read.Load() {
+		var exitErr *exec.ExitError
+		if runErr == nil || (w.ctx.Err() == nil && errors.As(runErr, &exitErr)) {
+			failure.Error = w.unreadReason()
+		}
 		return failure
 	}
-	if !w.read.Load() {
-		failure.Error = w.unreadReason()
+	if runErr != nil {
 		return failure
 	}
 	var result adapters.TaskEventResult
