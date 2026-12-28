@@ -208,24 +208,38 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-message-body').evaluateAll(
       bodies=>bodies.every(body=>body.firstElementChild.matches('.am-message-content'))),true);
     const activeCaption=thread.locator('.am-activity-caption[role=status]');
-    const shine=activeCaption.locator('.am-activity-light > span');
     assert.equal(await activeCaption.count(),1);
-    assert.equal(await shine.count(),1);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     assert.deepEqual(await activeCaption.evaluate(label=>{
       const style=getComputedStyle(label);
-      return [style.animationName,style.backgroundImage,style.color===getComputedStyle(label.parentNode).color];
-    }),['none','none',true]);
-    assert.deepEqual(await shine.evaluate(mask=>{
-      const strip=getComputedStyle(mask),text=getComputedStyle(mask,'::before');
-      const label=mask.parentNode.parentNode;
-      return [mask.parentNode.getAttribute('aria-hidden'),mask.dataset.caption===label.textContent,
-        strip.animationName,text.animationName,strip.animationDirection,text.animationDirection,
-        strip.animationDuration===text.animationDuration,label.scrollWidth===label.clientWidth];
-    }),['true',true,'am-light-pass','am-light-pass','normal','reverse',true,true]);
+      const oneTextNode=label.childNodes.length===1&&label.firstChild.nodeType===Node.TEXT_NODE;
+      const noGeneratedText=['::before','::after'].every(pseudo=>
+        ['none','normal'].includes(getComputedStyle(label,pseudo).content));
+      return [oneTextNode,noGeneratedText,
+        style.animationName,style.backgroundClip,label.getAnimations({subtree:true}).length,
+        label.scrollWidth===label.clientWidth];
+    }),[true,true,'am-activity-sweep','text',1,true]);
+    assert.deepEqual(await activeCaption.evaluate(label=>{
+      const [animation]=label.getAnimations();
+      animation.pause();
+      animation.currentTime=0;
+      const start=getComputedStyle(label).backgroundPosition;
+      animation.currentTime=1100;
+      const passing=getComputedStyle(label).backgroundPosition;
+      animation.currentTime=2400;
+      const resting=getComputedStyle(label).backgroundPosition;
+      animation.currentTime=3600;
+      const restContinues=getComputedStyle(label).backgroundPosition===resting;
+      animation.play();
+      return [passing!==start,resting!==passing,restContinues];
+    }),[true,true,true],'the highlight crosses the same label and rests between passes');
     assert.equal(await thread.getByText('Проверить два шага',{exact:true}).count(),0);
     await page.emulateMedia({reducedMotion:'reduce'});
-    await shine.waitFor({state:'hidden'});
-    assert.equal(await shine.evaluate(mask=>mask.getAnimations({subtree:true}).length),0);
+    assert.deepEqual(await activeCaption.evaluate(label=>{
+      const style=getComputedStyle(label);
+      return [style.animationName,style.backgroundImage,style.webkitTextFillColor===style.color,
+        label.getAnimations({subtree:true}).length];
+    }),['none','none',true,0]);
     await page.emulateMedia({reducedMotion:'no-preference'});
     items.push(item('tool',9,{title:'kotel.wait'}),item('tool',9,{title:'kotel.wait'}));
     const waitHeading=thread.locator('.am-tool-group > summary').filter({hasText:/^Ожидание события$/});

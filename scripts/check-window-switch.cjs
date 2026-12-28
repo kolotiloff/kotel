@@ -481,13 +481,15 @@ async function assertOpening(loader) {
       await page.setViewportSize({width: 1100, height: 700});
       liveChunks.push({kind: 'thinking_start', at: chunkAt, run: 1});
       const thinking = thread.getByRole('status').filter({hasText: 'Размышляю'});
-      assert.equal(await thinking.locator('.am-turn-phase').evaluate(node=>getComputedStyle(node).animationName),'none');
+      const thinkingCaption=thinking.locator('.am-turn-phase');
+      assert.equal(await thinkingCaption.evaluate(node=>getComputedStyle(node).animationName),'am-activity-sweep');
       const thinkingMark=thinking.locator('.am-activity-mark');
       await thinkingMark.waitFor();
       assert.equal(await thinkingMark.evaluate(mark=>getComputedStyle(mark).animationName),'am-spin');
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await thinkingMark.isVisible(),true);
       assert.equal(await thinkingMark.evaluate(mark=>getComputedStyle(mark).animationName),'none');
+      assert.equal(await thinkingCaption.evaluate(node=>getComputedStyle(node).animationName),'none');
       await page.emulateMedia({reducedMotion:'no-preference'});
       const coordinatorRow = page.locator('#machines .am-sidebar-task').filter({hasText: 'Текущий чат'});
       const coordinatorMark = coordinatorRow.getByRole('img', {name: 'Координатор'});

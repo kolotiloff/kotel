@@ -361,10 +361,11 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
               let task = body["task"] as? String, let project = body["project"] as? String,
               let id = body["id"] as? String, let title = body["title"] as? String,
               let caption = body["caption"] as? String else { return }
-        sendNotification(id: id, title: title, caption: caption, userInfo: ["task": task, "project": project])
+        sendNotification(id: id, title: title, caption: caption, userInfo: ["task": task, "project": project],
+                         silent: body["silent"] as? Bool == true)
     }
 
-    private func sendNotification(id: String, title: String, caption: String, userInfo: [String: String], test: Bool = false) {
+    private func sendNotification(id: String, title: String, caption: String, userInfo: [String: String], test: Bool = false, silent: Bool = false) {
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] allowed, error in
             guard error == nil, allowed else {
@@ -374,7 +375,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
             let content = UNMutableNotificationContent()
             content.title = String(title.prefix(160))
             content.body = String(caption.prefix(160))
-            content.sound = .default
+            if !silent { content.sound = .default }
             content.userInfo = userInfo
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { [weak self] error in
                 if error != nil { self?.notificationResult("error") }
@@ -393,7 +394,8 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        let sound = notification.request.content.sound
+        completionHandler(sound == nil ? [.banner, .list] : [.banner, .list, .sound])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

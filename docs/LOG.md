@@ -2,6 +2,41 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+
+## 2026-12-28 — T-575 — Combined 1.0.58 candidate
+
+Codex reconciled the release branches, including the final robot audio, toolbar spacing and native worker-chat regression fixture. The owner approved one public update after passing GitHub checks. Review the combined SHA and signed installers before publication.
+
+## 2026-12-27 — T-574 — Sounds for task outcomes and questions
+
+Codex added the Notifications switch and three original short cues. After auditioning the initial sounds, the owner chose distinct reactions from a single robot. The sounds are bundled for macOS and Windows with desktop web audio fallback. See D-671.
+
+## 2026-12-27 — T-573 — Activity highlight without duplicate text
+
+The owner reported overlapping letters in 1.0.57. Codex removed the caption copy and limited the gradient to a stepped pass with a rest between passes. The isolated 2× WebKit test measured the full cycle against the former continuous gradient. See D-670.
+
+The broader project-split fixture reached the activity checks on local WebKit. Later, the composer scroll rollback assertion measured 42 pixels from the end on both the candidate and the unchanged window assets at `20673ee7`.
+
+## 2026-12-27 — T-572 — Project documentation and live tasks
+
+Codex retired the stored project brief. Coordinator startup points to the applicable project instructions, `tasks` and the current event cursor. Existing brief rows are left on disk for rollback. The current build no longer reads or updates them. Isolated single-file and split profiles kept exact task rules, accepted a report and found it through archive search.
+
+## 2026-12-27 — T-566 — Parallel Antigravity task isolation
+
+Codex exercised [two batches of five tasks](reports/T-566-parallel-antigravity.md) through one paired Antigravity CLI fixture. Four tasks saved their reports in each batch while the fifth command stalled or the fifth CLI exited. Cancellation, cleanup and another launch passed. Stage 1.2 remains open for shared path failures and live checks.
+
+## 2026-12-27 — T-565 — Paired command stalls and cancellation
+
+Codex confirmed the interactive Diff behavior from the installed CLI help and tested deadlines and cancellation through a paired Antigravity fixture. The worker and owned comparison processes exited, the remote session closed, and a fresh task completed. See [the acceptance record](reports/T-565-paired-command-cancellation.md).
+
+## 2026-12-27 — T-564 — Legacy response loss and paired screenshots
+
+Codex reviewed feedback read-only, compared the tagged 1.0.51 and 1.0.57 clients under a controlled response loss, and verified the four-image report with the actual Kotel worker and coordinator MCP on a paired test installation. See [the acceptance record](reports/T-564-paired-antigravity.md).
+
+## 2026-12-27 — T-562 — Chat and archive spacing
+
+Codex reduced the button gap from 16 to 4 pixels on `fix/t-562-chat-toolbar-spacing`. The chat fixture passed in WebKit and Chromium. Local checks included formatting, module integrity, vet and focused race tests. This change follows the published build.
+
 ## 2026-12-27 — T-550 — Preserve long Antigravity task briefs
 
 The direct route now pages long briefs and checks the active receipt on continuation. The paired route budgets the encoded MCP reply and keeps the existing offset hint. The [isolated controls](reports/T-550-direct-antigravity-pages.md) preserved long assignments and an escaped 22,380-byte clarification. The historical provider case remains open.

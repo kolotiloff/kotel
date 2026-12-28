@@ -49,6 +49,7 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	w.Init(page.desktopScript(`window.amDesktop = "windows"; window.amFrameless = true;`))
 	hwnd := windows.HWND(uintptr(w.Window()))
 	_ = w.Bind("amTitleBar", func(dark bool) { w.Dispatch(func() { colorTitleBar(hwnd, dark) }) })
+	_ = w.Bind("amTaskSound", playTaskSound)
 	var closing windowClose
 	beginClose := func() {
 		closing.start(w.Eval, func() { w.Dispatch(w.Terminate) })

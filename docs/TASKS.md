@@ -11,6 +11,14 @@ How to use it:
 
 ## Now
 
+**T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
+
+**T-572 — Retire stored project briefs** · [#466](https://github.com/kolotiloff/kotel/pull/466) · D-669. Current project instructions and live task state replace the retired brief. Keep archive search and explicit dispatch holds.
+
+**T-573 and T-574 — Restore the task highlight and add robot cues** · [#467](https://github.com/kolotiloff/kotel/pull/467) · D-670 and D-671. Combine the text-layer correction and the per-device Notifications switch with T-575.
+
+**T-562 — Align chat and archive icons** · [#452](https://github.com/kolotiloff/kotel/pull/452) · D-653. Use the existing toolbar spacing and unread badge color.
+
 **T-550 stage 1.3 — Bound Antigravity task briefs** · `fix/t-550-antigravity-brief-pages`. See [the direct and paired controls](reports/T-550-direct-antigravity-pages.md). Verify the hosted checks and retain the remaining live and historical cases.
 
 **T-563 — Verify paired command timeouts and preserve incomplete results** · `feat/t-570-live-task-notes` · [#460](https://github.com/kolotiloff/kotel/pull/460) · D-654. The [isolated results](reports/T-553-paired-timeouts.md#t-563-verification) cover timeout delivery and explicit refusal, incomplete output, interrupted session probes and early CLI exit. Notes and the report reconciled once after both stores reopened. Historical older-peer HTTP 502 and live acceptance stay open.

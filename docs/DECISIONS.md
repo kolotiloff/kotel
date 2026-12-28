@@ -2899,9 +2899,27 @@ Use the persisted creation time of the current open question. For remote assignm
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
 
+## D-653 — Match adjacent toolbar icons (T-562)
+
+Keep chat immediately before archive. Use the shared icon button gap once and limit the unread badge overhang to that gap. Keep both hit areas and the theme switch color.
+
 ## D-654 — Preserve command and session evidence on interruption (T-563)
 
 A successful shell exit with unclosed output leaves the tool result unconfirmed. Keep the existing Harness protection against repeating unknown work and retain evidence of the interrupted check. A cancelled paired lookup during login revalidation gives no new access decision. Check permissions again on the next exchange. Preserve recorded MCP discovery stages when a launched CLI exits before reading the task.
+
+## D-655 — Track legacy reply loss and paired report checks separately (T-564)
+
+Treat a legacy HTTP 502 without a gateway reason as an unresolved connection failure. The #443 reply lookup requires both ends to negotiate numbered replies. When that support is absent, leave the failure visible and avoid repeating a tool result. Record the observed failure category in a controlled run separately from the evidence about a historical incident.
+
+Verify paired report input, stored originals and coordinator preview limits with an Antigravity protocol fixture. Track real model interpretation and separate-device receipt as live acceptance. See [T-564](reports/T-564-paired-antigravity.md).
+
+## D-656 — Verify cancellation of an unattended paired comparison (T-565)
+
+Use the installed CLI help to distinguish commands that may open a Diff window from unattended comparisons. Keep the existing per-command deadline and test cancellation through the task supervisor. The controlled check observes command progress, exit of the owned processes, the original receipt becoming unusable and the reservation retiring. A separate command and a new task must still complete. Track the historical process state and live GUI behavior separately. See [T-565](reports/T-565-paired-command-cancellation.md).
+
+## D-657 — Verify paired task isolation under parallel load (T-566)
+
+Reach five concurrent sessions on one registered Antigravity host before inducing a command stall or process exit. Require independent reports from the other tasks, one run per task and a new successful launch after the sessions and reservations clear. Verify faults in shared services separately. See [T-566](reports/T-566-parallel-antigravity.md).
 
 ## D-658 — Check gateway recovery at both ends of a tool exchange (T-567)
 
@@ -2945,3 +2963,23 @@ Register each external MCP or CLI session in an existing project room under the 
 Use one Workers room per mapped project in the existing chat directory. Administrators, current coordinators and active managed workers can read and post there. Resolve a worker from its active run receipt and assignment. Match a paired assignment against the assigning peer's project route. Persist read positions separately for workers, coordinators and people. The worker room uses its own history and operation IDs with the existing task question and report workflow.
 
 On a statistics period change, show loading feedback and wait for a snapshot scoped to that period before showing figures. Preserve the last model choices during the request. Superseded requests cannot render their results or errors. Surface failures in the selected tab.
+
+## D-669 — Use project documentation and live task state (T-572)
+
+Use the project’s `AGENTS.md` and its `Docs/` (or `docs/`) for standing rules and project decisions. Use `tasks` followed by `wait` from its event cursor for live state. Look up specific prior tasks through archive search when needed. Retire `project_brief` and `save_project_context` and stop adding their fields to coordinator or worker results. Keep stored task rules, worker requests and clarifications, reports, and explicit computer dispatch holds. Existing project brief rows are kept for rollback. New profiles do not create the retired table.
+
+## D-670 — Use one text layer for the activity highlight (T-573)
+
+Replace the masked text copy from D-649 with the caption's own text-clipped gradient. The gradient takes 2.2 seconds to cross the caption in 60 steps and rests for 1.8 seconds between passes. Contain painting within the caption. Keep the system's regular text fill for reduced motion, forced colors and engines without text clipping.
+
+In an isolated 2× WebKit sample with one long caption and eight-second measurement windows, the earlier continuous gradient used 10.7% of one core in WebContent and 6.7% in Graphics. The new cycle used 5.7% and 2.1%. Idle measured 0.1% and 0.0%. The full application remains a separate measurement.
+
+## D-671 — Distinguish task outcomes by sound (T-574)
+
+Use three local cues for reports and failures from coordinator-launched assignments and new questions addressed to the owner. Play a cue on the originating desktop for a new event, regardless of the visible project, task filters or sidebar placement. Use a silent initial cursor to skip existing history. Ordinary cancellation remains silent.
+
+Notifications settings have one task sound switch, enabled by default on each computer. The three original cues sound like reactions from one robot. A question rises at the end, an error drops quickly, and a report ends with a three-part cheer. The quiet mono 24 kHz PCM files last at most 0.62 seconds.
+
+## D-672 — Release the verified changes together (T-575)
+
+Combine the completed paired recovery, chat, Harness, statistics, task activity, project guidance and sound changes in 1.0.58 (359). Publish the signed artifacts only after the combined GitHub checks and signed update checks on all five targets. Preserve the existing working installations. Provider trials remain separately deferred.

@@ -50,6 +50,8 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
+The owner approved 1.0.58 (359) as one update after successful checks. T-575 combines paired task recovery and notes, the worker and administrator chat changes, statistics, Harness and project safety fixes, project documentation guidance, chat toolbar spacing, the activity highlight and task sounds. Verify the signed update on all five targets before publication.
+
 [1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) shipped from `67bb0f93` with [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451). [Publication](https://github.com/kolotiloff/kotel/actions/runs/52044683680) verified the signed update on five targets. Continue work-blocking issues in priority order.
 
 ### Prior release

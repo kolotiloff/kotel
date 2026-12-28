@@ -1,6 +1,6 @@
-#am-concept #team-chat-open{position:relative;overflow:visible;margin-inline-start:auto;margin-inline-end:var(--am-space-2);flex:none}
+#am-concept #team-chat-open{position:relative;overflow:visible;margin-inline-start:auto;flex:none}
 #am-concept .am-team-badge{
-  position:absolute;inset-block-start:calc(-1 * var(--am-space-1));inset-inline-end:calc(-1 * var(--am-space-2));
+  position:absolute;inset-block-start:calc(-1 * var(--am-space-1));inset-inline-end:calc(-1 * var(--am-icon-button-gap));
   min-width:var(--am-space-4);padding-inline:var(--am-space-1);border-radius:var(--am-radius-m);
   background:var(--am-check);color:white;font-size:var(--am-text-xs);line-height:1.35;font-weight:600;pointer-events:none
 }

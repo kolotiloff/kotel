@@ -32,6 +32,7 @@ type windowView struct {
 	OpenAICopy string `json:"openai_copy,omitempty"`
 	core.WindowView
 	ChangeWatch  bool          `json:"change_watch"`
+	TaskSounds   bool          `json:"task_sounds,omitempty"`
 	Agents       []windowAgent `json:"agents"`
 	TasksEnabled bool          `json:"tasks_enabled"`
 	Paused       bool          `json:"paused"`
@@ -75,7 +76,7 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 	if err != nil {
 		return nil, err
 	}
-	out := windowView{WindowView: v, ChangeWatch: true, Agents: []windowAgent{}}
+	out := windowView{WindowView: v, ChangeWatch: true, TaskSounds: true, Agents: []windowAgent{}}
 	home, _ := os.UserHomeDir()
 	target := coordinatorTarget{folder: v.Folder}
 	for _, a := range v.Agents {
@@ -131,6 +132,10 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 
 func (s *Supervisor) WindowTaskHistory(project, before, agent, computer string) (any, error) {
 	return s.store.WindowTaskHistory(project, before, agent, computer)
+}
+
+func (s *Supervisor) TaskSounds(after map[string]int64) (map[string]core.ProjectTaskSounds, error) {
+	return s.store.TaskSounds(after)
 }
 
 func (s *Supervisor) ProjectActivity(project string) (any, error) {

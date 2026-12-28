@@ -121,6 +121,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await badge.innerText(),'+1');
     assert.equal(await menuCount(),1);
     assert.equal(await badge.evaluate(b=>b.parentElement.id),'team-chat-open');
+    const checkToolbar=async()=>{
+      const spacing=await badge.evaluate(b=>{
+        const chat=b.parentElement.getBoundingClientRect(),archive=document.querySelector('#list-toggle').getBoundingClientRect();
+        const gap=parseFloat(getComputedStyle(document.querySelector('.am-project')).columnGap);
+        return {gap,actual:archive.left-chat.right,aligned:chat.top===archive.top&&chat.height===archive.height,
+          clear:b.hidden||b.getBoundingClientRect().right<=archive.left};
+      });
+      assert.equal(spacing.actual,spacing.gap);
+      assert(spacing.aligned&&spacing.clear);
+    };
+    await checkToolbar();
     assert(await badge.evaluate(b=>{
       const r=b.getBoundingClientRect(),icon=b.parentElement.getBoundingClientRect();
       return r.left>=icon.left&&r.top>=0&&r.right<=window.innerWidth&&r.bottom>icon.top;
@@ -441,6 +452,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#settings-close').click();
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
     assert.equal(await page.locator('#team-chat-open').isVisible(),true);
+    await checkToolbar();
     const beforeBatch=await sounds();
     latest={...latest,seq:4,text:'Скрытый текст'};
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+2');
