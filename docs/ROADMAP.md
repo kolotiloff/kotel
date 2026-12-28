@@ -213,6 +213,8 @@ The owner requested this immediately after T-550, before stage 2.
 
 ## 3. Compare five harnesses
 
+A disposable pair replayed the formats of Kotel Harness, Pi, Codex CLI, OpenCode and Qwen Code for a file read, a shell command and an edit. Live and archived task activity matched. Codex CLI now preserves an observed exit code through the same command pairing. Keep real Windows approval, quoting and matched model timings open.
+
 > Run stage 3 of docs/ROADMAP.md only (T-538, T-492, T-493, T-509, T-510, T-515). Prepare an identical five-harness comparison on fresh tasks. Run Qwen 4 through NInfer on PC-1 only when it is free for tests. Compare each task with its fastest correct result.
 
 **Next comparison (T-538).** Use Qwen 4 35B A3B IQ4_XS through NInfer for all five. Pin model, engine, context, access and tool rules across runs. The [last experiment](reports/2026-12-22-t538-exact-count.md) stopped before linked records or a fresh five-way comparison. Start with those after the stage 2 controls pass. Do not rank incomplete trials as fast successes.
@@ -357,6 +359,8 @@ The owner requested this immediately after T-550, before stage 2.
 **Done when** a native recording on each target produces editable text, cancellation leaves the draft intact, recording resources are released and Mac regression checks pass. A browser simulation alone leaves native acceptance open.
 
 ## 10. Audit and release
+
+The split-store audit reproduced a provider conversation ID accepted in two projects. The computer-wide admission transaction now rejects a conflicting bind, and a continuation with an existing duplicate records one failed outcome before any launch. Check existing unique continuations, concurrent connections and reopened stores before integration.
 
 > Run stage 10 of docs/ROADMAP.md only, against an explicitly identified candidate (T-464, T-515, T-502, T-338, T-446, T-495). Audit the change set, fix confirmed regressions and prepare the release report. Check release authorization before publication. Leave Plastic VCS last.
 
