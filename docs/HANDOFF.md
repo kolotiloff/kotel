@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**28 December 2026 · T-576, D-673.** The owner made automated check performance the first development priority after the 1.0.58 release. Baseline timings and the order of work are in the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks). The current release uses the existing check matrix.
+
 **28 December 2026 · T-575, D-672.** Prepare one public 1.0.58 (359) candidate with the finished fixes. Review the combined GitHub checks and verify all five signed update targets. The candidate includes gateway and task-note recovery, owner/admin/worker chat and skills, project session safety, long Antigravity instructions, Harness history, calendar statistics, native MCP tools, the smaller toolbar gap, the single-layer highlight and the three approved robot cues. T-572 uses project documentation and live tasks in place of saved briefs. Live provider and physical fleet trials remain deferred.
 
 **27 December 2026, T-571.** GitHub's About section and the README link to [kotel.dev](https://kotel.dev/) and the user guides. Both languages were checked over HTTPS. This documentation change needs no app release.

@@ -2987,3 +2987,7 @@ Notifications settings have one task sound switch, enabled by default on each co
 ## D-672 — Release the verified changes together (T-575)
 
 Combine the completed paired recovery, chat, Harness, statistics, task activity, project guidance and sound changes in 1.0.58 (359). Publish the signed artifacts only after the combined GitHub checks and signed update checks on all five targets. Preserve the existing working installations. Provider trials remain separately deferred.
+
+## D-673 — Make automated check performance the next priority (T-576)
+
+After releasing 1.0.58, measure individual test cost and address the longest, least informative waits and repeated runs. Keep effective platform, recovery and signed update coverage. The current release uses the existing check matrix.

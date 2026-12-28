@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**28 December 2026 · T-575.** Finish the exact combined GitHub checks and signed update verification for 1.0.58 (359). Publish after both pass. Then resume [priority 1](#1-fix-work-blocking-bugs) with the remaining historical incidents. Keep live provider and physical fleet checks deferred.
+**28 December 2026 · T-575.** Finish the exact combined GitHub checks and signed update verification for 1.0.58 (359). Publish after both pass. Then start [priority 1](#priority-1-speed-up-automated-checks). Keep live provider and physical fleet checks deferred.
 
 **27 December 2026 · Priority 1 · T-567 and T-570.** [PR #460](https://github.com/kolotiloff/kotel/pull/460) combines gateway recovery and notes in an active run. The [paired fixture](reports/T-567-gateway-reconnect.md#coordinator-note-during-a-gateway-outage-t-570) covers note delivery and reporting across a 48-second interruption. Keep historical stage 1.2 and 1.3 incidents and live acceptance open.
 
@@ -56,6 +56,15 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [ ] Check PC-1's GPU, driver, available memory and disk space against [Meta's requirements](https://github.com/meta-models/muse-inference). The original plan assumed a Linux CUDA package. Recheck supported platforms first. On Windows, verify whether an existing WSL 2 environment can run the server and expose it on loopback. Compatibility is unconfirmed.
 - [ ] If compatible, select the [Muse Glimmer 1.5 30B package](https://github.com/meta-models/muse-inference/blob/main/models.yaml) for the device. The original estimate was about 16.5 GB for CUDA INT4 text weights alone, plus space for the runtime and cache. Check the current size before downloading on PC-1.
 - [ ] Evaluate muse-inference as a local engine with the existing harness selector. Verify discovery, loading on demand, tool calls, cancellation and unloading. Test a fresh read-only task locally and from a paired computer without changing existing model settings.
+
+## Priority 1: Speed up automated checks
+
+**T-576.** Start this work after publishing 1.0.58. The combined [release candidate run](https://github.com/kolotiloff/kotel/actions/runs/52173817528) measured about 25 minutes for `internal/supervisor` on macOS, 23 minutes on Linux, and 9–10 minutes for `internal/core`. The two browser engines ran 62 scenarios serially in about 21 minutes.
+
+- [ ] Collect per-test duration from the existing Go runs. Report the slowest tests and distinguish runner queues, build time, database work, and intentional process or network waits.
+- [ ] Start with the slowest supervisor fixtures. Replace avoidable fixed waits with observable events or test clocks where timing is part of the scenario. Keep native task, cancellation, recovery and update coverage.
+- [ ] Measure running Chromium and WebKit in parallel. Identify genuinely duplicate scenarios and evaluate moving the informational Windows suite to a scheduled run while preserving required Windows checks.
+- [ ] Compare wall time and intermittent failures before and after each change. Keep pre-release signing and native update gates.
 
 ## Start any stage
 
