@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-569 — Expose the Workers room on paired native hosts
+
+The integration review found that native tool discovery dropped `project_chat` while forwarding its instructions. Reuse the local tool definition on the agent host and keep receipt validation on the project computer. The paired Antigravity fixture reproduces the omitted tool on the previous revision and verifies inbox discovery and a threaded reply after the fix.
+
 ## 2026-12-27 — Statistics calendar across clock changes
 
 Codex reproduced the previous day's last hour in the Today filter and duplicate daily totals when a timezone omitted midnight. Added a shared calendar boundary for local statistics, reports and export. The fixtures cover skipped and repeated midnights, a JSON round trip and per-day totals in the receiving store.

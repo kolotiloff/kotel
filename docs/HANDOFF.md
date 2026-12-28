@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**28 December 2026 · T-569.** Paired native workers now receive the fixed `project_chat` definition on the agent host. The project computer still authorizes each operation using the active run receipt. Verify live provider and mixed-version discovery separately.
+
 **27 December 2026 · Statistics calendar.** The daily, weekly and monthly usage periods use actual local calendar boundaries, including a skipped or repeated midnight. Local totals, chart days, export and paired summaries agree at the transition. The existing peer query can still read the boundary without a wire-field change. Keep live provider counters and mixed-version traffic separate from this fixture.
 
 **27 December 2026, T-569, D-666.** `feat/t-569-project-worker-chat` depends on [T-568](https://github.com/kolotiloff/kotel/pull/458). The existing project chat list includes Workers. Paired fixtures verified shared history, owner and coordinator posts, worker replies and per-worker read positions, and rejected access from a different project. Worker tool guidance and the coordinator skill explain how to use the room. The worker MCP fixture exercises a room post through the normal tool entry point. The statistics period switch reserves the layout and shows loading until the selected period arrives. Chromium and WebKit covered all three periods, a failure and recovery on the background refresh. Verify GitHub checks and provider clients on authorized idle computers before release. Leave faster task notes for their own change.
