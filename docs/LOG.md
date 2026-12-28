@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-579 — Plan text-only chat list rows
+
+Recorded the owner's choice to remove the icons from General chat, Discussion, Coordinators and Workers in the left chat list in the next update.
+
 ## 2026-12-28 — T-578 — Record the manual Mac update transfer issue
 
 Recorded the owner's report that manual transfer from a MacBook to a Mac mini fails while the coordinator's request is accepted. Added a comparison of both paths to the roadmap. No update was attempted in recording this report.

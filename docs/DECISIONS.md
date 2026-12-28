@@ -2995,3 +2995,7 @@ After releasing 1.0.58, measure individual test cost and address the longest, le
 ## D-674 — Expose explicit send-now delivery to coordinators (T-577)
 
 Keep queued notes and checkpoint delivery as the default. Add explicit immediate delivery for the running task where the same active-turn mechanism used by the window is available. Preserve the coordinator's current task and network authorization, operation IDs and observable delivery status. Describe both modes in the MCP schema and coordinator skill.
+
+## D-675 — Use text-only room rows in the left chat list (T-579)
+
+In the next update, identify General chat, Discussion, Coordinators and Workers by their names in the left list. Retain the selected row treatment and trailing unread count.

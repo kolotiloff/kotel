@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**28 December 2026 · T-579, D-675.** The owner chose text-only room rows in the left chat list for the next update. The change is queued in the [roadmap](ROADMAP.md#resume-here).
+
 **28 December 2026 · T-578.** The owner reported a manual MacBook-to-Mac mini update transfer failure. The Mac mini accepts the coordinator's update according to the same report. Compare the paths on an isolated pair. The cause, versions and point of failure still need evidence.
 
 **28 December 2026 · T-577, D-674.** The next update should bring the existing owner send-now action to the coordinator. The `note_task` schema currently supports checkpoint delivery only. The roadmap covers MCP exposure, capability checks and the coordinator skill.
