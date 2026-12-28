@@ -581,6 +581,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 ## Done
 
+- T-571 — [Link to the website and user guides from GitHub](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-571-website-links), D-668.
 - T-570 — [Deliver coordinator notes between worker steps](https://github.com/kolotiloff/kotel/pull/460), D-667. The paired fixture confirms that a note sent during a 48-second gateway cut is applied once in the original Antigravity run. Live model trials remain deferred.
 
 - T-567 — [Recover paired tasks after a shared gateway outage](https://github.com/kolotiloff/kotel/pull/460), D-658 through D-664. The isolated pair covered turn recovery, automatic host status, single-task denial and timeout, [502 and 409 isolation](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409), and [early CLI exit diagnostics and byte-exact clarifications](reports/T-567-gateway-reconnect.md#early-cli-exit-and-mcp-history). Historical shared failures and live acceptance remain open under stages 1.2 and 1.3.

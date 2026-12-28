@@ -33,6 +33,10 @@ Codex confirmed the interactive Diff behavior from the installed CLI help and te
 
 Codex reviewed feedback read-only, compared the tagged 1.0.51 and 1.0.57 clients under a controlled response loss, and verified the four-image report with the actual Kotel worker and coordinator MCP on a paired test installation. See [the acceptance record](reports/T-564-paired-antigravity.md).
 
+## 2026-12-27 — T-571 — Website and user guides
+
+Codex updated GitHub's About section and added [links above the README downloads](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-571-website-links). The homepage and both guides returned HTTP 200. Both guides include the server installer and invitation commands.
+
 ## 2026-12-27 — T-562 — Chat and archive spacing
 
 Codex reduced the button gap from 16 to 4 pixels on `fix/t-562-chat-toolbar-spacing`. The chat fixture passed in WebKit and Chromium. Local checks included formatting, module integrity, vet and focused race tests. This change follows the published build.
