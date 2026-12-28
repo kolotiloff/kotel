@@ -77,3 +77,20 @@ Kotel distinguishes a local 502 caused by a transport failure from an explicit H
 | Wrong sequence on one result upload | The host returned HTTP 409 with «Неверный номер запроса» before handing the result to the CLI. | «Компьютер агента не подтвердил порядок сообщений (HTTP 409)» with guidance to check the task before continuing. No report. | Within 903 ms. |
 
 Each duration is measured from releasing the affected task's project command. All 20 tasks recorded one run, one command execution and one command result submission each. The 16 unaffected tasks and the recovered task each had one report. The three terminal failures each had one failure entry. Every CLI process, native session and worker reservation cleared. The local check script passed with focused race tests for error classification, cached replies and sequence checks.
+
+## Paired MCP discovery and long clarifications
+
+The same isolated pair used the Antigravity test CLI and the built Kotel task bridge. The product code matched `a0659569a87912ee7ad08655f82fcd506e64ddcc`. The control used the configured stdio MCP bridge to reach the agent host's real `kotel_task` endpoint. Project file access used only `kotel_task.read_file`.
+
+| Startup condition | Result in task history |
+| --- | --- |
+| The CLI exits cleanly without starting the MCP bridge | `mcp_unconfirmed`. Kotel observed no MCP connection for the task. |
+| The CLI initializes MCP and exits before requesting tools | `mcp_initialized`. Kotel observed initialization but no tool list. |
+| The CLI receives a tool list including `read_task` and exits without calling it | `mcp_tools_listed`. The list was sent but the task was never read. |
+| The CLI exits with a nonzero status before connecting | A generic task failure explains that the agent did not confirm completion through project tools. The history omits the discovery stage. |
+
+Each startup case recorded one failed run, no report and no automatic restart. The valid discovery response included `read_task`, `read_file` and `run_command`.
+
+The test submitted **22,380 UTF-8 bytes** (13,308 characters) through the ordinary owner message action in three cases. It continued a completed task, explicitly continued the task that had failed before its first MCP read, and sent a note while a project command was still running. In every case the second run kept the original task ID and received both the full clarification and the 17,103-byte original assignment. The new instruction began on the first page. Reading all ten pages and following the byte offsets reconstructed the text byte for byte, including its final line and multibyte characters.
+
+The resumed run after the MCP failure produced a valid report on the original task. The run handling the note saw the first run's held draft and saved one final report for the updated task. The local check script passed with focused race tests for task startup, MCP evidence, continuation and pagination. Discovery and pagination in a live provider session, and more specific diagnostics when the CLI exits early with an error, remain open.

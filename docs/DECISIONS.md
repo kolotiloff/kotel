@@ -2918,3 +2918,7 @@ Keep the gateway available and exercise five tasks on one agent host. Revoke the
 ## D-662 — Distinguish paired transport loss, upstream 502 and session conflict (T-567)
 
 Keep the other four sessions active while observing the affected request at the gateway and the resulting task history. Record whether the host accepted the result and whether the project recovered the cached reply. Exercise an explicit remote HTTP 502 separately from a Kotel 502 caused by a broken connection. For HTTP 409, let the host enforce its normal sequence check. Keep historic failure attribution open without matching traces. See [parallel HTTP diagnostics](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409).
+
+## D-663 — Verify paired MCP discovery and all pages of the latest request (T-567)
+
+Use the same isolated pair and its actual task bridge. Check startup without contact, with initialization alone and with a tool list but no successful read. Record the separate early nonzero exit in task history. For a long clarification, follow the server's UTF-8 byte offsets and compare the current run's reassembled text with the original input. See [paired MCP acceptance](reports/T-567-gateway-reconnect.md#paired-mcp-discovery-and-long-clarifications).
