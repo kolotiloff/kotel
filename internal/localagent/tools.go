@@ -65,6 +65,13 @@ type projectChatSink interface {
 	ProjectChat(context.Context, json.RawMessage) (json.RawMessage, error)
 }
 
+// ProjectChatToolDef is the fixed worker room operation shared with native hosts.
+func ProjectChatToolDef() ToolDef {
+	return ToolDef{Type: "function", Function: ToolFunctionDef{
+		Name: adapters.ProjectChatTool, Description: adapters.ProjectChatInstructions, Parameters: json.RawMessage(adapters.ProjectChatSchema),
+	}}
+}
+
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
 	image        *NativeImage
@@ -177,7 +184,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 			defs = append(defs, TaskNotesTool())
 		}
 		if chat, ok := t.Sink.(projectChatSink); ok && chat.HasProjectChat() {
-			defs = append(defs, ToolDef{Type: "function", Function: ToolFunctionDef{Name: adapters.ProjectChatTool, Description: adapters.ProjectChatInstructions, Parameters: json.RawMessage(adapters.ProjectChatSchema)}})
+			defs = append(defs, ProjectChatToolDef())
 		}
 		reportDescription := "Finish the task and send the final report (at most 8 short lines). Ends this run."
 		if t.allowReportAnswer {
