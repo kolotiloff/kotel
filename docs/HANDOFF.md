@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**28 December 2026 · T-578.** The owner reported a manual MacBook-to-Mac mini update transfer failure. The Mac mini accepts the coordinator's update according to the same report. Compare the paths on an isolated pair. The cause, versions and point of failure still need evidence.
+
 **28 December 2026 · T-577, D-674.** The next update should bring the existing owner send-now action to the coordinator. The `note_task` schema currently supports checkpoint delivery only. The roadmap covers MCP exposure, capability checks and the coordinator skill.
 
 **28 December 2026 · T-576, D-673.** The owner made automated check performance the first development priority after the 1.0.58 release. Baseline timings and the order of work are in the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks). The current release uses the existing check matrix.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-578 — Record the manual Mac update transfer issue
+
+Recorded the owner's report that manual transfer from a MacBook to a Mac mini fails while the coordinator's request is accepted. Added a comparison of both paths to the roadmap. No update was attempted in recording this report.
+
 ## 2026-12-28 — T-577 — Plan immediate coordinator notes
 
 The owner requested parity with Send now for workers. Codex verified the current MCP schema, the coordinator skill and the window action. The roadmap records both delivery modes for the next update.

@@ -15,6 +15,8 @@ How to use it:
 
 **T-577 — Let coordinators send a note immediately to a running worker** · D-674. Include in the update after 1.0.58. Expose both checkpoint delivery and explicitly requested active-turn delivery through MCP. Teach the coordinator skill when to use each mode and how to verify the result.
 
+**T-578 — Manual update transfer to a Mac mini fails.** The owner reports that the Mac mini accepts the coordinator's update but the manual transfer from the MacBook fails. Compare the sender paths and receiver result on an isolated pair. See the [roadmap](ROADMAP.md#resume-here).
+
 **T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
 
 **T-572 — Retire stored project briefs** · [#466](https://github.com/kolotiloff/kotel/pull/466) · D-669. Current project instructions and live task state replace the retired brief. Keep archive search and explicit dispatch holds.
