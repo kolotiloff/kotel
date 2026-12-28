@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 — Automatic host status after gateway recovery
+
+Codex added a presence refresh after the first successful inbox request following a gateway failure. [The isolated pair](reports/T-567-gateway-reconnect.md#automatic-host-status-after-reconnect) recovered host status in 1.688 seconds after a 48.033-second cut. A new task completed on the first attempt and the five existing tasks each kept one run and one report. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
 ## 2026-12-27 — T-567 — 48-second gateway acceptance
 
 Codex repeated both gateway cuts for 48 seconds on the isolated pair at `007ec7b5`. [The retest](reports/T-567-gateway-reconnect.md#48-second-acceptance) delivered all five pending command outputs and recovered all five cached reports in separate batches. All ten original tasks recorded one report and one run. A fresh task passed after the fixture refreshed presence.

@@ -2906,3 +2906,7 @@ Verify recovery separately for a reply the agent host has prepared and for a com
 ## D-659 — Confirm the pending turn before delivering a result (T-567)
 
 Keep a one-minute recovery window for interrupted native exchanges. A read-only lookup can return the cached reply or confirm the matching next sequence and expected result while holding the existing session lock. Deliver the original result only after that confirmation. If the original transmission arrives first, the sequence checker rejects the late delivery and the worker reads the accepted reply. Preserve read-only recovery for launch requests. See [the gateway retest](reports/T-567-gateway-reconnect.md#candidate-retest).
+
+## D-660 — Refresh host status on gateway reconnection (T-567)
+
+Ask the existing presence loop for a fresh snapshot once an authenticated inbox request succeeds after a failure on the same connection. Ask again after one network interval to pick up hosts that published after the first snapshot. Use the regular cadence after that. Keep task recovery tied to its existing run and sequence. See [the automatic presence retest](reports/T-567-gateway-reconnect.md#automatic-host-status-after-reconnect).

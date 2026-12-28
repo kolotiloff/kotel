@@ -42,3 +42,13 @@ Two additional batches used both isolated peers at `007ec7b5a44560f8617cb8a116a5
 All five original tasks in each batch were still running just before reconnection. Each of the ten tasks recorded one run, one command execution, one delivery of its command output and one report. Both batches cleared worker reservations and native sessions.
 
 The first batch recovered all in-flight work before the harness tried to queue the next batch. That new submission was refused because the harness's one-time host presence had aged past 45 seconds. The cached-reply run refreshed presence after verifying recovery. A fresh task then completed.
+
+## Automatic host status after reconnect
+
+The earlier fixture published presence once at startup. This run used the normal presence, inbox and task scheduling loops on both isolated clients, with the same gateway and Antigravity test CLI. The worker and MCP bridge ran a build of the candidate. The fixture waited for both clients to learn their paired membership before submitting the five tasks.
+
+The gateway was offline for **48.033 seconds** while the five command results were pending. The host status expired during the cut. After reconnect, the project saw the host available in its window roster in **1.688 seconds**. The first submission of a new task was accepted at **1.693 seconds** and completed through the same agent host. No fixture code published presence, refreshed the roster or ran the scheduler directly.
+
+All five original results reached their own agent sessions once. The reports appeared in their original histories within **3.136 seconds**. The gateway recorded five original launches and one fresh launch. All six tasks kept one run and one report each, and their sessions and reservations cleared.
+
+The ordinary presence loop now wakes after the first successful inbox request following a failed request on the same connection. It takes one more snapshot after a network interval so the roster can include peers that published just after the first snapshot. Normal reporting continues on its existing cadence.

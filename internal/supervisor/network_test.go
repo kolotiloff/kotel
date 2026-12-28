@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -850,6 +853,73 @@ func TestRosterIndependentOfExchange(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("roster stayed stale")
+}
+
+func TestPresenceWakesAfterInboxReconnect(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s, _ := netComputer(t, ctx, "project")
+	gateway, err := broker.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gateway.Close()
+	handler := gateway.Handler()
+	var offline atomic.Bool
+	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if offline.Load() && r.URL.Path == "/v1/inbox" {
+			panic(http.ErrAbortHandler)
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer endpoint.Close()
+	if err := s.server.Connect(ctx, timingInvitation(t, gateway, endpoint), "Project"); err != nil {
+		t.Fatal(err)
+	}
+	n, ok := s.server.Network()
+	if !ok {
+		t.Fatal("missing paired network")
+	}
+	reports := make(chan struct{}, 4)
+	s.server.SetPresence(func() (broker.Presence, error) {
+		select {
+		case reports <- struct{}{}:
+		case <-ctx.Done():
+		}
+		return broker.Presence{}, nil
+	})
+	done := make(chan struct{})
+	go func() { defer close(done); s.server.RunPresence(ctx) }()
+	defer func() { cancel(); <-done }()
+	awaitReport := func() {
+		t.Helper()
+		select {
+		case <-reports:
+		case <-time.After(4 * time.Second):
+			t.Fatal("presence did not publish before its normal interval")
+		}
+	}
+	awaitReport()
+	offline.Store(true)
+	if problem := s.readInbox(ctx, n); problem == "" {
+		t.Fatal("expected the offline inbox request to fail")
+	}
+	offline.Store(false)
+	if problem := s.readInbox(ctx, n); problem != "" {
+		t.Fatal(problem)
+	}
+	awaitReport()
+
+	// A member may publish before its peer. The next eligible exchange asks
+	// for a fresh roster once more, then returns to the normal cadence.
+	s.net.presenceFollowUp = time.Now().Add(-time.Second)
+	if problem := s.readInbox(ctx, n); problem != "" {
+		t.Fatal(problem)
+	}
+	awaitReport()
+	if !s.net.presenceFollowUp.IsZero() {
+		t.Fatal("follow-up was not cleared")
+	}
 }
 
 func TestInitialRosterContact(t *testing.T) {
