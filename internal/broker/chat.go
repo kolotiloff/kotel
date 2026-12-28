@@ -71,6 +71,8 @@ type ChatPost struct {
 	Op             string     `json:"op"`
 }
 type ChatRoom struct {
+	Workers    *ChatRoom        `json:"workers,omitempty"`
+	WorkerKey  string           `json:"workerKey,omitempty"`
 	Sessions   []ChatSession    `json:"sessions,omitempty"`
 	Online     int              `json:"online,omitempty"`
 	ChangedAt  map[string]int64 `json:"changedAt,omitempty"`
@@ -114,9 +116,12 @@ type ChatView struct {
 
 // Only the small, bounded directory is serialized. History is indexed and paged.
 type chatSeat struct {
-	Sessions    map[string]chatSession `json:",omitempty"`
-	LocalKey    string                 `json:",omitempty"`
-	LocalDevice string                 `json:",omitempty"`
+	Workers     map[string]workerChatSeat `json:",omitempty"`
+	WorkerKey   string                    `json:",omitempty"`
+	WorkerRead  int64                     `json:",omitempty"`
+	Sessions    map[string]chatSession    `json:",omitempty"`
+	LocalKey    string                    `json:",omitempty"`
+	LocalDevice string                    `json:",omitempty"`
 	Since, Read int64
 	BoardRead   int64        `json:",omitempty"`
 	Agent       *chatBinding `json:",omitempty"`
@@ -203,16 +208,21 @@ func (q ChatRequest) ValidPost() bool {
 	if q.ReplyTo < 0 || q.Mention != "" && (!boardRoom(q.Room) || !boardRoom(q.Mention)) {
 		return false
 	}
-	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
+	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room) || WorkerChatRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
 }
 func chatAudience(g chatGroup) (ids []string, stamp string) {
+	var audience []string
 	for id, seat := range g.Seats {
 		if seat.Since >= 0 {
 			ids = append(ids, id)
+			if !strings.HasPrefix(id, "w:") {
+				audience = append(audience, id)
+			}
 		}
 	}
 	slices.Sort(ids)
-	return ids, hash(g.ID + "/" + strings.Join(ids, "/"))
+	slices.Sort(audience)
+	return ids, hash(g.ID + "/" + strings.Join(audience, "/"))
 }
 
 func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) (*ChatView, error) {
@@ -348,7 +358,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -390,6 +400,11 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				continue
 			}
 			if g.Origin == d.Person && g.ProjectKey == q.Op || g.Seats[d.Person].LocalDevice == d.ID && g.Seats[d.Person].LocalKey == q.Op {
+				seat := g.Seats[d.Person]
+				if hexKey.MatchString(q.Target) && seat.WorkerKey != q.Target {
+					seat.WorkerKey = q.Target
+					g.Seats[d.Person], changed = seat, true
+				}
 				if team == "" && g.Name != q.Name {
 					book.Groups[i].Name = q.Name
 					changed = true
@@ -408,7 +423,11 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		if e != nil {
 			return nil, e
 		}
-		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, Source: source, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: {Since: last, Read: last}}})
+		seat := chatSeat{Since: last, Read: last}
+		if hexKey.MatchString(q.Target) {
+			seat.WorkerKey = q.Target
+		}
+		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, Source: source, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: seat}})
 		q.Room = id
 		changed = true
 	case "invite":
@@ -482,7 +501,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	var selected chatGroup
 	for _, g := range book.Groups {
-		if g.ID == q.Room || (boardRoom(q.Room) && g.ID == q.Room[2:]) {
+		if g.ID == q.Room || ((boardRoom(q.Room) || WorkerChatRoom(q.Room)) && g.ID == q.Room[2:]) {
 			selected = g
 		}
 	}
@@ -493,10 +512,12 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	parent := selected
 	who := d.Person
 	agent := strings.HasPrefix(q.Action, "agent_")
+	worker := strings.HasPrefix(q.Action, "worker_")
+	workers := WorkerChatRoom(q.Room)
 	board := boardRoom(q.Room)
-	inbox := q.Action == "agent_inbox"
+	inbox := q.Action == "agent_inbox" || q.Action == "worker_inbox"
 	if q.Action == "map_project" || (q.Action == "accept" && q.Op != "") {
-		if board || selected.ID == "all" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || (selected.Origin == d.Person && selected.ProjectKey != "") || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) || (seat.Agent != nil && seat.Agent.Device != d.ID) {
+		if board || workers || selected.ID == "all" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || (selected.Origin == d.Person && selected.ProjectKey != "") || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) || (seat.Agent != nil && seat.Agent.Device != d.ID) {
 			return reject("project")
 		}
 		if seat.LocalKey != "" && seat.LocalKey != q.Op {
@@ -512,16 +533,22 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 		seat.LocalKey, seat.LocalDevice = q.Op, d.ID
+		if hexKey.MatchString(q.Target) {
+			seat.WorkerKey = q.Target
+		}
 		selected.Seats[d.Person] = seat
 		changed = true
 	}
 	if q.Action == "bind" || q.Action == "unbind" {
-		if selected.Source != source || selected.ID == "all" || board || (seat.Agent != nil && seat.Agent.Device != d.ID) || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) {
+		if selected.Source != source || selected.ID == "all" || board || workers || (seat.Agent != nil && seat.Agent.Device != d.ID) || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) {
 			return reject("permission")
 		}
 		if q.Action == "bind" {
 			if !hexKey.MatchString(q.Link) || q.Op == "" || !(selected.Origin == d.Person && selected.ProjectKey == q.Op || seat.LocalKey == q.Op && seat.LocalDevice == d.ID) {
 				return reject("invalid")
+			}
+			if hexKey.MatchString(q.Target) {
+				seat.WorkerKey = q.Target
 			}
 			switch {
 			case seat.Agent == nil:
@@ -539,14 +566,14 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 						return nil, e
 					}
 				}
-				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Agent.Read, ChangedAt: now, InheritedThrough: last}
+				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Agent.Read, WorkerRead: seat.Agent.WorkerRead, ChangedAt: now, InheritedThrough: last}
 			}
 		} else {
 			if q.Op != "" {
 				if seat.LocalKey != q.Op || seat.LocalDevice != d.ID {
 					return reject("project")
 				}
-				seat.LocalDevice, seat.LocalKey = "", ""
+				seat.LocalDevice, seat.LocalKey, seat.WorkerKey = "", "", ""
 			}
 			seat.Agent = nil
 		}
@@ -554,7 +581,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		changed = true
 	}
 	if agent {
-		if selected.Source != source || !board || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
+		if selected.Source != source || (!board && !workers) || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
 			return reject("permission")
 		}
 		// Presence comes from this coordinator's authenticated activity,
@@ -571,6 +598,31 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		if inbox {
 			q.Action = "history"
 		}
+	}
+	if worker {
+		if !workers || q.Target == "" || q.Target != seat.WorkerKey || !workerChatID(q.Link) || !validDeviceName(q.Name) {
+			return reject("permission")
+		}
+		who = q.Link
+		allowed, touched := touchChatWorker(&seat, d.ID, source, who, q.Name, now)
+		if !allowed {
+			return reject("permission")
+		}
+		parent.Seats[d.Person] = seat
+		if touched {
+			if err := saveTeamValue(tx, "chat_book", book); err != nil {
+				return nil, err
+			}
+		}
+		v.Self = who
+		q.Action = strings.TrimPrefix(q.Action, "worker_")
+		if inbox {
+			q.Action = "history"
+		}
+	}
+	if workers {
+		selected = workerGroup(parent, now)
+		seat = selected.Seats[who]
 	}
 	if board {
 		if selected.ID == "all" {
@@ -608,7 +660,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			v.Recorded = true
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
-		} else if _, current := chatAudience(selected); current != q.Audience || (team == "" && len(selected.Seats) < 2) {
+		} else if _, current := chatAudience(selected); current != q.Audience || (team == "" && !workers && len(selected.Seats) < 2) {
 			return reject("audience")
 		} else {
 			if q.Mention != "" {
@@ -642,7 +694,11 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 					return reject("images_full")
 				}
 			}
-			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, boardName(book, who), q.Op, q.Audience, q.Text, now)
+			name := boardName(book, who)
+			if worker {
+				name = q.Name + " («" + book.People[d.Person] + "»)"
+			}
+			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, name, q.Op, q.Audience, q.Text, now)
 			if err != nil {
 				return nil, err
 			}
@@ -681,6 +737,20 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			parent.Seats[d.Person] = member
 		}
+		if workers {
+			member := parent.Seats[d.Person]
+			switch {
+			case worker:
+				r := member.Workers[who]
+				r.Read = q.Read
+				member.Workers[who] = r
+			case agent:
+				member.Agent.WorkerRead = q.Read
+			default:
+				member.WorkerRead = q.Read
+			}
+			parent.Seats[d.Person] = member
+		}
 		changed = true
 	}
 	if changed {
@@ -688,17 +758,24 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return nil, err
 		}
 	}
-	if agent {
+	if agent || worker {
 		r, e := roomSummary(tx, selected, who)
 		if e != nil {
 			return nil, e
 		}
 		v.Rooms = []ChatRoom{r}
-		if v.Rooms[0].Sessions, e = sessionDirectory(tx, parent, d.Person, who, now); e != nil {
-			return nil, e
+		if board {
+			if v.Rooms[0].Sessions, e = sessionDirectory(tx, parent, d.Person, who, now); e != nil {
+				return nil, e
+			}
+			workerSummary, e := roomSummary(tx, workerGroup(parent, now), who)
+			if e != nil {
+				return nil, e
+			}
+			v.Rooms[0].Workers = &workerSummary
 		}
 		for _, id := range r.People {
-			v.People = append(v.People, ChatPerson{ID: id, Name: boardName(book, id)})
+			v.People = append(v.People, ChatPerson{ID: id, Name: projectChatName(book, parent, id)})
 		}
 	} else {
 		for k, item := range book.Devices {
@@ -727,6 +804,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			r.Mapped = r.ProjectKey != "" || s.LocalKey != "" || s.Agent != nil
 			if !r.Invited {
+				r.WorkerKey = s.WorkerKey
 				r.People, r.Audience = chatAudience(g)
 				for id, seat := range g.Seats {
 					if seat.InvitedBy == d.Person {
@@ -764,6 +842,16 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 						}
 					}
 					r.Board = &board
+					workerRoom, e := roomSummary(tx, workerGroup(g, now), d.Person)
+					if e != nil {
+						return nil, e
+					}
+					for _, id := range workerRoom.People {
+						if workerChatID(id) {
+							v.People = append(v.People, ChatPerson{ID: id, Name: projectChatName(book, g, id)})
+						}
+					}
+					r.Workers = &workerRoom
 				}
 			}
 			v.Rooms = append(v.Rooms, r)
@@ -774,7 +862,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	// A desktop read acknowledgment only needs updated counters. Sending
 	// the latest page here would fetch unrelated posts during scrollback.
-	if q.Action == "read" && !agent {
+	if q.Action == "read" && !agent && !worker {
 		v.Room = q.Room
 		return v, nil
 	}
@@ -785,13 +873,13 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		// Timeline notices are for people only. They must never wake a
 		// coordinator or look like an incoming question.
 		filter := ""
-		if agent {
+		if agent || worker {
 			filter = ordinaryPost
 		}
 		// Desktop jumps and unread opens seek within the current membership.
 		// Fetch eight rows of context at most, regardless of distance.
 		forward := false
-		if !agent && q.Action == "history" && q.Before == 0 {
+		if !agent && !worker && q.Action == "history" && q.Before == 0 {
 			anchor := q.Seq
 			if q.FromUnread && anchor == 0 {
 				e = tx.QueryRow("SELECT seq FROM chat_posts WHERE room=? AND seq>? AND author<>?"+ordinaryPost+" ORDER BY seq LIMIT 1", q.Room, max(seat.Since, seat.Read), who).Scan(&v.FirstUnread)
@@ -849,6 +937,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 					if id != p.Author && reader.Since >= 0 && reader.Since < p.Seq && reader.Read >= p.Seq {
 						p.ReadBy++
 					}
+				}
+				if workers {
+					p.ReadBy += offlineWorkerReaders(parent, p, now)
 				}
 			}
 			v.Posts = append(v.Posts, p)

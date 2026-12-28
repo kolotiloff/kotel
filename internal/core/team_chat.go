@@ -3,6 +3,7 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
@@ -195,6 +196,7 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 }
 
 type CoordinationRequest struct {
+	Room     string `json:"room,omitempty"`
 	Thread   string `json:"thread,omitempty"`
 	Mention  string `json:"mention,omitempty"`
 	Seq      int64  `json:"seq,omitempty"`
@@ -205,6 +207,28 @@ type CoordinationRequest struct {
 	Before   int64  `json:"before,omitempty"`
 	Read     int64  `json:"through,omitempty"`
 	Reply    int64  `json:"reply_to,omitempty"`
+}
+
+type WorkerChatAssignment struct {
+	Task, Project, Provider, Origin, Broker string
+}
+
+// WorkerChatAssignment resolves the project from the active run. The tool
+// caller supplies neither a project name nor a room ID.
+func (s *Store) WorkerChatAssignment(run, receipt string) (WorkerChatAssignment, error) {
+	var a WorkerChatAssignment
+	store, err := s.storeForRun(run)
+	if err != nil {
+		return a, err
+	}
+	err = store.db.QueryRow(`SELECT t.id,t.project,t.provider,COALESCE(t.origin_peer,''),COALESCE(t.origin_broker,'')
+ FROM task_runs r JOIN tasks t ON t.id=r.task_id
+ WHERE r.id=? AND r.receipt=? AND r.receipt<>'' AND r.state='running' AND r.identity_bound=1
+ AND t.cancel_requested=0 AND COALESCE(r.disposition,'')=''`, run, receipt).Scan(&a.Task, &a.Project, &a.Provider, &a.Origin, &a.Broker)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, ErrRejected
+	}
+	return a, err
 }
 
 type AdministratorSessionRequest struct {

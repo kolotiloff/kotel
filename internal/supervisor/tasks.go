@@ -281,6 +281,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			spec.CoordinatorDB = machineDB
 		}
 	}
+	if spec.CoordinatorDB == "" {
+		spec.WorkerRoot = s.root
+	}
 	if splitAgent != "" || apiHost != "" {
 		// The complete cloud selector is already frozen in the worker snapshot.
 		spec.Model = ""

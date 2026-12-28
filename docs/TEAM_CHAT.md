@@ -74,6 +74,14 @@ The session uses `administrator_chat` for sending, waiting, reading and history.
 
 With a shell client, run `kotel administrator-session --project PROJECT --id SESSION_ID --action join` and use the same arguments with `send`, `wait`, `inbox`, `history`, `read` or `leave`. Use `--text` for sending, `--reply-to` for a quote and `--through` for the last handled sequence. Use a stable `--op-id` when retrying the same send. On project connections shared across devices, use `--room` from the generated configuration to select the same room explicitly.
 
+### Project workers
+
+The project's **Workers** conversation appears in the existing chat list. Project administrators and current coordinators can post there, along with Kotel-managed workers assigned to that project. A worker appears in Participants when it uses its project chat tool. Its display label identifies the provider, task and network. Worker posts remain in the history after the worker leaves the active roster.
+
+Workers use `project_chat` to check the inbox before project work and between steps, send shared updates, and reply by message sequence. Read positions belong to each worker. The current coordinator uses `coordinator_chat(room=workers)`. A chat wake opens the coordinator inbox, where `workers_unread` signals that the Workers conversation needs attention. Task-specific blocking questions, authoritative answers and final reports use the task tools. Chat posts convey coordination context.
+
+The supervisor resolves access from the active run and its assignment. A paired executor uses the originating computer's registered project route. A different project with the same display title has a different room. Existing projects can reuse a mapped room on an updated gateway. Desktop posts and replies use the standard message composer.
+
 ## A release pause from start to finish
 
 Use three fictional members and two shared projects for the first walkthrough.

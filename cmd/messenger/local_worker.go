@@ -14,15 +14,23 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 )
 
 type storeTaskSink struct {
-	store   *core.Store
-	run     string
-	receipt string
+	workerRoot string
+	store      *core.Store
+	run        string
+	receipt    string
+}
+
+func (s *storeTaskSink) HasProjectChat() bool { return s.workerRoot != "" }
+
+func (s *storeTaskSink) ProjectChat(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+	return control.CallProjectWorkerChat(ctx, s.workerRoot, s.run, s.receipt, args)
 }
 
 func (s *storeTaskSink) SteerPending() bool {
@@ -131,9 +139,11 @@ func runLocalWorker(args []string) error {
 	waitSession := fs.Bool("wait-session", false, "wait for supervisor session acknowledgement on stdin")
 	var resume, fullAccess, ownerChat, messengerOnly, readOnly, allowTextCalls, benchmark bool
 	var effort string
+	var workerRoot string
 
 	fs.StringVar(&dbPath, "db", "", "path to Kotel SQLite database")
 	fs.StringVar(&machineDBPath, "machine-db", "", "optional machine-level Kotel SQLite database for local snapshots")
+	fs.StringVar(&workerRoot, "worker-root", "", "Kotel data directory for project chat")
 	fs.StringVar(&runID, "run", "", "task run ID")
 	fs.StringVar(&receipt, "receipt", "", "task run receipt")
 	fs.StringVar(&sessionID, "session", "", "session ID")
@@ -171,7 +181,7 @@ func runLocalWorker(args []string) error {
 
 		snap = cfg.Snapshot
 		dust := localagent.IsDustModel(snap.EffectiveModel())
-		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
+		sink = &storeTaskSink{store: store, run: runID, receipt: receipt, workerRoot: workerRoot}
 		if !dust && !strings.HasPrefix(snap.Agent.ID, "team-project-") && snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
 			if err := store.EnableLocalSteer(runID, receipt); err != nil {
 				return err

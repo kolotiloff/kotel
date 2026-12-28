@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
@@ -35,6 +36,11 @@ type TaskSink interface {
 	Report(text, changes, tests string, files, images []string) error
 	Ask(text string) error
 	AskOwner(text string) error
+}
+
+type projectChatSink interface {
+	HasProjectChat() bool
+	ProjectChat(context.Context, json.RawMessage) (json.RawMessage, error)
 }
 
 // ToolOutcome is the result of executing one tool call.
@@ -145,6 +151,9 @@ func (t *Toolbox) Definitions() []ToolDef {
 				},
 			},
 		)
+		if chat, ok := t.Sink.(projectChatSink); ok && chat.HasProjectChat() {
+			defs = append(defs, ToolDef{Type: "function", Function: ToolFunctionDef{Name: adapters.ProjectChatTool, Description: adapters.ProjectChatInstructions, Parameters: json.RawMessage(adapters.ProjectChatSchema)}})
+		}
 		reportDescription := "Finish the task and send the final report (at most 8 short lines). Ends this run."
 		if t.allowReportAnswer {
 			defs = append(defs, ToolDef{Type: "function", Function: ToolFunctionDef{
@@ -300,6 +309,15 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 		}
 	}
 	switch name {
+	case adapters.ProjectChatTool:
+		if chat, ok := t.Sink.(projectChatSink); ok && chat.HasProjectChat() {
+			data, err := chat.ProjectChat(ctx, json.RawMessage(tc.Function.Arguments))
+			if err != nil {
+				return ToolOutcome{IsError: true, Output: err.Error()}
+			}
+			return ToolOutcome{Output: string(data)}
+		}
+		return ToolOutcome{IsError: true, Output: "Project chat is unavailable for this run"}
 	case "read_task":
 		return t.execReadTask(tc.Function.Arguments)
 	case "report_answer":
@@ -335,7 +353,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 
 func isKotelOp(name string) bool {
 	switch name {
-	case "read_task", "report", "report_answer", "ask", "ask_owner":
+	case "read_task", "report", "report_answer", "ask", "ask_owner", adapters.ProjectChatTool:
 		return true
 	default:
 		return false

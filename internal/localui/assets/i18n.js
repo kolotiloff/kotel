@@ -76,6 +76,7 @@ window.kotelSettingsReady=(async()=>{
   'Список чатов':'Chat list',
   'Обсуждение':'Discussion',
   'Координаторы':'Coordinators',
+  'Воркеры':'Workers',
   'Администратор сети «{name}»':'Administrator of network “{name}”',
   'Сессия администратора':'Administrator session',
   'Переписка':'Conversation',

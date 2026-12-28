@@ -79,7 +79,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if s.server == nil || json.Unmarshal(payload, &q) != nil {
 		return nil, core.ErrRejected
 	}
-	if strings.HasPrefix(q.Action, "agent_") || strings.HasPrefix(q.Action, "session_") {
+	if strings.HasPrefix(q.Action, "agent_") || strings.HasPrefix(q.Action, "session_") || strings.HasPrefix(q.Action, "worker_") {
 		if q.Action == "session_config" {
 			return s.administratorSessionConfig(q.Room)
 		}
@@ -122,6 +122,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 					return nil, core.ErrRejected
 				}
 				q.Name = p.Name
+				q.Target = s.workerProjectKey(p.Local)
 				break
 			}
 		}

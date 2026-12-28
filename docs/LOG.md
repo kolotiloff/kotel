@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-569 — Project workers and statistics
+
+Codex added the Workers conversation, authenticated task assignment routing, worker and coordinator instructions, and explicit loading and failure states for statistics period changes. A paired fixture exercised the shared project conversation and a second project's isolation. WebKit exercised opening and posting in the existing drawer and changing periods with slow and failed responses. Live provider and rollout checks remain open.
+
 ## 2026-12-27 — T-568 — Administrator sessions
 
 Codex added external MCP and CLI sessions to the project coordinator roster. A session, the current coordinator and the local administrator can exchange replies within its thread. Isolated command and gateway checks exercised registration, wake routing, reconnection and network isolation. WebKit exercised opening a thread from the roster and sending an administrator reply.

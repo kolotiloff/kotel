@@ -2902,3 +2902,9 @@ Send only the optional timestamp alongside the existing state in shared summarie
 ## D-665 — External administrator sessions in a project (T-568)
 
 Register each external MCP or CLI session in an existing project room under the authenticated local network member. Use a separate thread for each session with independent read positions for the session, the human administrator and the current coordinator. An explicit stable session ID allows a reconnect to resume the same thread. Keep session names and client labels for display only. Chat messages from the session confer no owner authority. Managed task receipts and task questions remain scoped to their tasks.
+
+## D-666 — Project worker conversation and statistics period feedback (T-569)
+
+Use one Workers room per mapped project in the existing chat directory. Administrators, current coordinators and active managed workers can read and post there. Resolve a worker from its active run receipt and assignment. Match a paired assignment against the assigning peer's project route. Persist read positions separately for workers, coordinators and people. The worker room uses its own history and operation IDs with the existing task question and report workflow.
+
+On a statistics period change, show loading feedback and wait for a snapshot scoped to that period before showing figures. Preserve the last model choices during the request. Superseded requests cannot render their results or errors. Surface failures in the selected tab.

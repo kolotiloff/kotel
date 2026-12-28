@@ -1,0 +1,132 @@
+package supervisor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+)
+
+func (s *Supervisor) workerProjectKey(project string) string {
+	net, _ := s.server.Network()
+	return broker.WorkerProjectKey(net.Self, project)
+}
+
+func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string, payload json.RawMessage) (any, error) {
+	var a core.CoordinationRequest
+	if s.server == nil || json.Unmarshal(payload, &a) != nil || a.Room != "" || a.Thread != "" || a.Mention != "" {
+		return nil, core.ErrRejected
+	}
+	assignment, err := s.store.WorkerChatAssignment(run, receipt)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
+	defer cancel()
+	view, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err == nil && view.State == "standalone" {
+		view, err = s.openChat(ctx)
+	}
+	if err != nil || view.State != "active" {
+		return nil, errors.New("Чат воркеров недоступен. Администратор может открыть чат проекта в Котле")
+	}
+	key, room, err := s.workerChatRoom(ctx, view, assignment)
+	if err != nil {
+		return nil, err
+	}
+	label := "Воркер " + adapters.ProviderTitle(assignment.Provider)
+	if id, ok := strings.CutPrefix(assignment.Task, "task-"); ok && len(id) >= 6 {
+		label += " #" + id[:6]
+	}
+	q := broker.ChatRequest{Action: "worker_" + a.Action, Scope: view.Scope, Self: view.Self, Room: room.ID,
+		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}
+	switch a.Action {
+	case "inbox":
+	case "history":
+		q.Before = a.Before
+	case "read":
+		if a.Read <= 0 {
+			return nil, core.ErrRejected
+		}
+		q.Read = a.Read
+	case "send":
+		if strings.TrimSpace(a.Op) == "" || len(a.Op) > 128 || strings.TrimSpace(a.Text) == "" || len(a.Text) > 4096 || a.Reply < 0 {
+			return nil, core.ErrRejected
+		}
+		q.Op, q.Text, q.ReplyTo = sessionOperation(q.Room, a.Op), a.Text, a.Reply
+	default:
+		return nil, core.ErrRejected
+	}
+	v, err := s.chatExchange(ctx, q)
+	if err != nil || v.State != "active" {
+		return nil, errors.New("Чат воркеров недоступен. Перед повторной отправкой проверьте историю")
+	}
+	if a.Action == "send" {
+		return map[string]bool{"recorded": v.Recorded}, nil
+	}
+	if len(v.Rooms) != 1 || v.Rooms[0].ID != q.Room {
+		return nil, core.ErrRejected
+	}
+	r := v.Rooms[0]
+	for i := range v.Posts {
+		p := &v.Posts[i]
+		p.CoordinatorIdentity = projectWorkerRole(p.Author)
+	}
+	return map[string]any{"self": v.Self, "project": assignment.Project, "unread": r.Unread, "through": r.Read, "messages": v.Posts, "more": v.More}, nil
+}
+
+func projectWorkerRole(id string) *broker.CoordinatorIdentity {
+	if broker.WorkerChatRoom(id) {
+		return &broker.CoordinatorIdentity{Role: "worker"}
+	}
+	if person, coordinator := strings.CutPrefix(id, "c:"); coordinator {
+		return &broker.CoordinatorIdentity{Role: "coordinator", Network: person}
+	}
+	return &broker.CoordinatorIdentity{Role: "owner", Network: id}
+}
+
+func (s *Supervisor) workerChatRoom(ctx context.Context, view *broker.ChatView, assignment core.WorkerChatAssignment) (string, *broker.ChatRoom, error) {
+	net, paired := s.server.Network()
+	if assignment.Origin != "" && !strings.HasPrefix(assignment.Broker, "team:") {
+		if !paired || assignment.Broker != net.BrokerID {
+			return "", nil, core.ErrRejected
+		}
+		key := broker.WorkerProjectKey(assignment.Origin, assignment.Project)
+		for _, r := range view.Rooms {
+			if r.WorkerKey == key && !r.Invited && r.Workers != nil {
+				return key, r.Workers, nil
+			}
+		}
+		return "", nil, errors.New("Координатору нужно открыть чат проекта на компьютере, который назначил задачу")
+	}
+	projects, err := s.store.ChatProjects()
+	if err != nil {
+		return "", nil, err
+	}
+	for _, p := range projects {
+		if p.Local != assignment.Project {
+			continue
+		}
+		key := s.workerProjectKey(p.Local)
+		for _, r := range view.Rooms {
+			if r.ProjectKey == p.Key && r.WorkerKey == key && !r.Invited && r.Workers != nil {
+				return key, r.Workers, nil
+			}
+		}
+		v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: view.Scope, Self: view.Self, Op: p.Key, Name: p.Name, Target: key})
+		if err == nil && v.State == "active" {
+			for _, r := range v.Rooms {
+				if r.ID == v.Room && r.WorkerKey == key && r.Workers != nil {
+					return key, r.Workers, nil
+				}
+			}
+		}
+		break
+	}
+	return "", nil, errors.New("Чат воркеров этого проекта недоступен")
+}

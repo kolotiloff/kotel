@@ -40,11 +40,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
             board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal',
-              sessions:entry==='solo'?[{id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}]:[]}});
+              sessions:entry==='solo'?[{id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}]:[]},
+            ...(entry==='solo'?{workers:{id:'w:work',name:'Котёл',people:['a','c:a','w:editor'],unread:0,audience:'workers'}}:{})});
           const posts=data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:
-            data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:[];
+            data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:
+            data.room==='w:work'?[{author:'w:editor',name:'Воркер Codex #a12b34',text:'Проверяю сборку.',seq:3,at:1700000000}]:[];
           return send({ok:true,result:{state:'active',self:'a',scope,team,networkName,local,device:'a1',rooms,
-            people:[{id:'a',name:networkName}],room:data.action==='open_project'?'work':data.room,
+            people:[{id:'a',name:networkName},...(entry==='solo'?[{id:'w:editor',name:'Воркер Codex #a12b34'}]:[])],room:data.action==='open_project'?'work':data.room,
             projects:entry==='solo'&&!selected?[{name:'Котёл',key:'key'},{name:'Радио',key:'key2'}]:[],
             posts}});
         }
@@ -746,7 +748,18 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
           assert.equal(sent.at(-1).room,'c:work');
           await chat.getByRole('button',{name:'Все проекты'}).click();
-          await row.waitFor();
+          if(entry==='solo'){
+            await chat.locator('[data-room="w:work"]').click();
+            await chat.getByText('Проверяю сборку.').waitFor();
+            await chat.getByText('Воркер Codex #a12b34',{exact:true}).waitFor();
+            await input.fill('Спасибо за проверку!');
+            await input.press('Enter');
+            await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+            assert.equal(sent.at(-1).room,'w:work');
+            await capture('workers');
+          }else{
+            await row.waitFor();
+          }
         }
       }
       assert.equal(actions.filter(a=>a==='open').length,1);

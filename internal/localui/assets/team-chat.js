@@ -226,13 +226,13 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const p=r.latest;
       if(!p||p.seq<=(seen.get(r.id)||0))continue;
       seen.set(r.id,p.seq);
-      if((r.parent&&!pref('coordinators'))||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
+      if((r.parent&&!r.workerRoom&&!pref('coordinators'))||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
       if(scope&&scope===soundScope&&p.author!==view.self)ring=true;
       if(!pref('alerts'))continue;
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.workerRoom?', '+tr('Воркеры'):r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -428,7 +428,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   input.setAttribute('aria-controls',menu.id);
   input.setAttribute('aria-autocomplete','list');
   function mentionToken(){
-    if(!current()?.parent||input.selectionStart!==input.selectionEnd)return null;
+    if(!current()?.parent||current().workerRoom||current().session||input.selectionStart!==input.selectionEnd)return null;
     const end=input.selectionStart,part=input.value.slice(0,end).match(/(?:^|\s)@([^\s@]*)$/u);
     return part?{start:end-part[1].length-1,end,query:part[1].toLowerCase()}:null;
   }
@@ -635,7 +635,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
         if(!r.board)return [r];
         r.board.parent=r.id;
         const sessions=(r.board.sessions||[]).map(s=>({...s,session:true,parent:r.id,people:[],bound:true}));
-        return [r,r.board,...sessions];
+        const workers=r.workers?{...r.workers,workerRoom:true,parent:r.id,bound:true}:null;
+        return [r,r.board,...sessions,...(workers?[workers]:[])];
       });
       prunePreviews(next);
       if(paused&&next.state==='active'&&next.scope===view?.scope&&next.self===view?.self){
@@ -692,7 +693,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   function sender(id,r,fallback){
     const name=person(id)||fallback;
-    if(view.local||!r?.parent||id.startsWith('c:')||id.startsWith('s:'))return name;
+    if(view.local||!r?.parent||id.startsWith('c:')||id.startsWith('s:')||id.startsWith('w:'))return name;
     return tr('Администратор сети «{name}»').replace('{name}',()=>name);
   }
   function roomLabel(r){
@@ -738,7 +739,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       view?.team?tr('Команда «{name}»').replace('{name}',()=>view.team):label;
     const heading=on?tr('Участники'):project?roomLabel(project):listing&&!view?.local?team:home;
     if(title.textContent!==heading){title.textContent=heading;title.removeAttribute('title');}
-    const topic=project?.session?project.name:project&&!view.local?(project.parent?tr('Координаторы'):tr('Обсуждение')):'';
+    const topic=project?.session?project.name:project?.workerRoom?tr('Воркеры'):project&&!view.local?(project.parent?tr('Координаторы'):tr('Обсуждение')):'';
     if(subtitle.textContent!==topic){subtitle.textContent=topic;subtitle.hidden=!topic;}
     const context=topic?heading+', '+topic:heading;
     if(feed.getAttribute('aria-label')!==context)feed.setAttribute('aria-label',context);
@@ -814,7 +815,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       roster.append(row);
     }
     const project=r.parent?view.rooms.find(p=>p.id===r.parent):r;
-    if(r.parent&&!r.session){
+    if(r.parent&&!r.session&&!r.workerRoom){
       for(const session of r.sessions||[]){
         const row=el('div',undefined,'am-team-row am-team-person am-team-session');
         const info=el('div'), label=el('span',session.name,'am-team-person-name');
@@ -1016,10 +1017,12 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(!search.hidden&&!roomName(r).toLocaleLowerCase().includes(query))continue;
       const name=roomName(r);
       const sessionUnread=(r.board?.sessions||[]).reduce((n,s)=>n+s.unread,0);
-      if(!view.local&&r.board&&!r.invited){
+      if(r.board&&!r.invited&&(!view.local||r.workers)){
         list.append(el('h4',name,'am-team-project-name'));
-        channel(r,tr('Обсуждение'),trigger.querySelector('svg').cloneNode(true),name);
+        if(!view.local)channel(r,tr('Обсуждение'),trigger.querySelector('svg').cloneNode(true),name);
         channel({...r.board,unread:(r.board.unread||0)+sessionUnread},tr('Координаторы'),'@',name);
+        const workers=view.rooms.find(item=>item.workerRoom&&item.parent===r.id);
+        if(workers)channel(workers,tr('Воркеры'),members.querySelector('svg').cloneNode(true),name);
         continue;
       }
       const row=button('',()=>{
@@ -1245,7 +1248,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     attach.disabled=busy||!!preparation||pictures.length>=4;
     send.disabled=dictating||(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
-  function unresolved(){return !view.local&&current()?.parent&&/(?:^|\s)@/u.test(input.value);}
+  function unresolved(){return !view.local&&current()?.parent&&!current().workerRoom&&!current().session&&/(?:^|\s)@/u.test(input.value);}
   input.oninput=()=>{
     typingUntil=input.value.trim()?Date.now()+4500:0;
     saveDraft();suggest();updateSend();
