@@ -743,7 +743,9 @@ stepLoop:
 			if ctx.Err() != nil {
 				failure = "cancelled"
 			}
-			return failed(step, failure, err)
+			result, err := failed(step, failure, err)
+			result.StreamTimedOut = turnRes.interruptedStream && errors.Is(ctx.Err(), context.DeadlineExceeded)
+			return result, err
 		}
 
 		lastPromptTokens = turnRes.Usage.PromptTokens

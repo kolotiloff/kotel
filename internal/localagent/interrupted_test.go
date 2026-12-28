@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -51,6 +52,58 @@ func TestRunKeepsInterruptedUsage(t *testing.T) {
 	res, err := Run(context.Background(), opts)
 	if err == nil || res.Completed || res.Failure != "provider_error" || res.Usage.PromptTokens != 11 || res.Usage.CompletionTokens != 3 || telemetry == nil || telemetry.Calls != 1 || telemetry.ContextUsed != 0 || telemetry.Breakdown != nil || telemetry.RunSteps != 1 {
 		t.Fatalf("%+v %+v %v", res, telemetry, err)
+	}
+}
+
+func TestRunReportsDeadlineDuringModelOutput(t *testing.T) {
+	const waiting = `{"choices":[{"delta":{"role":"assistant"}}],"usage":{"prompt_tokens":11,"completion_tokens":0}}`
+	const started = `{"choices":[{"delta":{"content":"draft"}}],"usage":{"prompt_tokens":11,"completion_tokens":1}}`
+	for _, tc := range []struct {
+		name, chunk string
+		cancel      bool
+	}{
+		{name: "before first token", chunk: waiting},
+		{name: "after first token", chunk: started},
+		{name: "cancelled after first token", chunk: started, cancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: "+tc.chunk+"\n\n")
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			ep := EndpointConfig{BaseURL: server.URL, Model: "test"}
+			var sawToken bool
+			result, err := Run(ctx, RunOptions{
+				Workspace: t.TempDir(), InitialUser: "Submit the file.", Benchmark: true, BenchmarkAnswerFile: true,
+				Client: NewOpenAIClient(ep), Snapshot: NewTaskSnapshot(AgentConfig{}, ep),
+				Emit: func(e Event) {
+					if e.Type == "text_delta" {
+						sawToken = true
+						if tc.cancel {
+							cancel()
+						}
+					}
+				},
+			})
+			var stopErr error = context.DeadlineExceeded
+			var outputTokens int64
+			if tc.cancel {
+				stopErr = context.Canceled
+			}
+			if tc.chunk == started {
+				outputTokens = 1
+			}
+			if !errors.Is(err, stopErr) || result.Failure != "cancelled" || result.Completed || result.FinalText != "" ||
+				result.Steps != 1 || result.Usage.PromptTokens != 11 || result.Usage.CompletionTokens != outputTokens ||
+				sawToken != (tc.chunk == started) || result.StreamTimedOut != (tc.chunk == started && !tc.cancel) {
+				t.Fatalf("unexpected result %+v, saw token %t, error %v", result, sawToken, err)
+			}
+		})
 	}
 }
 
