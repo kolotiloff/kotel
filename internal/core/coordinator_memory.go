@@ -9,25 +9,6 @@ import (
 	"unicode"
 )
 
-// Coordinator memory (Stage 1A) and machine holds (Group B).
-//
-// project_context stores a compact 1-screen project brief keyed by project,
-// with strict caps so it never bloats.
-// task_archive_meta + task_archive_fts store compact structured summaries of
-// finished/archived tasks searchable via FTS5.
-// machine_holds stores per-computer dispatch holds ("none", "after_current",
-// "paused") and tags on the computer-level database.
-
-const projectContextSchema = `
-CREATE TABLE IF NOT EXISTS project_context (
-    project TEXT PRIMARY KEY,
-    payload TEXT NOT NULL DEFAULT '{}',
-    version INTEGER NOT NULL DEFAULT 0,
-    events_since_update INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL DEFAULT ''
-);
-`
-
 const taskArchiveSchema = `
 CREATE TABLE IF NOT EXISTS task_archive_meta (
     task_id TEXT PRIMARY KEY,
@@ -67,15 +48,6 @@ CREATE TABLE IF NOT EXISTS machine_holds (
 `
 
 const (
-	MaxProjectContextText     = 500
-	MaxProjectContextListItem = 200
-	MaxOwnerAgreements        = 20
-	MaxMachineRules           = 30
-	MaxMachineRuleKey         = 80
-	MaxActiveHolds            = 10
-	MaxBlockers               = 10
-	MaxNextSteps              = 10
-
 	MaxMachineReason = 300
 	MaxMachineTags   = 15
 	MaxMachineTagLen = 50
@@ -87,45 +59,6 @@ const (
 	DefaultArchiveSearchLimit = 10
 	MaxArchiveSearchLimit     = 50
 )
-
-// ProjectContext is a bounded, 1-screen memory record for a project.
-type ProjectContext struct {
-	Project           string            `json:"project"`
-	Goal              string            `json:"goal,omitempty"`
-	CurrentFocus      string            `json:"current_focus,omitempty"`
-	OwnerAgreements   []string          `json:"owner_agreements,omitempty"`
-	MachineRules      map[string]string `json:"machine_rules,omitempty"`
-	ActiveHolds       []string          `json:"active_holds,omitempty"`
-	Blockers          []string          `json:"blockers,omitempty"`
-	NextSteps         []string          `json:"next_steps,omitempty"`
-	UpdatedAt         string            `json:"updated_at,omitempty"`
-	Version           int64             `json:"version"`
-	EventsSinceUpdate int64             `json:"context_stale_events,omitempty"`
-}
-
-// ProjectContextPatch updates selected fields of ProjectContext.
-// Nil fields are preserved; non-nil empty strings or empty slices clear them.
-// For MachineRules: nil preserves existing rules; an empty non-nil map clears
-// all rules; a non-empty map merges keys (empty value deletes that key).
-type ProjectContextPatch struct {
-	Goal            *string           `json:"goal,omitempty"`
-	CurrentFocus    *string           `json:"current_focus,omitempty"`
-	OwnerAgreements *[]string         `json:"owner_agreements,omitempty"`
-	MachineRules    map[string]string `json:"machine_rules,omitempty"`
-	ActiveHolds     *[]string         `json:"active_holds,omitempty"`
-	Blockers        *[]string         `json:"blockers,omitempty"`
-	NextSteps       *[]string         `json:"next_steps,omitempty"`
-}
-
-type projectContextPayload struct {
-	Goal            string            `json:"goal,omitempty"`
-	CurrentFocus    string            `json:"current_focus,omitempty"`
-	OwnerAgreements []string          `json:"owner_agreements,omitempty"`
-	MachineRules    map[string]string `json:"machine_rules,omitempty"`
-	ActiveHolds     []string          `json:"active_holds,omitempty"`
-	Blockers        []string          `json:"blockers,omitempty"`
-	NextSteps       []string          `json:"next_steps,omitempty"`
-}
 
 // TaskArchiveEntry is a compact indexed summary of a finished/archived task.
 type TaskArchiveEntry struct {
@@ -182,189 +115,9 @@ func capStringList(items []string, maxItems, maxRunes int) []string {
 	return out
 }
 
-func capStringMap(m map[string]string, maxEntries, maxKeyRunes, maxValRunes int) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, min(len(m), maxEntries))
-	for k, v := range m {
-		ck := clip(strings.TrimSpace(k), maxKeyRunes)
-		cv := clip(strings.TrimSpace(v), maxValRunes)
-		if ck == "" || cv == "" {
-			continue
-		}
-		out[ck] = cv
-		if len(out) >= maxEntries {
-			break
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
 func sqliteTableExists(q interface{ QueryRow(string, ...any) *sql.Row }, name string) bool {
 	var exists bool
 	return q.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)`, name).Scan(&exists) == nil && exists
-}
-
-func readProjectContextTx(q interface{ QueryRow(string, ...any) *sql.Row }, project string) (ProjectContext, error) {
-	ctx := ProjectContext{Project: project}
-	if !sqliteTableExists(q, "project_context") {
-		return ctx, nil
-	}
-	var raw, updatedAt string
-	var version, stale int64
-	err := q.QueryRow(`SELECT payload, version, events_since_update, updated_at FROM project_context WHERE project=?`, project).
-		Scan(&raw, &version, &stale, &updatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ctx, nil
-	}
-	if err != nil {
-		return ProjectContext{}, err
-	}
-	var p projectContextPayload
-	if strings.TrimSpace(raw) != "" {
-		_ = json.Unmarshal([]byte(raw), &p)
-	}
-	ctx.Goal = p.Goal
-	ctx.CurrentFocus = p.CurrentFocus
-	ctx.OwnerAgreements = p.OwnerAgreements
-	ctx.MachineRules = p.MachineRules
-	ctx.ActiveHolds = p.ActiveHolds
-	ctx.Blockers = p.Blockers
-	ctx.NextSteps = p.NextSteps
-	ctx.Version = version
-	ctx.EventsSinceUpdate = stale
-	ctx.UpdatedAt = updatedAt
-	return ctx, nil
-}
-
-// GetProjectContext returns the stored project brief (or an empty brief if not saved yet).
-func (s *Store) GetProjectContext(project string) (ProjectContext, error) {
-	project = strings.TrimSpace(project)
-	if project == "" {
-		return ProjectContext{}, fmt.Errorf("%w: project is required", ErrRejected)
-	}
-	if s.split != nil {
-		scoped, err := s.projectStore(project)
-		if err != nil {
-			return ProjectContext{}, err
-		}
-		return scoped.GetProjectContext(project)
-	}
-	return readProjectContextTx(s.db, project)
-}
-
-// SaveProjectContext applies a flat merge/replace patch, enforces size/item caps,
-// increments version, and resets events_since_update to 0.
-func (s *Store) SaveProjectContext(project string, patch ProjectContextPatch) (ProjectContext, error) {
-	project = strings.TrimSpace(project)
-	if project == "" {
-		return ProjectContext{}, fmt.Errorf("%w: project is required", ErrRejected)
-	}
-	if s.split != nil {
-		scoped, err := s.projectStore(project)
-		if err != nil {
-			return ProjectContext{}, err
-		}
-		return scoped.SaveProjectContext(project, patch)
-	}
-	var out ProjectContext
-	err := s.tx(func(tx *sql.Tx) error {
-		cur, err := readProjectContextTx(tx, project)
-		if err != nil {
-			return err
-		}
-		p := projectContextPayload{
-			Goal:            cur.Goal,
-			CurrentFocus:    cur.CurrentFocus,
-			OwnerAgreements: cur.OwnerAgreements,
-			MachineRules:    cur.MachineRules,
-			ActiveHolds:     cur.ActiveHolds,
-			Blockers:        cur.Blockers,
-			NextSteps:       cur.NextSteps,
-		}
-		if patch.Goal != nil {
-			p.Goal = clip(strings.TrimSpace(*patch.Goal), MaxProjectContextText)
-		}
-		if patch.CurrentFocus != nil {
-			p.CurrentFocus = clip(strings.TrimSpace(*patch.CurrentFocus), MaxProjectContextText)
-		}
-		if patch.OwnerAgreements != nil {
-			p.OwnerAgreements = capStringList(*patch.OwnerAgreements, MaxOwnerAgreements, MaxProjectContextListItem)
-		}
-		if patch.ActiveHolds != nil {
-			p.ActiveHolds = capStringList(*patch.ActiveHolds, MaxActiveHolds, MaxProjectContextListItem)
-		}
-		if patch.Blockers != nil {
-			p.Blockers = capStringList(*patch.Blockers, MaxBlockers, MaxProjectContextListItem)
-		}
-		if patch.NextSteps != nil {
-			p.NextSteps = capStringList(*patch.NextSteps, MaxNextSteps, MaxProjectContextListItem)
-		}
-		if patch.MachineRules != nil {
-			if len(patch.MachineRules) == 0 {
-				p.MachineRules = nil
-			} else {
-				merged := make(map[string]string, len(p.MachineRules)+len(patch.MachineRules))
-				for k, v := range p.MachineRules {
-					merged[k] = v
-				}
-				for k, v := range patch.MachineRules {
-					ck := clip(strings.TrimSpace(k), MaxMachineRuleKey)
-					if ck == "" {
-						continue
-					}
-					cv := clip(strings.TrimSpace(v), MaxProjectContextListItem)
-					if cv == "" {
-						delete(merged, ck)
-					} else {
-						merged[ck] = cv
-					}
-				}
-				p.MachineRules = capStringMap(merged, MaxMachineRules, MaxMachineRuleKey, MaxProjectContextListItem)
-			}
-		}
-		encoded, err := json.Marshal(p)
-		if err != nil {
-			return err
-		}
-		ts := now()
-		nextVersion := cur.Version + 1
-		if _, err := tx.Exec(`INSERT INTO project_context(project, payload, version, events_since_update, updated_at)
- VALUES (?, ?, ?, 0, ?)
- ON CONFLICT(project) DO UPDATE SET payload=excluded.payload, version=excluded.version, events_since_update=0, updated_at=excluded.updated_at`,
-			project, string(encoded), nextVersion, ts); err != nil {
-			return err
-		}
-		out = ProjectContext{
-			Project:           project,
-			Goal:              p.Goal,
-			CurrentFocus:      p.CurrentFocus,
-			OwnerAgreements:   p.OwnerAgreements,
-			MachineRules:      p.MachineRules,
-			ActiveHolds:       p.ActiveHolds,
-			Blockers:          p.Blockers,
-			NextSteps:         p.NextSteps,
-			UpdatedAt:         ts,
-			Version:           nextVersion,
-			EventsSinceUpdate: 0,
-		}
-		return nil
-	})
-	return out, err
-}
-
-func incrementProjectContextStaleTx(tx *sql.Tx, project string) error {
-	if project == "" || !sqliteTableExists(tx, "project_context") {
-		return nil
-	}
-	_, err := tx.Exec(`INSERT INTO project_context(project, payload, version, events_since_update, updated_at)
- VALUES (?, '{}', 0, 1, '')
- ON CONFLICT(project) DO UPDATE SET events_since_update = events_since_update + 1`, project)
-	return err
 }
 
 // extractArchiveFields parses concise structured fields from a worker report or

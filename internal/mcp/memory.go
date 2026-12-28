@@ -13,33 +13,6 @@ const (
 	defaultSoftBudgetTokens = 40_000_000
 )
 
-type briefTaskSummary struct {
-	TaskID         string `json:"task_id"`
-	Title          string `json:"title"`
-	Computer       string `json:"computer"`
-	Agent          string `json:"agent"`
-	State          string `json:"state"`
-	ElapsedText    string `json:"elapsed_text,omitempty"`
-	LiveTokensText string `json:"live_tokens_text,omitempty"`
-	BudgetWarning  string `json:"budget_warning,omitempty"`
-}
-
-type projectBriefResult struct {
-	Project            string              `json:"project"`
-	ActiveHolds        []string            `json:"active_holds,omitempty"`
-	Goal               string              `json:"goal,omitempty"`
-	CurrentFocus       string              `json:"current_focus,omitempty"`
-	MachineRules       map[string]string   `json:"machine_rules,omitempty"`
-	MachineStates      []core.MachineState `json:"machine_states,omitempty"`
-	OwnerAgreements    []string            `json:"owner_agreements,omitempty"`
-	Blockers           []string            `json:"blockers,omitempty"`
-	NextSteps          []string            `json:"next_steps,omitempty"`
-	ActiveTasks        []briefTaskSummary  `json:"active_tasks,omitempty"`
-	ContextStaleEvents int64               `json:"context_stale_events,omitempty"`
-	Version            int64               `json:"version"`
-	UpdatedAt          string              `json:"updated_at,omitempty"`
-}
-
 type budgetWarningItem struct {
 	TaskID         string `json:"task_id"`
 	Title          string `json:"title"`
@@ -101,17 +74,6 @@ func computeRunningMetrics(now time.Time, createdAt string, a core.TaskActivity)
 	}
 	budgetWarning = strings.Join(warnings, "; ")
 	return elapsedSec, elapsedText, liveTokens, liveTokensText, budgetWarning
-}
-
-func (c *coordinator) attachProjectMemoryHints(result map[string]any) {
-	if pctx, err := c.store.GetProjectContext(c.project); err == nil {
-		if pctx.EventsSinceUpdate > 0 {
-			result["context_stale_events"] = pctx.EventsSinceUpdate
-		}
-		if len(pctx.ActiveHolds) > 0 {
-			result["active_holds"] = pctx.ActiveHolds
-		}
-	}
 }
 
 func (c *coordinator) runningBudgetWarnings(now time.Time) []budgetWarningItem {
@@ -186,60 +148,6 @@ func (c *coordinator) checkMachineDispatch(computer string, overrideHold, parall
 		return activeID, nil
 	}
 	return "", nil
-}
-
-func (c *coordinator) projectBrief() (any, error) {
-	pctx, err := c.store.GetProjectContext(c.project)
-	if err != nil {
-		return nil, err
-	}
-	states, err := c.store.ListMachineStates()
-	if err != nil {
-		return nil, err
-	}
-	tasks, err := c.store.Tasks(c.project, coordinatorTaskMax)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	var active []briefTaskSummary
-	for _, t := range tasks {
-		if t.FromNetwork || closedTaskStates[t.State] {
-			continue
-		}
-		item := briefTaskSummary{
-			TaskID:   t.ID,
-			Title:    t.Title,
-			Computer: t.Computer,
-			Agent:    t.Provider,
-			State:    t.State,
-		}
-		if t.State == "running" {
-			if a, err := c.store.TaskActivity(t.ID); err == nil {
-				_, item.ElapsedText, _, item.LiveTokensText, item.BudgetWarning = computeRunningMetrics(now, t.CreatedAt, a)
-			}
-		}
-		active = append(active, item)
-	}
-	return projectBriefResult{
-		Project:            c.project,
-		ActiveHolds:        pctx.ActiveHolds,
-		Goal:               pctx.Goal,
-		CurrentFocus:       pctx.CurrentFocus,
-		MachineRules:       pctx.MachineRules,
-		MachineStates:      states,
-		OwnerAgreements:    pctx.OwnerAgreements,
-		Blockers:           pctx.Blockers,
-		NextSteps:          pctx.NextSteps,
-		ActiveTasks:        active,
-		ContextStaleEvents: pctx.EventsSinceUpdate,
-		Version:            pctx.Version,
-		UpdatedAt:          pctx.UpdatedAt,
-	}, nil
-}
-
-func (c *coordinator) saveProjectContext(patch core.ProjectContextPatch) (any, error) {
-	return c.store.SaveProjectContext(c.project, patch)
 }
 
 func (c *coordinator) searchTaskArchive(query, status, file string, limit int) (any, error) {

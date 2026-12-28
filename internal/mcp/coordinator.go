@@ -71,7 +71,8 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - ` + adapters.CoordinatorRoutingInstructions + `
 - start_task starts one task in a new worker session. Give every task a unique op_id and reuse it only to retry the same call after a lost response.
 - One chat is the project's coordinator at a time: the newest chat that waits or acts. If wait answers superseded: true, another chat took over; stop, do not call wait again, and tell the owner, unless they ask you to take over again.
-- A new chat starts from the current state, not from the history: first call tasks (which gives the open tasks, their open questions and the event cursor) and project_brief (to see active_holds, goal, current_focus, machine_rules, machine_states, owner_agreements, blockers and next_steps), then wait with after = that cursor. Never wait from 0 in a new chat: it replays every old event of the project. Update project_brief with save_project_context on meaningful changes (goal, focus, agreements, holds, blockers, next_steps — not every turn). Use search_task_archive to look up past finished/archived tasks by keyword, status or file instead of re-reading full history. Use set_machine_state to set or clear computer holds (none, after_current, paused) and tags.
+- ` + adapters.ProjectDocumentationInstruction + ` Record durable decisions there according to the project's instructions.
+- A new chat starts from the current state: first call tasks for the open tasks, their open questions and the event cursor, then wait with after = that cursor. Never wait from 0 in a new chat: it replays every old event of the project. Use search_task_archive to look up specific finished or archived tasks by keyword, status or file. Use set_machine_state to set or clear computer holds (none, after_current, paused) and tags.
 - Work decomposition & token economy: split large work into atomic 15-45 minute steps with clear acceptance criteria, batch small routine edits into one task, choose model profiles appropriately (light/fast models for small routine edits, default for standard implementation, heavy/high-effort models for architecture and hard investigations), and stop on diminishing returns after 2 low-yield passes.
 - wait returns the events of this project's tasks after the cursor: a report, a question for you, a failure, an interruption, a block or a cancellation; with none, it blocks until one comes or timeout_seconds pass (default 60, at most 120). Always pass after = the cursor from the previous wait. When it returns events, act on them (answer questions with answer, tell the owner about reports). If it says more: true, more events are ready: call wait again at once with the new cursor.
 - agent_version checks one registered agent CLI on this computer or another computer in your own network. It runs only the CLI version query, with no worker or model call. If it returns waiting, pass only the same request_id to read the answer without starting another check. A missing reply can mean the other computer has older Kotel or is unreachable.
@@ -559,7 +560,6 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			if idle, err := c.store.IdleComputers(c.project, events); err == nil && len(idle) > 0 {
 				result["idle_computers"] = idle
 			}
-			c.attachProjectMemoryHints(result)
 			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
 				result["budget_warnings"] = bw
 			}
@@ -575,7 +575,6 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 		case <-deadline.C:
 			res := map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": true,
 				"next": fmt.Sprintf("Nothing yet. Call wait again with after=%d.", after)}
-			c.attachProjectMemoryHints(res)
 			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
 				res["budget_warnings"] = bw
 			}

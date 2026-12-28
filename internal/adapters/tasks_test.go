@@ -425,6 +425,8 @@ func TestWorkerPromptKeepsAFailedCommitOpen(t *testing.T) {
 
 func TestWorkerPromptIncludesUniversalRules(t *testing.T) {
 	for _, want := range []string{
+		"AGENTS.md",
+		"Docs/",
 		"max 4 attached images",
 		"never only stdout",
 		"3-5 key facts",
