@@ -24,6 +24,9 @@ func localTaskArgs(s TaskRunSpec) ([]string, error) {
 	if s.MachineDB != "" && s.MachineDB != s.DB {
 		args = append(args, "--machine-db", s.MachineDB)
 	}
+	if s.WorkerRoot != "" {
+		args = append(args, "--worker-root", s.WorkerRoot)
+	}
 	if s.Session != "" {
 		args = append(args, "--session", s.Session)
 	}

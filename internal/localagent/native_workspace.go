@@ -272,7 +272,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	allowed := map[string]bool{}
 	for _, d := range box.Definitions() {
 		switch d.Function.Name {
-		case tasknotes.Tool, "read_file", "edit_file", "write_file", "list_files", "grep", "run_command":
+		case tasknotes.Tool, adapters.ProjectChatTool, "read_file", "edit_file", "write_file", "list_files", "grep", "run_command":
 			tools = append(tools, d)
 			allowed[d.Function.Name] = true
 		}
@@ -288,6 +288,9 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	brief := user
 	if opts.Sink != nil && len(user) >= 5000 {
 		brief = PrioritizeTaskBrief(user)
+	}
+	if allowed[adapters.ProjectChatTool] {
+		brief += "\n" + adapters.ProjectChatInstructions
 	}
 	if reportAttachments(opts) {
 		brief = reportImageInstruction + "\n" + brief

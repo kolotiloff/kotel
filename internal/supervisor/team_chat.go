@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -78,7 +79,10 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if s.server == nil || json.Unmarshal(payload, &q) != nil {
 		return nil, core.ErrRejected
 	}
-	if strings.HasPrefix(q.Action, "agent_") {
+	if strings.HasPrefix(q.Action, "agent_") || strings.HasPrefix(q.Action, "session_") || strings.HasPrefix(q.Action, "worker_") {
+		if q.Action == "session_config" {
+			return s.administratorSessionConfig(q.Room)
+		}
 		return nil, core.ErrRejected
 	}
 	if q.Action == "bind" || q.Action == "unbind" || q.Action == "enter" {
@@ -118,6 +122,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 					return nil, core.ErrRejected
 				}
 				q.Name = p.Name
+				q.Target = s.workerProjectKey(p.Local)
 				break
 			}
 		}
@@ -213,6 +218,21 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		}
 	}
 	return result, nil
+}
+
+func (s *Supervisor) administratorSessionConfig(room string) (any, error) {
+	raw, err := hex.DecodeString(room)
+	if err != nil || len(raw) != 16 {
+		return nil, core.ErrRejected
+	}
+	command, err := CoordinatorProgram(s.root)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"mcpServers": map[string]any{"kotel_project": map[string]any{
+		"command": command,
+		"args":    []string{"--root", s.root, "administrator-session", "--room", room},
+	}}}, nil
 }
 
 // A lookup always precedes delivery, including after a lost reply. The gateway

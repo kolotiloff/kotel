@@ -127,6 +127,7 @@ func antigravityTaskEntry(messenger string) map[string]any {
 			tools[name] = map[string]bool{"eager": true}
 		}
 	}
+	tools[ProjectChatTool] = map[string]bool{"eager": true}
 	return map[string]any{
 		"command": messenger,
 		"args":    []string{"task-mcp", "--from-env"},

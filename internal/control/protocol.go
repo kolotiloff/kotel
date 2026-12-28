@@ -103,6 +103,22 @@ type Response struct {
 	Timeline json.RawMessage `json:"timeline,omitempty"`
 }
 
+func CallProjectWorkerChat(ctx context.Context, root, run, receipt string, args json.RawMessage) (json.RawMessage, error) {
+	if root == "" {
+		return nil, errors.New("Project chat is unavailable for this run")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	res, err := CallContext(ctx, root, Request{Cmd: "worker-chat", MessageID: run, Confirmation: receipt, Payload: args})
+	if err != nil {
+		return nil, err
+	}
+	if !res.OK {
+		return nil, errors.New(res.Error)
+	}
+	return res.Overview, nil
+}
+
 type Handler interface {
 	Status() (Status, error)
 	Pause() error
@@ -996,6 +1012,38 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return Response{Error: "не удалось прочитать режим сна"}
+		}
+		return Response{OK: true, Overview: raw}
+	case "administrator-session":
+		h, ok := handler.(interface {
+			AdministratorSession(context.Context, string, string, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{Error: "Обновите фоновый клиент Котла"}
+		}
+		value, err := h.AdministratorSession(ctx, request.Project, request.ConversationID, request.Payload)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return Response{Error: "Не удалось прочитать чат"}
+		}
+		return Response{OK: true, Overview: raw}
+	case "worker-chat":
+		h, ok := handler.(interface {
+			WorkerConversation(context.Context, string, string, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{Error: "Обновите фоновый клиент Котла"}
+		}
+		value, err := h.WorkerConversation(ctx, request.MessageID, request.Confirmation, request.Payload)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return Response{Error: "Не удалось прочитать чат"}
 		}
 		return Response{OK: true, Overview: raw}
 	case "coordinator-chat":

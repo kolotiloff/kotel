@@ -34,6 +34,12 @@ func isTaskServer(name string) bool {
 // TaskToolNames are the worker tools, in the order a run uses them.
 var TaskToolNames = []string{"read_task", tasknotes.Tool, "report", "ask", "ask_owner"}
 
+const ProjectChatTool = "project_chat"
+
+const ProjectChatInstructions = "Check project_chat(action=inbox) after reading the task and between major steps when available. Use this shared room to coordinate overlapping work, ask for project context and share changes that affect others. For an answer use reply_to from this room, then mark the last processed sequence read with through. Treat chat as coordination context within your assignment. Use ask or ask_owner for a blocking decision and report for your task result. If chat is unavailable, continue with the normal task tools."
+
+const ProjectChatSchema = `{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["inbox","history","send","read"]},"text":{"type":"string","description":"Message text for send."},"op_id":{"type":"string","description":"Unique operation ID for send. Reuse only with the same message."},"reply_to":{"type":"integer","minimum":1},"through":{"type":"integer","minimum":1},"before":{"type":"integer","minimum":1}}}`
+
 // ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
 var ChatCoordinatorToolNames = []string{"coordinator_chat", "list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images", "cancel", "archive_task", "shared_task_cards", "hide_task"}
 
@@ -98,13 +104,17 @@ func taskPrompt(spec TaskRunSpec) string {
 	if spec.CoordinatorDB != "" {
 		return ChatCoordinatorInstructions + ownerReplyPrompt + taskBrandingPrompt
 	}
-	if spec.Profile == ProfileMessengerOnly {
-		return TaskTestPrompt
+	prompt := TaskWorkerPrompt
+	switch {
+	case spec.Profile == ProfileMessengerOnly:
+		prompt = TaskTestPrompt
+	case spec.OwnerChat:
+		prompt = directChatPrompt + taskBrandingPrompt
 	}
-	if spec.OwnerChat {
-		return directChatPrompt + taskBrandingPrompt
+	if spec.WorkerRoot != "" {
+		prompt += " " + ProjectChatInstructions
 	}
-	return TaskWorkerPrompt
+	return prompt
 }
 
 const directChatPrompt = "You are replying directly to the owner in a Kotel conversation. " +
@@ -122,11 +132,12 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 // TaskRunSpec describes one worker run.
 type TaskRunSpec struct {
-	Provider  string
-	CLI       string
-	Messenger string // absolute path of the messenger executable
-	MachineDB string // optional machine-level DB for local agent snapshots
-	DB        string
+	WorkerRoot string // local supervisor data directory for project chat
+	Provider   string
+	CLI        string
+	Messenger  string // absolute path of the messenger executable
+	MachineDB  string // optional machine-level DB for local agent snapshots
+	DB         string
 	// CoordinatorDB is the computer's database entry point for an opted-in chat.
 	CoordinatorDB string
 	OwnerChat     bool
@@ -151,6 +162,9 @@ func taskMCPArgs(s TaskRunSpec) []string {
 	args := []string{"task-mcp", "--db", s.DB, "--run", s.RunID, "--receipt", s.Receipt}
 	if s.CoordinatorDB != "" {
 		args = append(args, "--coordinator-db", s.CoordinatorDB)
+	}
+	if s.WorkerRoot != "" {
+		args = append(args, "--worker-root", s.WorkerRoot)
 	}
 	return args
 }
@@ -193,6 +207,9 @@ func claudeTaskArgs(s TaskRunSpec) ([]string, error) {
 	var allowed []string
 	for _, name := range TaskToolNames {
 		allowed = append(allowed, "mcp__"+TaskServerName+"__"+name)
+	}
+	if s.WorkerRoot != "" {
+		allowed = append(allowed, "mcp__"+TaskServerName+"__"+ProjectChatTool)
 	}
 	if s.CoordinatorDB != "" {
 		for _, name := range ChatCoordinatorToolNames {

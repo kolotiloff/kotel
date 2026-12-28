@@ -3,7 +3,6 @@ package supervisor
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,7 +22,7 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 		// drawer on the coordinator's computer has never been opened.
 		known := map[string]string{}
 		for _, r := range v.Rooms {
-			if r.Origin {
+			if r.Origin && (r.Workers == nil || r.WorkerKey != "") {
 				known[r.ProjectKey] = r.Name
 			}
 		}
@@ -31,7 +30,7 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 			if p.Session == "" || known[p.Key] == p.Name {
 				continue
 			}
-			opened, e := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: p.Key, Name: p.Name})
+			opened, e := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: p.Key, Name: p.Name, Target: s.workerProjectKey(p.Local)})
 			if e != nil {
 				return changed, e
 			}
@@ -48,8 +47,8 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 		if room.Board == nil || room.Invited {
 			continue
 		}
-		call := func(action, key, link string) error {
-			res, e := s.chatExchange(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link})
+		call := func(action, key, link, target string) error {
+			res, e := s.chatExchange(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link, Target: target})
 			if e != nil {
 				return e
 			}
@@ -69,7 +68,7 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 			// Upgrade an explicitly bound room from the earlier desktop preview.
 			r := p.Route
 			if room.ProjectKey == "" && room.Board.Bound && r.Scope == v.Scope && r.Self == v.Self && r.Room == room.ID {
-				if err := call("map_project", p.Key, ""); err != nil {
+				if err := call("map_project", p.Key, "", s.workerProjectKey(p.Local)); err != nil {
 					return changed, err
 				}
 				local = p
@@ -82,13 +81,24 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 				orphan = room.ProjectKey
 			}
 			if room.Board.Bound || orphan != "" {
-				if err := call("unbind", orphan, ""); err != nil {
+				if err := call("unbind", orphan, "", ""); err != nil {
 					return changed, err
 				}
 			}
 			continue
 		}
 		prior := local.Route
+		workerKey := s.workerProjectKey(local.Local)
+		if room.Workers != nil && room.WorkerKey != workerKey {
+			if room.Origin {
+				if _, e := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: local.Key, Name: local.Name, Target: workerKey}); e != nil {
+					return changed, e
+				}
+				changed = true
+			} else if err := call("map_project", local.Key, "", workerKey); err != nil {
+				return changed, err
+			}
+		}
 		sameScope := prior.Scope == v.Scope || (broker.IsPersonalChat(prior.Scope) && broker.IsPersonalChat(v.Scope))
 		if sameScope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
 			if prior.Scope != v.Scope {
@@ -107,11 +117,11 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 		rand.Read(token[:])
 		next := core.ProjectChatRoute{Scope: v.Scope, Self: v.Self, Room: room.ID, Key: local.Key, Session: local.Session, Verifier: hex.EncodeToString(token[:])}
 		if local.Session != "" {
-			if err := call("bind", local.Key, next.Verifier); err != nil {
+			if err := call("bind", local.Key, next.Verifier, workerKey); err != nil {
 				return changed, err
 			}
 		} else if room.Board.Bound {
-			if err := call("unbind", "", ""); err != nil {
+			if err := call("unbind", "", "", ""); err != nil {
 				return changed, err
 			}
 		}
@@ -149,14 +159,27 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	if a.Mention != "" && a.Action != "send" {
 		return nil, core.ErrRejected
 	}
-	q := broker.ChatRequest{Action: "agent_" + a.Action, Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
+	q := broker.ChatRequest{Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
+	if a.Room != "" {
+		if a.Room != "workers" || a.Thread != "" || a.Mention != "" {
+			return nil, core.ErrRejected
+		}
+		a.Action = strings.TrimPrefix(a.Action, "workers_")
+		q.Room = "w:" + route.Room
+	}
+	if a.Thread != "" {
+		if !broker.IsProjectSessionRoom(route.Room, a.Thread) || a.Mention != "" || a.Action == "images" || a.Action == "status" {
+			return nil, core.ErrRejected
+		}
+		q.Room = a.Thread
+	}
+	q.Action = "agent_" + a.Action
 	switch a.Action {
 	case "send":
 		if len(a.Op) > 128 || strings.TrimSpace(a.Op) == "" || strings.TrimSpace(a.Text) == "" || a.Reply < 0 {
 			return nil, core.ErrRejected
 		}
-		digest := sha256.Sum256([]byte(q.Room + "/" + a.Op))
-		q.Op = hex.EncodeToString(digest[:16])
+		q.Op = sessionOperation(q.Room, a.Op)
 		q.Audience, q.Text, q.ReplyTo, q.Mention = a.Audience, a.Text, a.Reply, a.Mention
 		if len(q.Text) > 4096 {
 			return nil, core.ErrRejected
@@ -204,10 +227,27 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		if room.Latest != nil {
 			seq = room.Latest.Seq
 		}
-		return map[string]any{"unread": room.Unread, "latest": seq, "through": room.Read}, nil
+		unread, through := room.Unread, room.Read
+		if room.Workers != nil && room.Workers.Unread > 0 && room.Workers.Latest != nil {
+			unread += room.Workers.Unread
+			seq, through = max(seq, room.Workers.Latest.Seq), 0
+		}
+		for _, thread := range room.Sessions {
+			if thread.Unread > 0 {
+				unread += thread.Unread
+				seq, through = max(seq, thread.Latest), 0
+			}
+		}
+		return map[string]any{"unread": unread, "latest": seq, "through": through}, nil
 	}
 	// Use the authenticated binding, never the translated display name.
 	identity := func(id string) *broker.CoordinatorIdentity {
+		if strings.HasPrefix(id, "s:") {
+			return &broker.CoordinatorIdentity{Role: "administrator_session", Network: route.Self}
+		}
+		if broker.WorkerChatRoom(id) {
+			return &broker.CoordinatorIdentity{Role: "worker"}
+		}
 		network, agent := strings.CutPrefix(id, "c:")
 		role := "owner"
 		if agent {
@@ -222,18 +262,28 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		v.Posts[i].CoordinatorIdentity = identity(p.Author)
 	}
 	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
+	if room.Workers != nil {
+		result["workers_unread"] = room.Workers.Unread
+	}
+	if a.Thread != "" {
+		result["thread"] = a.Thread
+		return result, nil
+	}
+	if len(room.Sessions) > 0 {
+		result["sessions"] = room.Sessions
+	}
 	if broker.IsPersonalChat(route.Scope) {
 		result["local"] = true
 		return result, nil
 	}
 	// Only shared coordinator rooms use role labels. They grant no authority.
 	for i, p := range v.People {
-		if !strings.HasPrefix(p.ID, "c:") {
+		if !strings.HasPrefix(p.ID, "c:") && !broker.WorkerChatRoom(p.ID) {
 			v.People[i].Name = "Администратор сети «" + p.Name + "»"
 		}
 	}
 	for i, p := range v.Posts {
-		if !strings.HasPrefix(p.Author, "c:") {
+		if !strings.HasPrefix(p.Author, "c:") && !broker.WorkerChatRoom(p.Author) {
 			v.Posts[i].Name = "Администратор сети «" + p.Name + "»"
 		}
 	}

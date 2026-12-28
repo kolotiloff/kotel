@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
@@ -63,7 +64,7 @@ func ServeTask(dbPath, run, receipt string, in io.Reader, out io.Writer) error {
 	return serveTaskRun(dbPath, run, receipt, "", in, out)
 }
 
-func serveTaskRun(dbPath, run, receipt, coordinatorDB string, in io.Reader, out io.Writer) error {
+func serveTaskRun(dbPath, run, receipt, coordinatorDB string, in io.Reader, out io.Writer, workerRoot ...string) error {
 	store, err := core.OpenTaskRunStore(context.Background(), dbPath, run)
 	if err != nil {
 		return err
@@ -72,7 +73,7 @@ func serveTaskRun(dbPath, run, receipt, coordinatorDB string, in io.Reader, out 
 	if coordinatorDB != "" {
 		return serveChatCoordinator(store, dbPath, run, receipt, coordinatorDB, in, out)
 	}
-	return serveTask(store, run, receipt, in, out)
+	return serveTask(store, run, receipt, in, out, workerRoot...)
 }
 
 type chatCoordinatorTask struct {
@@ -124,11 +125,18 @@ func serveChatCoordinator(worker *core.Store, workerDB, run, receipt, coordinato
 
 // serveTask answers MCP requests. Without a store it is the idle server of a
 // Cursor session that Kotel did not start: it lists no tools.
-func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writer) error {
+func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writer, workerRoot ...string) error {
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	var tools taskToolSession
-	defer tools.files.close()
+	var session taskToolSession
+	defer session.files.close()
+	root, instructions := "", taskInstructions
+	tools := taskTools()
+	if len(workerRoot) > 0 && workerRoot[0] != "" {
+		root = workerRoot[0]
+		instructions += " " + adapters.ProjectChatInstructions
+		tools = append(tools, map[string]any{"name": adapters.ProjectChatTool, "description": adapters.ProjectChatInstructions, "inputSchema": json.RawMessage(adapters.ProjectChatSchema)})
+	}
 	for scanner.Scan() {
 		var request rpcRequest
 		if json.Unmarshal(scanner.Bytes(), &request) != nil || request.ID == nil {
@@ -146,7 +154,7 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 				"protocolVersion": version,
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo":      map[string]any{"name": "kotel-task", "version": "0.2.0"},
-				"instructions":    taskInstructions,
+				"instructions":    instructions,
 			}
 		case "ping":
 			result = map[string]any{}
@@ -154,14 +162,24 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 			if store == nil {
 				result = map[string]any{"tools": []any{}}
 			} else {
-				result = map[string]any{"tools": taskTools()}
+				result = map[string]any{"tools": tools}
 			}
 		case "tools/call":
 			if store == nil {
 				result = map[string]any{"content": []map[string]any{{"type": "text", "text": "not a Kotel task run"}}, "isError": true}
 				break
 			}
-			result = tools.call(store, run, receipt, request.Params)
+			if request.Params["name"] == adapters.ProjectChatTool && root != "" {
+				args, _ := json.Marshal(request.Params["arguments"])
+				data, err := control.CallProjectWorkerChat(context.Background(), root, run, receipt, args)
+				message := string(data)
+				if err != nil {
+					message = err.Error()
+				}
+				result = map[string]any{"isError": err != nil, "content": []map[string]any{{"type": "text", "text": message}}}
+			} else {
+				result = session.call(store, run, receipt, request.Params)
+			}
 		default:
 			rpcErr = map[string]any{"code": -32601, "message": "Method not found"}
 		}
@@ -287,6 +305,7 @@ type taskEnvironment struct {
 	Run           string `json:"run"`
 	Receipt       string `json:"receipt"`
 	CoordinatorDB string `json:"coordinator_db"`
+	WorkerRoot    string `json:"worker_root"`
 }
 
 func parseTaskEnvironment(value string) (taskEnvironment, bool) {
@@ -308,7 +327,7 @@ func TaskMain(args []string) error {
 		if !ok {
 			return serveTask(nil, "", "", os.Stdin, os.Stdout)
 		}
-		return serveTaskRun(v.DB, v.Run, v.Receipt, v.CoordinatorDB, os.Stdin, os.Stdout)
+		return serveTaskRun(v.DB, v.Run, v.Receipt, v.CoordinatorDB, os.Stdin, os.Stdout, v.WorkerRoot)
 	}
 	values := map[string]string{}
 	for i := 0; i+1 < len(args); i += 2 {
@@ -318,7 +337,7 @@ func TaskMain(args []string) error {
 	if db == "" || run == "" || receipt == "" {
 		return errors.New("task-mcp requires --db, --run and --receipt")
 	}
-	return serveTaskRun(db, run, receipt, values["--coordinator-db"], os.Stdin, os.Stdout)
+	return serveTaskRun(db, run, receipt, values["--coordinator-db"], os.Stdin, os.Stdout, values["--worker-root"])
 }
 
 // taskImageArgs reads the pictures a worker names (T-175). Relative paths

@@ -36,7 +36,11 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   members.id='team-chat-members';members.hidden=true;
   const count=el('span'),requests=el('span',undefined,'am-team-pending');
   members.append(count,requests);members.setAttribute('aria-controls','team-chat-roster');
-  const back=iconButton(tr('Назад'),['M20 12H4M11 5l-7 7 7 7'],false,()=>roster.hidden?showProjects(!listing):showMembers(false));
+  const back=iconButton(tr('Назад'),['M20 12H4M11 5l-7 7 7 7'],false,()=>{
+    if(!roster.hidden)showMembers(false);
+    else if(current()?.session)choose('c:'+current().parent);
+    else showProjects(!listing);
+  });
   back.hidden=true;
   const otherUnread=el('span',undefined,'am-team-unread');
   otherUnread.hidden=true;
@@ -222,13 +226,13 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const p=r.latest;
       if(!p||p.seq<=(seen.get(r.id)||0))continue;
       seen.set(r.id,p.seq);
-      if((r.parent&&!pref('coordinators'))||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
+      if((r.parent&&!r.workerRoom&&!pref('coordinators'))||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
       if(scope&&scope===soundScope&&p.author!==view.self)ring=true;
       if(!pref('alerts'))continue;
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.workerRoom?', '+tr('Воркеры'):r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -329,7 +333,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     }));
   }
   async function addPictures(files){
-    if(!files.length||preparation||busy||composer.hidden||drawer.hidden||!current())return;
+    if(!files.length||preparation||busy||composer.hidden||drawer.hidden||!current()||current().session)return;
     const count=pictures.length+files.length;
     if(count>4){message(tr('До четырёх картинок в сообщении'));return;}
     const token=preparation={},audience=current().audience;
@@ -424,7 +428,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   input.setAttribute('aria-controls',menu.id);
   input.setAttribute('aria-autocomplete','list');
   function mentionToken(){
-    if(!current()?.parent||input.selectionStart!==input.selectionEnd)return null;
+    if(!current()?.parent||current().workerRoom||current().session||input.selectionStart!==input.selectionEnd)return null;
     const end=input.selectionStart,part=input.value.slice(0,end).match(/(?:^|\s)@([^\s@]*)$/u);
     return part?{start:end-part[1].length-1,end,query:part[1].toLowerCase()}:null;
   }
@@ -630,7 +634,9 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(next.rooms)next.rooms=next.rooms.flatMap(r=>{
         if(!r.board)return [r];
         r.board.parent=r.id;
-        return [r,r.board];
+        const sessions=(r.board.sessions||[]).map(s=>({...s,session:true,parent:r.id,people:[],bound:true}));
+        const workers=r.workers?{...r.workers,workerRoom:true,parent:r.id,bound:true}:null;
+        return [r,r.board,...sessions,...(workers?[workers]:[])];
       });
       prunePreviews(next);
       if(paused&&next.state==='active'&&next.scope===view?.scope&&next.self===view?.self){
@@ -687,7 +693,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   function sender(id,r,fallback){
     const name=person(id)||fallback;
-    if(view.local||!r?.parent||id.startsWith('c:'))return name;
+    if(view.local||!r?.parent||id.startsWith('c:')||id.startsWith('s:')||id.startsWith('w:'))return name;
     return tr('Администратор сети «{name}»').replace('{name}',()=>name);
   }
   function roomLabel(r){
@@ -695,15 +701,17 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   const participants=n=>actionCount(n,[tr('участник'),tr('участника'),tr('участников')]);
   function updateParticipants(r,split){
-    const online=split&&!offline&&r.online>0&&r.online<=r.people.length?r.online:0;
+    const sessionsOnline=r.sessions?.filter(s=>s.online).length||0;
+    const totalPeople=r.people.length+sessionsOnline;
+    const online=split&&!offline?(r.online||0)+sessionsOnline:0;
     const pending=view.devices?.filter(d=>!d.person).length||0;
-    const key=[split,r.people.length,online,pending].join('/');
+    const key=[split,totalPeople,online,pending].join('/');
     if(count.dataset.summary===key)return;
     count.dataset.summary=key;
-    const total=split?participants(r.people.length):String(r.people.length);
+    const total=split?participants(totalPeople):String(totalPeople);
     count.textContent=online?tr('{total}, {n} в сети').replace('{total}',total).replace('{n}',online):total;
     requests.hidden=!pending;requests.textContent='+'+pending;
-    members.title=tr('Участники')+' ('+r.people.length+')'+(pending?' +'+pending:'');
+    members.title=tr('Участники')+' ('+totalPeople+')'+(pending?' +'+pending:'');
     if(split)members.removeAttribute('aria-label');
     else members.setAttribute('aria-label',members.title);
   }
@@ -718,11 +726,11 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     thread.inert=listing||on;
     syncDictation(input);
     const project=!on&&!listing&&room!=='all'&&current();
-    back.hidden=!on&&(!active||split||(view.local&&listing));
-    back.title=on||listing?tr('Назад'):view?.local?tr('Все проекты'):tr('Список чатов');
+    back.hidden=!on&&!current()?.session&&(!active||split||(view.local&&listing));
+    back.title=on||listing||current()?.session?tr('Назад'):view?.local?tr('Все проекты'):tr('Список чатов');
     back.setAttribute('aria-label',back.title);
     const r=current();
-    members.hidden=thread.inert||!r||!!view?.local;
+    members.hidden=thread.inert||!r||r.session||view.local&&!r.parent;
     caption.hidden=split&&!members.hidden;
     if(!members.hidden)updateParticipants(r,split);
     const team=view?.team||tr('Чаты');
@@ -731,13 +739,14 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       view?.team?tr('Команда «{name}»').replace('{name}',()=>view.team):label;
     const heading=on?tr('Участники'):project?roomLabel(project):listing&&!view?.local?team:home;
     if(title.textContent!==heading){title.textContent=heading;title.removeAttribute('title');}
-    const topic=project&&!view.local?(project.parent?tr('Координаторы'):tr('Обсуждение')):'';
+    const topic=project?.session?project.name:project?.workerRoom?tr('Воркеры'):project&&!view.local?(project.parent?tr('Координаторы'):tr('Обсуждение')):'';
     if(subtitle.textContent!==topic){subtitle.textContent=topic;subtitle.hidden=!topic;}
     const context=topic?heading+', '+topic:heading;
     if(feed.getAttribute('aria-label')!==context)feed.setAttribute('aria-label',context);
     const n=(view?.rooms||[]).reduce((n,r)=>n+(r.id===room?0:r.unread||0),0);
     otherUnread.hidden=!n||back.hidden||on||listing;
     if(!otherUnread.hidden)otherUnread.textContent=n>99?'99+':'+'+n;
+    if(on&&focus)renderRoster();
     if(focus){
       (on?back:members).focus();
       if(on)roster.scrollTop=0;
@@ -806,6 +815,30 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       roster.append(row);
     }
     const project=r.parent?view.rooms.find(p=>p.id===r.parent):r;
+    if(r.parent&&!r.session&&!r.workerRoom){
+      for(const session of r.sessions||[]){
+        const row=el('div',undefined,'am-team-row am-team-person am-team-session');
+        const info=el('div'), label=el('span',session.name,'am-team-person-name');
+        label.title=session.name;
+        const details=tr('Сессия администратора')+', '+session.client+(session.online?'':', '+tr('Не в сети'));
+        const detail=el('span',details,'am-small am-muted');detail.title=details;
+        info.append(label,detail);
+        const openThread=button(tr('Переписка'),()=>choose(session.id));
+        openThread.setAttribute('aria-label',tr('Переписка')+' '+session.name);
+        row.append(avatar(session.id,session.name),info);
+        if(session.unread)row.append(unreadBadge(session.unread));
+        row.append(openThread);roster.append(row);
+      }
+      const copy=button(tr('Скопировать настройки MCP'),async()=>{
+        try{
+          const data=await request({action:'session_config',room:r.parent});
+          await navigator.clipboard.writeText(JSON.stringify(data,null,2));message(tr('Скопировано'));
+        }
+        catch{message(tr('Не удалось скопировать'));}
+      });
+      copy.title=tr('Добавьте сервер MCP в настройки агента. Сессия появится в списке автоматически.');
+      roster.append(copy);
+    }
     if(project&&project.id!=='all'&&!project.mapped&&!project.projectKey&&view.projects?.length){
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
       roster.append(select);
@@ -835,7 +868,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   function render(){
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt]),room]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
@@ -850,7 +883,9 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       }
       if(view.local){
         if(listing||!current()?.bound)composer.hidden=true;
-      }else renderRoster();
+      }
+      if(!roster.hidden)renderRoster();
+      attach.hidden=!!current()?.session;
       if(composer.hidden&&(!view.local||!listing&&current()?.bound)){
         const draft=drafts.get(room);
         input.value=draft?.text||'';showDraft(draft?.pictures||[]);
@@ -981,10 +1016,13 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     for(const r of projects){
       if(!search.hidden&&!roomName(r).toLocaleLowerCase().includes(query))continue;
       const name=roomName(r);
-      if(!view.local&&r.board&&!r.invited){
+      const sessionUnread=(r.board?.sessions||[]).reduce((n,s)=>n+s.unread,0);
+      if(r.board&&!r.invited&&(!view.local||r.workers)){
         list.append(el('h4',name,'am-team-project-name'));
-        channel(r,tr('Обсуждение'),trigger.querySelector('svg').cloneNode(true),name);
-        channel(r.board,tr('Координаторы'),'@',name);
+        if(!view.local)channel(r,tr('Обсуждение'),trigger.querySelector('svg').cloneNode(true),name);
+        channel({...r.board,unread:(r.board.unread||0)+sessionUnread},tr('Координаторы'),'@',name);
+        const workers=view.rooms.find(item=>item.workerRoom&&item.parent===r.id);
+        if(workers)channel(workers,tr('Воркеры'),members.querySelector('svg').cloneNode(true),name);
         continue;
       }
       const row=button('',()=>{
@@ -997,7 +1035,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       info.append(el('strong',name));
       if(!view.local)info.append(el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):participants(r.people?.length||0),'am-small am-muted'));
       row.append(avatar(r.id,name),info);
-      const unread=(r.unread||0)+(r.board?.unread||0);
+      const unread=(r.unread||0)+(r.board?.unread||0)+sessionUnread;
       if(unread)row.append(unreadBadge(unread));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
@@ -1210,7 +1248,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     attach.disabled=busy||!!preparation||pictures.length>=4;
     send.disabled=dictating||(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
-  function unresolved(){return !view.local&&current()?.parent&&/(?:^|\s)@/u.test(input.value);}
+  function unresolved(){return !view.local&&current()?.parent&&!current().workerRoom&&!current().session&&/(?:^|\s)@/u.test(input.value);}
   input.oninput=()=>{
     typingUntil=input.value.trim()?Date.now()+4500:0;
     saveDraft();suggest();updateSend();

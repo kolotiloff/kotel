@@ -290,12 +290,20 @@ func taskWorkerFixture(mode string) int {
 	if mode == "antigravity-usage" || mode == "antigravity-pages" {
 		result, err := call("tools/list", map[string]any{})
 		tools, _ := result["tools"].([]any)
-		if err != nil || len(tools) != len(adapters.TaskToolNames) {
+		var taskConfig struct {
+			WorkerRoot string `json:"worker_root"`
+		}
+		_ = json.Unmarshal([]byte(os.Getenv(adapters.TaskEnvVariable)), &taskConfig)
+		wantTools := adapters.TaskToolNames
+		if taskConfig.WorkerRoot != "" {
+			wantTools = append(append([]string(nil), wantTools...), adapters.ProjectChatTool)
+		}
+		if err != nil || len(tools) != len(wantTools) {
 			return 9
 		}
 		for i, tool := range tools {
 			item, _ := tool.(map[string]any)
-			if item["name"] != adapters.TaskToolNames[i] {
+			if item["name"] != wantTools[i] {
 				return 9
 			}
 		}

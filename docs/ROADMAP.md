@@ -298,6 +298,8 @@ A disposable pair replayed the formats of Kotel Harness, Pi, Codex CLI, OpenCode
 
 ## 6. Cloud agents and statistics
 
+The statistics calendar checks cover a skipped midnight in Santiago and a repeated one in Havana. The selected local day, chart rows and grouped reports agree at both transitions. The report retains the same date and instant in the existing payload.
+
 > Run stage 6 of docs/ROADMAP.md only (T-480, T-506, T-507, T-521). Verify usage, speed, context, quotas, tool events and same-agent continuation for each available provider. Use its authorized host. Preserve the current cloud access policy.
 
 **T-538.** [Counter matrix](reports/2026-12-20-t538-fixtures.md#stage-6) covers fixture events. Live account checks remain open.
@@ -403,6 +405,9 @@ The split-store audit reproduced a provider conversation ID accepted in two proj
 - [ ] **11.2** Add direct conversations, human mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [x] **11.3 isolated** People and current coordinators exchange messages in mapped projects. Keep mentions and unread positions across automatic session changes. Show a quiet timeline entry and align participant rows. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
 - [ ] **11.3 acceptance** Verify active provider clients on idle machines. Exercise replacement and disconnected delivery. Add targeted notices, explicit acknowledgments and supported background delivery separately.
+- [ ] **11.3 administrator sessions (T-568)** Verify MCP connection and replies for an external administrator session on an authorized idle client. The project roster and scoped session threads are available in the branch.
+- [x] **11.3 isolated project worker room (T-569)** Share one conversation for workers, coordinators and administrators within the project. A paired fixture covers delivery and project isolation. Keep task questions, answers and reports in the task workflow.
+- [ ] **11.3 project worker room acceptance (T-569)** Check tool discovery and replies with authorized idle provider clients. Check deployment on updated and older gateways.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
 - [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.
 
