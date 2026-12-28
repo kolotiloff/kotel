@@ -41,7 +41,7 @@ func TestPiToolReport(t *testing.T) {
 {"type":"agent_end","willRetry":false}
 {"type":"agent_settled","aborted":false}`
 	count := 0
-	a, err := readHarnessOutput(strings.NewReader(events), "pi", func(step int, action string, d time.Duration, _ string) {
+	a, err := readHarnessOutput(strings.NewReader(events), "pi", func(step int, action string, d time.Duration, _ string, _ *int) {
 		count++
 		if step != 1 || action != "read_error" || d != 31*time.Millisecond {
 			t.Error(step, action, d)
@@ -112,7 +112,7 @@ func TestCodexDelayedToolEnd(t *testing.T) {
 	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	m.observe(1, ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}, time.Second, "")
 	m.calls = 2
-	m.progress(0, "bash_error", 12*time.Millisecond, "")
+	m.progress(0, "bash_error", 12*time.Millisecond, "", nil)
 	if len(lines) != 2 || lines[1] != "local:harness:1:bash_error:12" {
 		t.Fatal(lines)
 	}
@@ -122,12 +122,12 @@ func TestCodexEarlyThenDelayedToolEnd(t *testing.T) {
 	var lines []string
 	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	response := ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}
-	m.progress(0, "bash", time.Millisecond, "")
+	m.progress(0, "bash", time.Millisecond, "", nil)
 	m.observe(1, response, time.Second, "")
 	m.calls = 2
 	m.observe(2, response, time.Second, "")
 	m.calls = 3
-	m.progress(0, "bash", 11*time.Millisecond, "")
+	m.progress(0, "bash", 11*time.Millisecond, "", nil)
 	want := []string{
 		"local:harness:1:bash_pending:1000:",
 		"local:harness:1:bash:1",
@@ -140,12 +140,17 @@ func TestCodexEarlyThenDelayedToolEnd(t *testing.T) {
 }
 
 func TestCodexDeclineAndNonzeroExit(t *testing.T) {
-	const events = `{"type":"item.completed","item":{"type":"command_execution","status":"declined","aggregated_output":"PRIVATE"}}
+	const events = `{"type":"item.completed","item":{"type":"command_execution","status":"declined","exit_code":0,"aggregated_output":"PRIVATE"}}
 {"type":"item.completed","item":{"type":"command_execution","status":"failed","exit_code":1,"aggregated_output":"declined"}}
 {"type":"item.completed","item":{"type":"agent_message","text":"blocked"}}
 {"type":"turn.completed"}`
-	var lines []string
-	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
+	var lines, codes []string
+	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) {
+		lines = append(lines, e.Description)
+		if strings.HasPrefix(e.Text, "command_exit:") {
+			codes = append(codes, e.Text)
+		}
+	}}
 	_, err := readHarnessOutput(strings.NewReader(events), "codex-cli", m.progress)
 	if err != nil {
 		t.Fatal(err)
@@ -153,8 +158,8 @@ func TestCodexDeclineAndNonzeroExit(t *testing.T) {
 	shell := ToolCall{Function: ToolFunction{Name: "exec_command"}}
 	m.observe(1, ChatResult{ToolCalls: []ToolCall{shell, shell}}, time.Second, "")
 	want := []string{"local:harness:1:bash_pending:1000:", "local:harness:1:bash_error::slot=0:declined", "local:harness:1:bash_pending:1000:", "local:harness:1:bash_error::slot=1"}
-	if !slices.Equal(lines, want) {
-		t.Fatalf("unexpected decline frames %v", lines)
+	if !slices.Equal(lines, want) || !slices.Equal(codes, []string{"command_exit:1"}) {
+		t.Fatalf("unexpected decline frames %v or exit codes %v", lines, codes)
 	}
 }
 
@@ -188,7 +193,7 @@ func TestShellReadinessDisclosure(t *testing.T) {
 		var got string
 		m := harnessMonitor{emit: func(e Event) { got = e.Description }}
 		for i, action := range tt.actions {
-			m.complete(i+1, 0, action, 0)
+			m.complete(i+1, 0, action, 0, nil)
 		}
 		got = ""
 		m.diagnoseShell(func() string {
@@ -328,7 +333,7 @@ func TestCodexCodeModeLiveResults(t *testing.T) {
 		t.Fatal(lines, m.earlyTools, m.pendingTools)
 	}
 	m.calls++
-	m.progress(0, "bash", time.Second, "")
+	m.progress(0, "bash", time.Second, "", nil)
 	m.observe(2, ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}, time.Second, "")
 	if !slices.Equal(lines[len(want):], []string{"local:harness:2:bash_pending:1000:", "local:harness:2:bash:1000"}) {
 		t.Fatal(lines)

@@ -958,7 +958,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       harnessStep('local:harness:1:bash_pending:240:python'),
       harnessStep('local:harness:2:stdin:175'),
       harnessStep('local:harness:1:bash_error::slot=1:declined'),
-      harnessStep('local:harness:1:bash_error:32'),
+      {...harnessStep('local:harness:1:bash_error:32'),text:'command_exit:7'},
       harnessStep('local:harness:1:workspace::notConfigured'),finish('runner','',28.47)]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
@@ -968,7 +968,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await refused.count(),1);
       assert.match(await refused.locator('.am-action-label').getAttribute('data-tooltip'),/только название команды/);
       assert.equal(await thread.locator('.am-tool').filter({hasText:/Ошибкаnode/}).count(),1);
-      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/node.*Изолированная среда Codex CLI в Windows не настроена/s}).count(),1);
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/node.*Изолированная среда Codex CLI в Windows не настроена.*Код выхода — 7/s}).count(),1);
+      assert.equal(await refused.getByText('Код выхода', {exact:false}).count(),0);
       assert.equal(await thread.locator('.am-tool pre').filter({hasText:/python.*Изолированная среда/s}).count(),0);
       assert.equal(await thread.locator('.am-tool').filter({hasText:'Запрос к запущенной команде'}).count(),1);
     }

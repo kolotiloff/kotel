@@ -419,7 +419,7 @@ func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 		`{"type":"tool_use","part":{"tool":"private","state":{"status":"error","error":"private"}}}`:                          "прервался",
 		`private`: "формат ответа",
 	} {
-		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration, _ string) {
+		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration, _ string, _ *int) {
 			if step != 1 || action != "tool_error" {
 				t.Fatalf("unexpected public action %d %s", step, action)
 			}
@@ -439,7 +439,7 @@ func TestExternalProgressPairsCallsAndFiltersPayloads(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4"},{"type":"tool_result","tool_use_id":"5"}]}}
 {"type":"result","subtype":"success","result":"answer","num_turns":3}`
 	var events []string
-	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration, _ string) {
+	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration, _ string, _ *int) {
 		events = append(events, fmt.Sprintf("%d:%s", step, action))
 	})
 	if err != nil || answer.Text != "answer" || answer.Steps != 3 || strings.Join(events, ",") != "1:start,1:grep_error,1:read,2:start,2:tool,2:write,3:start" {

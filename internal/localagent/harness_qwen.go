@@ -129,7 +129,7 @@ func (h *qwenCalls) observe(kind, subtype string, raw json.RawMessage, progress 
 	}
 	if kind == "system" && subtype == "init" && h.step == 0 {
 		h.step = 1
-		progress(h.step, "start", 0, "")
+		progress(h.step, "start", 0, "", nil)
 		return
 	}
 	if kind != "assistant" && kind != "user" {
@@ -170,10 +170,10 @@ func (h *qwenCalls) observe(kind, subtype string, raw json.RawMessage, progress 
 			if part.IsError {
 				action += "_error"
 			}
-			progress(h.step, action, time.Since(call.start), part.ToolUseID)
+			progress(h.step, action, time.Since(call.start), part.ToolUseID, nil)
 			if len(h.pending) == 0 {
 				h.step++
-				progress(h.step, "start", 0, "")
+				progress(h.step, "start", 0, "", nil)
 			}
 		}
 	}

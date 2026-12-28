@@ -22,7 +22,7 @@ func BenchmarkHarnessProtocol(b *testing.B) {
 			data := strings.Repeat(tc.event+"\n", 100) + tc.end
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				a, err := readHarnessOutput(strings.NewReader(data), tc.id, func(int, string, time.Duration, string) {})
+				a, err := readHarnessOutput(strings.NewReader(data), tc.id, func(int, string, time.Duration, string, *int) {})
 				if err != nil || a.Text != "ok" {
 					b.Fatal(err)
 				}

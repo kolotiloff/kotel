@@ -69,6 +69,7 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
         if(tool.done)continue;
         if(!tool.requested)request.early.add(tool);
         Object.assign(tool,{done:true,failed:state==='error',declined:state==='error'&&name==='bash'&&!!slot?.[2],ms});
+        if(name==='bash'&&!tool.declined)tool.exitCode=/^command_exit:(\d{1,10})$/.exec(text||'')?.[1];
         if(name==='bash'&&tool.failed&&!tool.declined)request.failedShell=tool;
         while(group.slots.get(group.next)?.done)group.next++;
         request.at=at;
@@ -112,7 +113,8 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
         const summary=summaryOnly&&!tool.hidden;
         if(summary&&!target&&tool.done)action.label=tool.failed?tr('Команда'):tr('Команда выполнена');
         const hint=summary&&(target?tr('В истории есть только название команды'):tr('В истории есть только статус команды'));
-        const body=[(!summary||tool.diagnostic)&&target,tool.diagnostic,summaryOnly&&tool.hidden&&tr('Команда скрыта для защиты данных')].filter(Boolean).join('\n');
+        const exit=tool.exitCode&&tr('Код выхода — {n}').replace('{n}',tool.exitCode);
+        const body=[(!summary||tool.diagnostic)&&target,tool.diagnostic,summaryOnly&&tool.hidden&&tr('Команда скрыта для защиты данных'),exit].filter(Boolean).join('\n');
         const row={...action,body,reason,source:[source,hint].filter(Boolean).join('\n'),shell:!!tool.command};
         if(!tool.done){
           // A request is not evidence that a file was changed.

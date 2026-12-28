@@ -16,9 +16,8 @@ type harnessAnswer struct {
 	Usage UsageMetrics
 }
 
-// The last argument is used only to correlate local events. It never
-// becomes part of the activity text or network payload.
-type harnessProgress func(step int, action string, elapsed time.Duration, callID string)
+// The call ID only correlates local events. The exit code is optional.
+type harnessProgress func(step int, action string, elapsed time.Duration, callID string, exitCode *int)
 
 func (p harnessPackage) toolDetails(f ToolFunction) (string, string) {
 	if p.classifyTool != nil {

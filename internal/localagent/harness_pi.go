@@ -184,7 +184,7 @@ func (d *piDecoder) consume(line []byte, out *harnessOutputState) error {
 			if e.DurationMs > 0 && e.DurationMs <= 86400000 {
 				elapsed = time.Duration(e.DurationMs) * time.Millisecond
 			}
-			out.progress(out.Steps, action, elapsed, e.ToolCallID)
+			out.progress(out.Steps, action, elapsed, e.ToolCallID, nil)
 		}
 	case "agent_settled":
 		out.finished = d.stopped

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -64,6 +65,7 @@ type harnessTool struct {
 	step, slot int
 	action     string
 	elapsed    time.Duration
+	exitCode   *int
 }
 
 // Prefer the tool ID when provided. Some CLIs do not return it or
@@ -90,7 +92,7 @@ func takeHarnessTool(queue *[]harnessTool, id, kind string, step int) (harnessTo
 	return tool, true
 }
 
-func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration, id string) {
+func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration, id string, exitCode *int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if action == "start" {
@@ -98,7 +100,7 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 	}
 	kind := strings.TrimSuffix(strings.TrimSuffix(action, "_error"), "_declined")
 	if tool, ok := takeHarnessTool(&m.pendingTools, id, kind, step); ok {
-		m.complete(tool.step, tool.slot, action, elapsed)
+		m.complete(tool.step, tool.slot, action, elapsed, exitCode)
 		return
 	}
 	if step == 0 {
@@ -107,22 +109,28 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 	if step > 0 && step == m.scriptStep {
 		// Code mode can run several commands per call. Each CLI result
 		// is independent, not a confirmation of the wrapping script.
-		m.complete(step, 0, action, elapsed)
+		m.complete(step, 0, action, elapsed, exitCode)
 		return
 	}
 	// The CLI may receive the final frame before the proxy processes it.
 	// Wait for that frame before assigning a request number and tool slot.
 	if len(m.earlyTools) < maxPendingHarnessTools {
-		m.earlyTools = append(m.earlyTools, harnessTool{id: id, kind: kind, step: step, action: action, elapsed: elapsed})
+		m.earlyTools = append(m.earlyTools, harnessTool{id: id, kind: kind, step: step, action: action, elapsed: elapsed, exitCode: exitCode})
 	}
 }
 
-func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Duration) {
+func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Duration, exitCode *int) {
 	switch action {
 	case "bash_error":
 		m.failedShellStep = step
 	case "bash":
 		m.shellSucceeded = true
+	}
+	// Completion text carries the optional code. Older windows only read
+	// text on pending rows, so tool pairing keeps the same description.
+	text := m.title
+	if (action == "bash" || action == "bash_error") && exitCode != nil && *exitCode >= 0 && uint64(*exitCode) <= math.MaxUint32 {
+		text = fmt.Sprintf("command_exit:%d", *exitCode)
 	}
 	// Preserve the old error frame for readers without a decline label.
 	declined := action == "bash_declined"
@@ -141,7 +149,7 @@ func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Du
 	if declined {
 		action += ":declined"
 	}
-	m.send(step, action)
+	m.sendDetail(step, action, text)
 }
 
 // Attach the diagnosis to an existing failed command. Declines, successful
@@ -206,7 +214,7 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 				keep := m.earlyTools[:0]
 				for _, early := range m.earlyTools {
 					if early.step == step {
-						m.complete(step, 0, early.action, early.elapsed)
+						m.complete(step, 0, early.action, early.elapsed, early.exitCode)
 					} else {
 						keep = append(keep, early)
 					}
@@ -226,7 +234,7 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 			}
 			m.sendDetail(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, args)), text)
 			if early, ok := takeHarnessTool(&m.earlyTools, tc.ID, kind, step); ok {
-				m.complete(step, slot, early.action, early.elapsed)
+				m.complete(step, slot, early.action, early.elapsed, early.exitCode)
 			} else if len(m.pendingTools) < maxPendingHarnessTools {
 				m.pendingTools = append(m.pendingTools, harnessTool{id: tc.ID, kind: kind, step: step, slot: slot})
 			}

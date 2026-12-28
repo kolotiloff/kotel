@@ -62,7 +62,7 @@ func TestHarnessPerRunToolState(t *testing.T) {
 			t.Parallel()
 			a, b := HarnessPackages["qwen-code"].newDecoder(), HarnessPackages["qwen-code"].newDecoder()
 			var actions []string
-			out := harnessOutputState{progress: func(_ int, action string, _ time.Duration, _ string) { actions = append(actions, action) }}
+			out := harnessOutputState{progress: func(_ int, action string, _ time.Duration, _ string, _ *int) { actions = append(actions, action) }}
 			for _, step := range []struct {
 				decoder harnessDecoder
 				event   string
@@ -96,7 +96,13 @@ func TestHarnessReverseCommandConfirmation(t *testing.T) {
 	}
 	for _, early := range []bool{false, true} {
 		var events []string
-		m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { events = append(events, e.Description) }}
+		codes := make(map[string]string)
+		m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) {
+			events = append(events, e.Description)
+			if strings.HasPrefix(e.Text, "command_exit:") {
+				codes[e.Description] = e.Text
+			}
+		}}
 		if !early {
 			m.observe(1, result, time.Second, "")
 		}
@@ -110,6 +116,9 @@ func TestHarnessReverseCommandConfirmation(t *testing.T) {
 		if len(m.pendingTools) != 0 || len(m.earlyTools) != 0 || len(events) != 4 || !strings.Contains(joined, "bash_error::slot=1") || strings.Contains(joined, "private") {
 			t.Fatal(events)
 		}
+		if len(codes) != 2 || codes["local:harness:1:bash"] != "command_exit:0" || codes["local:harness:1:bash_error::slot=1"] != "command_exit:1" {
+			t.Fatalf("exit codes attached to the wrong calls: %v", codes)
+		}
 	}
 }
 
@@ -119,9 +128,15 @@ func TestHarnessEventFieldsExpire(t *testing.T) {
 {"type":"item.completed","item":{"type":"agent_message","text":"ok"}}
 {"type":"turn.completed"}`
 	var actions []string
-	_, err := readHarnessOutput(strings.NewReader(cli), "codex-cli", func(_ int, action string, _ time.Duration, id string) { actions = append(actions, action+"/"+id) })
-	if err != nil || strings.Join(actions, ",") != "bash_error/one,bash/" {
-		t.Fatal(actions, err)
+	var codes []int
+	_, err := readHarnessOutput(strings.NewReader(cli), "codex-cli", func(_ int, action string, _ time.Duration, id string, code *int) {
+		actions = append(actions, action+"/"+id)
+		if code != nil {
+			codes = append(codes, *code)
+		}
+	})
+	if err != nil || strings.Join(actions, ",") != "bash_error/one,bash/" || len(codes) != 1 || codes[0] != 1 {
+		t.Fatal(actions, codes, err)
 	}
 }
 
