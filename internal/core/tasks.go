@@ -372,9 +372,6 @@ func insertTaskEventWithChanges(tx *sql.Tx, project, task, audience, kind, text,
 		}
 	}
 	if link.origin == nil && (kind == "report" || kind == "failed" || kind == "completed") {
-		if err := incrementProjectContextStaleTx(tx, project); err != nil {
-			return err
-		}
 		if err := indexTaskEventForArchiveTx(tx, project, task, kind, text, changes); err != nil {
 			return err
 		}

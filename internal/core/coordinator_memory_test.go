@@ -2,138 +2,110 @@ package core
 
 import (
 	"database/sql"
-	"os"
-	"path/filepath"
+	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
-func openMemoryTestStore(t *testing.T) *Store {
-	t.Helper()
-	root := t.TempDir()
-	st, err := Open(filepath.Join(root, "queue.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	oldTemp := TemporaryFolder
-	TemporaryFolder = func(string) bool { return false }
-	t.Cleanup(func() { TemporaryFolder = oldTemp })
-	folder := filepath.Join(root, "game")
-	if err := os.Mkdir(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.CreateProject("Game", folder); err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, exeName("agent"))
-	if err := os.WriteFile(cli, []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SetComputerAgent("codex", cli, "", "messenger-only"); err != nil {
-		t.Fatal(err)
-	}
-	return st
-}
+func TestReadTaskDoesNotUseLegacyProjectContext(t *testing.T) {
+	const (
+		legacyPayload   = `{"goal":"Old goal","active_holds":["Hold commits while uploading"]}`
+		legacyUpdatedAt = "2026-01-02T03:04:05Z"
+		workerRules     = "Use the documented build command."
+		request         = "Inspect the build files."
+		report          = "Build inspection summary."
+	)
+	for _, tc := range []struct {
+		name          string
+		split, legacy bool
+	}{
+		{name: "single/fresh"},
+		{name: "single/legacy", legacy: true},
+		{name: "split/fresh", split: true},
+		{name: "split/legacy", split: true, legacy: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			var f taskFixture
+			var db *sql.DB
+			var openStore func() (*Store, error)
+			if tc.split {
+				layout := newSplitRunFixture(t)
+				db = layout.projects[projectMigrationFile("Game")]
+				openStore = func() (*Store, error) { return openSplitStore(ctx, layout.root) }
+			} else {
+				f = newTaskFixture(t)
+				db = f.st.db
+				openStore = func() (*Store, error) { return Open(f.path) }
+			}
+			if tc.legacy {
+				if _, err := db.Exec(`CREATE TABLE project_context (
+ project TEXT PRIMARY KEY, payload TEXT NOT NULL DEFAULT '{}', version INTEGER NOT NULL DEFAULT 0,
+ events_since_update INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT ''
+);
+ INSERT INTO project_context VALUES ('Game', ?, 5, 7, ?)`, legacyPayload, legacyUpdatedAt); err != nil {
+					t.Fatal(err)
+				}
+			}
 
-func TestProjectContextCRUDCapsAndStaleCounter(t *testing.T) {
-	st := openMemoryTestStore(t)
-
-	// Empty initial state.
-	ctx, err := st.GetProjectContext("Game")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ctx.Project != "Game" || ctx.Version != 0 || ctx.EventsSinceUpdate != 0 {
-		t.Fatalf("unexpected initial context: %+v", ctx)
-	}
-
-	// Save with oversized values to test cap enforcement.
-	longGoal := strings.Repeat("g", MaxProjectContextText+50)
-	longFocus := strings.Repeat("f", MaxProjectContextText+50)
-	manyAgreements := make([]string, 0, MaxOwnerAgreements+5)
-	for i := 0; i < MaxOwnerAgreements+5; i++ {
-		manyAgreements = append(manyAgreements, string(rune('A'+i))+"-"+strings.Repeat("a", MaxProjectContextListItem+20))
-	}
-	holds := []string{"PC-1 uploading 3GB — hold commits"}
-	saved, err := st.SaveProjectContext("Game", ProjectContextPatch{
-		Goal:            &longGoal,
-		CurrentFocus:    &longFocus,
-		OwnerAgreements: &manyAgreements,
-		MachineRules:    map[string]string{"MacBook": "do not assign tasks", "PC-1": "GPU worker"},
-		ActiveHolds:     &holds,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.Version != 1 || saved.UpdatedAt == "" {
-		t.Fatalf("unexpected version/updated_at: %+v", saved)
-	}
-	if len([]rune(saved.Goal)) != MaxProjectContextText {
-		t.Fatalf("goal len = %d, want %d", len([]rune(saved.Goal)), MaxProjectContextText)
-	}
-	if len([]rune(saved.CurrentFocus)) != MaxProjectContextText {
-		t.Fatalf("focus len = %d, want %d", len([]rune(saved.CurrentFocus)), MaxProjectContextText)
-	}
-	if len(saved.OwnerAgreements) != MaxOwnerAgreements {
-		t.Fatalf("agreements len = %d, want %d", len(saved.OwnerAgreements), MaxOwnerAgreements)
-	}
-	if len(saved.MachineRules) != 2 || saved.MachineRules["MacBook"] != "do not assign tasks" {
-		t.Fatalf("machine rules = %+v", saved.MachineRules)
-	}
-
-	// Partial patch: delete one machine rule, clear active_holds with empty slice, keep goal.
-	empty := []string{}
-	updated, err := st.SaveProjectContext("Game", ProjectContextPatch{
-		MachineRules: map[string]string{"MacBook": ""},
-		ActiveHolds:  &empty,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.Version != 2 || updated.Goal != saved.Goal {
-		t.Fatalf("partial patch lost goal: %+v", updated)
-	}
-	if len(updated.ActiveHolds) != 0 {
-		t.Fatalf("active_holds not cleared: %+v", updated.ActiveHolds)
-	}
-	if _, ok := updated.MachineRules["MacBook"]; ok || updated.MachineRules["PC-1"] != "GPU worker" {
-		t.Fatalf("machine rules merge failed: %+v", updated.MachineRules)
-	}
-
-	// Simulate a task report event -> events_since_update increments.
-	id, _, err := st.StartTask(StartTaskRequest{Project: "Game", Provider: "codex", OpID: "stale-1", Text: "work"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.tx(func(tx *sql.Tx) error {
-		return insertTaskEvent(tx, "Game", id, AudienceCoordinator, "report", "Finished work\nИзменения: abc123", "")
-	}); err != nil {
-		t.Fatal(err)
-	}
-	afterEvent, err := st.GetProjectContext("Game")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if afterEvent.EventsSinceUpdate != 1 {
-		t.Fatalf("context_stale_events = %d, want 1", afterEvent.EventsSinceUpdate)
-	}
-
-	// Saving context resets events_since_update to 0.
-	newFocus := "release prep"
-	reset, err := st.SaveProjectContext("Game", ProjectContextPatch{CurrentFocus: &newFocus})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reset.EventsSinceUpdate != 0 || reset.CurrentFocus != "release prep" {
-		t.Fatalf("stale counter not reset: %+v", reset)
+			st, err := openStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			f.st = st
+			if err := st.SetProjectWorkerRules("Game", workerRules); err != nil {
+				t.Fatal(err)
+			}
+			id := f.start(t, "documented-work", "claude", request)
+			run := f.launch(t, id, f.sessionOf(t, id))
+			path, err := st.WorkerTaskDatabase(f.path, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			worker, err := OpenTaskRunStore(ctx, path, run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer worker.Close()
+			brief, err := worker.ReadTask(run.ID, run.Receipt, false)
+			if err != nil || brief.Task != request || brief.Rules != workerRules {
+				t.Fatalf("task brief: %+v, %v", brief, err)
+			}
+			raw, err := json.Marshal(brief)
+			if err != nil || strings.Contains(string(raw), "active_holds") || strings.Contains(string(raw), "Hold commits while uploading") {
+				t.Fatalf("task brief exposed legacy context: %s, %v", raw, err)
+			}
+			if err := worker.RecordDisposition(run.ID, run.Receipt, DispositionReport, report); err != nil {
+				t.Fatal(err)
+			}
+			if state, err := st.FinishTaskRun(run.ID, cleanExit); err != nil || state != "finished" {
+				t.Fatalf("finish: %q, %v", state, err)
+			}
+			entries, err := st.SearchTaskArchive("Game", "inspection", "done", "", 1)
+			if err != nil || len(entries) != 1 || entries[0].TaskID != id || entries[0].Summary != report {
+				t.Fatalf("search report: %+v, %v", entries, err)
+			}
+			if tc.legacy {
+				var payload, updatedAt string
+				var rows, version, events int
+				if err := db.QueryRow(`SELECT (SELECT count(*) FROM project_context), payload, version, events_since_update, updated_at
+ FROM project_context WHERE project='Game'`).Scan(&rows, &payload, &version, &events, &updatedAt); err != nil || rows != 1 ||
+					payload != legacyPayload || version != 5 || events != 7 || updatedAt != legacyUpdatedAt {
+					t.Fatalf("legacy context changed: %d %q %d %d %q, %v", rows, payload, version, events, updatedAt, err)
+				}
+			} else {
+				var exists bool
+				if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='project_context')`).Scan(&exists); err != nil || exists {
+					t.Fatalf("fresh storage created project_context: %t, %v", exists, err)
+				}
+			}
+		})
 	}
 }
 
 func TestTaskArchiveFTS5SearchAndFilters(t *testing.T) {
-	st := openMemoryTestStore(t)
+	st := newTaskFixture(t).st
 
 	t1, _, err := st.StartTask(StartTaskRequest{Project: "Game", Provider: "codex", OpID: "arch-1", Title: "Fix shader-v2 lighting", Text: "fix shader"})
 	if err != nil {
@@ -184,8 +156,8 @@ func TestTaskArchiveFTS5SearchAndFilters(t *testing.T) {
 	}
 }
 
-func TestMachineStateCRUDAndReadTaskActiveHolds(t *testing.T) {
-	st := openMemoryTestStore(t)
+func TestMachineStateCRUD(t *testing.T) {
+	st := newTaskFixture(t).st
 
 	// Default machine state.
 	ms, err := st.GetMachineState("")
@@ -217,40 +189,5 @@ func TestMachineStateCRUDAndReadTaskActiveHolds(t *testing.T) {
 	// Invalid hold rejected.
 	if _, err := st.SetMachineState("", "bogus", "", nil); err == nil {
 		t.Fatal("expected error for invalid hold")
-	}
-
-	// Active holds injected into ReadTask brief & Rules.
-	holds := []string{"PC-1 uploading 3GB — hold commits"}
-	if _, err := st.SaveProjectContext("Game", ProjectContextPatch{ActiveHolds: &holds}); err != nil {
-		t.Fatal(err)
-	}
-	taskID, _, err := st.StartTask(StartTaskRequest{Project: "Game", Provider: "codex", OpID: "hold-read", Text: "inspect"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runs, err := st.NextTaskRunIntents(10)
-	if err != nil || len(runs) == 0 {
-		t.Fatalf("NextTaskRunIntents: %v, %v", runs, err)
-	}
-	run, err := st.TaskRun(runs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := st.BeginTaskRun(run.ID, "res"); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.RecordTaskRunProcess(run.ID, platform.Observation{PID: 9, PGID: 9, StartToken: "s", BootID: "b"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.BindTaskSession(run.ID, "019a0000-0000-7000-8000-000000000001"); err != nil {
-		t.Fatal(err)
-	}
-	_ = taskID
-	brief, err := st.ReadTask(run.ID, run.Receipt, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(brief.ActiveHolds) != 1 || !strings.Contains(brief.Rules, "ACTIVE PROJECT HOLD: PC-1 uploading 3GB — hold commits") {
-		t.Fatalf("active hold not injected into ReadTask: holds=%+v rules=%q", brief.ActiveHolds, brief.Rules)
 	}
 }

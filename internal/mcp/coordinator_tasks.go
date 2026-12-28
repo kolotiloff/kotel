@@ -121,7 +121,6 @@ func (c *coordinator) tasks(ctx context.Context, state string, limit int, ifVers
 	if ifVersion != "" && ifVersion == version {
 		unchanged := c.withWatch(map[string]any{"unchanged": true, "version": version, "cursor": cursor}, cursor)
 		c.attachChatStatus(ctx, unchanged)
-		c.attachProjectMemoryHints(unchanged)
 		return unchanged, nil
 	}
 	tasks, err := c.store.Tasks(c.project, coordinatorTaskMax)
@@ -215,7 +214,6 @@ func (c *coordinator) tasks(ctx context.Context, state string, limit int, ifVers
 		result["more"] = true
 	}
 	c.attachChatStatus(ctx, result)
-	c.attachProjectMemoryHints(result)
 	return result, nil
 }
 

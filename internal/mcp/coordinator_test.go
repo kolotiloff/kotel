@@ -314,7 +314,7 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "coordinator_chat,list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,copy_openai_key,install_harness,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
+	if strings.Join(names, ",") != "coordinator_chat,list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,copy_openai_key,install_harness,list_benchmarks,run_benchmark,benchmark_report,search_task_archive,set_machine_state" {
 		t.Fatalf("tools %v", names)
 	}
 	if text, ok := c.tool("copy_openai_key", map[string]any{"computer": "Test", "approve": true, "key": "fake-value"}, nil); ok || strings.Contains(text, "fake-value") {
@@ -1352,9 +1352,14 @@ func TestCoordinatorWarnsAboutTheAgentsLimit(t *testing.T) {
 // T-086: a new coordinator chat starts from tasks and its cursor instead of
 // replaying the project's history.
 func TestNewCoordinatorChatStartsFromTasks(t *testing.T) {
-	for _, want := range []string{"A new chat starts from the current state", "first call tasks", "Never wait from 0 in a new chat"} {
+	for _, want := range []string{"AGENTS.md", "Docs/ (or docs/)", "first call tasks", "Never wait from 0 in a new chat"} {
 		if !strings.Contains(coordinatorInstructions, want) {
 			t.Fatalf("instructions lack %q", want)
+		}
+	}
+	for _, retired := range []string{"project_brief", "save_project_context"} {
+		if strings.Contains(coordinatorInstructions, retired) {
+			t.Fatalf("instructions still mention %q", retired)
 		}
 	}
 }

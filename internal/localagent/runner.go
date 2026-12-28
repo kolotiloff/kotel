@@ -256,7 +256,7 @@ func initialOwnerPrompt(brief string) (string, bool) {
 		}
 	}
 	// A generated title repeats the first line, sometimes truncated. Keep
-	// distinct titles, project rules, holds and all other context.
+	// distinct titles and all other task metadata.
 	delete(fields, "task")
 	if json.Unmarshal(fields["title"], &title) == nil {
 		line, _, _ := strings.Cut(task, "\n")
@@ -425,6 +425,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		}
 	}
 	if !opts.Benchmark {
+		b.WriteString("\n" + adapters.ProjectDocumentationInstruction)
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if editing {

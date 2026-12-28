@@ -133,7 +133,7 @@ func (p *projectLayout) open(file string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("upgrade project columns: %w", err)
 	}
-	if _, err := db.Exec(transcriptPageSchema + taskAttachmentsSchema + messageAttachmentsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + taskLocalTelemetrySchema + projectContextSchema + taskArchiveSchema); err != nil {
+	if _, err := db.Exec(transcriptPageSchema + taskAttachmentsSchema + messageAttachmentsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + taskLocalTelemetrySchema + taskArchiveSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("initialize project statistics: %w", err)
 	}
