@@ -298,8 +298,12 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 		names = append(names, entry["name"].(string))
 		if entry["name"] == "coordinator_chat" {
 			props := entry["inputSchema"].(map[string]any)["properties"].(map[string]any)
-			if props["seq"] == nil || !slices.Contains(props["action"].(map[string]any)["enum"].([]any), any("images")) || props["project"] != nil || props["room"] != nil {
+			if props["seq"] == nil || !slices.Contains(props["action"].(map[string]any)["enum"].([]any), any("images")) || props["project"] != nil {
 				t.Fatal("coordinator pictures require a sequence in the bound room")
+			}
+			room, ok := props["room"].(map[string]any)
+			if !ok || !slices.Equal(room["enum"].([]any), []any{"workers"}) {
+				t.Fatal("coordinator can select only the workers room of its bound project")
 			}
 		}
 		if entry["name"] == "continue_task" {

@@ -111,7 +111,7 @@ func TestProjectWorkerChat(t *testing.T) {
 		t.Fatal("unread message omitted or shown in the wrong room", status)
 	}
 	adminPost := admin(history).Posts[0]
-	coord(core.CoordinationRequest{Action: "send", Room: "workers", Text: "Message from coordinator", Op: "coord", Audience: room.Audience, Reply: adminPost.Seq})
+	coord(core.CoordinationRequest{Action: "workers_send", Room: "workers", Text: "Message from coordinator", Op: "coord", Audience: room.Audience, Reply: adminPost.Seq})
 	firstInbox := worker(host, first, inbox).(map[string]any)
 	secondInbox := worker(remote, second, inbox).(map[string]any)
 	posts := firstInbox["messages"].([]broker.ChatPost)
@@ -130,6 +130,10 @@ func TestProjectWorkerChat(t *testing.T) {
 	received := worker(host, first, inbox).(map[string]any)["messages"].([]broker.ChatPost)
 	if len(received) != 3 || received[2].CoordinatorIdentity.Role != "worker" || received[2].ReplyTo != posts[1].Seq {
 		t.Fatal("worker reply was missing or duplicated", received)
+	}
+	coordInbox := coord(core.CoordinationRequest{Action: "workers_inbox", Room: "workers"})["messages"].([]broker.ChatPost)
+	if len(coordInbox) != 2 || coordInbox[1].Seq != received[2].Seq {
+		t.Fatal("coordinator did not receive the worker reply in the workers room", coordInbox)
 	}
 	if v := admin(history); len(v.Posts) != 3 || !strings.Contains(v.Posts[2].Name, "Воркер") || v.Posts[2].Text != reply.Text {
 		t.Fatal("administrator did not see worker reply", v.Posts)

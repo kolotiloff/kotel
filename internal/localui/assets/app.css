@@ -1678,6 +1678,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-stats-curve-dot { fill:#4c8bf5; stroke:var(--am-bg); stroke-width:2; opacity:0; pointer-events:none; transition:opacity 120ms ease; }
 #am-concept .am-stats-curve-dot.active { opacity:1; }
 #am-concept [data-screen=stats][aria-busy=true] #stats-total-note:empty { min-block-size:1lh; }
+#am-concept [data-screen=stats][data-period-loading] :is(#stats-total-note,#stats-network-note,#stats-spend,#stats-days,#stats-foot,.am-stats-pair,.am-card[aria-labelledby=stats-top-title]) { visibility:hidden; }
 #am-concept .am-stats-days:empty:not([hidden])::before { content:""; box-sizing:border-box; block-size:var(--am-chart-height); border-block-end:1px solid var(--am-line); }
 #am-concept .am-stats-days:empty:not([hidden])::after { content:""; block-size:1lh; font-size:var(--am-text-s); }
 #am-concept .am-stats-plot { position:relative; display:flex; align-items:flex-end; gap:var(--am-gap-line); height:var(--am-chart-height); border-bottom:1px solid var(--am-line); }

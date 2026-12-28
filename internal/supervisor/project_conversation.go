@@ -159,7 +159,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	if a.Mention != "" && a.Action != "send" {
 		return nil, core.ErrRejected
 	}
-	q := broker.ChatRequest{Action: "agent_" + a.Action, Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
+	q := broker.ChatRequest{Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
 	if a.Room != "" {
 		if a.Room != "workers" || a.Thread != "" || a.Mention != "" {
 			return nil, core.ErrRejected
@@ -173,6 +173,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		}
 		q.Room = a.Thread
 	}
+	q.Action = "agent_" + a.Action
 	switch a.Action {
 	case "send":
 		if len(a.Op) > 128 || strings.TrimSpace(a.Op) == "" || strings.TrimSpace(a.Text) == "" || a.Reply < 0 {
