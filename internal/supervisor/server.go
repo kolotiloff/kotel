@@ -540,8 +540,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 	}
 	// Token usage of the last days, for the others' statistics (T-076);
 	// the broker client sends it only when it changed.
-	y, m, d := time.Now().Date()
-	if days, err := s.store.UsageDaily(time.Date(y, m, d-(core.MaxUsageDays-1), 0, 0, 0, 0, time.Local), time.Local); err == nil {
+	if days, err := s.store.UsageDaily(core.UsageDayStart(time.Now(), 1-core.MaxUsageDays), time.Local); err == nil {
 		u := &broker.PresenceUsageReport{Days: make([]broker.PresenceUsage, 0, len(days))}
 		for _, day := range days {
 			u.Days = append(u.Days, broker.PresenceUsage(day))

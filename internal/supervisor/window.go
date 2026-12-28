@@ -479,8 +479,7 @@ func usagePeriodStart(period string, at time.Time) (time.Time, error) {
 	if days == 0 {
 		return time.Time{}, fmt.Errorf("unknown period %q", period)
 	}
-	y, m, d := at.Date()
-	return time.Date(y, m, d-(days-1), 0, 0, 0, 0, at.Location()), nil
+	return core.UsageDayStart(at, 1-days), nil
 }
 
 // SetAgentPaused turns an agent off or on from its card (T-061).

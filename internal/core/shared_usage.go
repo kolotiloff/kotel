@@ -16,6 +16,23 @@ type SharedUsageQuery struct {
 	Model    string      `json:"model,omitempty"`
 }
 
+// UsageReportStarts represents each boundary as midnight on the requested
+// date. After a jump across midnight, reducing the encoded offset preserves
+// both the date and the true start instant for existing report readers.
+func UsageReportStarts(since, through time.Time) []time.Time {
+	var starts []time.Time
+	for start := since; !start.After(through); start = UsageDayStart(start, 1) {
+		boundary := start
+		hour, minute, second := start.Clock()
+		if elapsed := hour*3600 + minute*60 + second; elapsed > 0 {
+			_, offset := start.Zone()
+			boundary = start.In(time.FixedZone("", offset-elapsed))
+		}
+		starts = append(starts, boundary)
+	}
+	return starts
+}
+
 func (q SharedUsageQuery) Valid() bool {
 	if len(q.Projects) == 0 || len(q.Projects) > 64 || len(q.Model) > 512 || q.Agent != "" && !TaskProviders[q.Agent] {
 		return false
