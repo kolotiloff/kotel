@@ -22,6 +22,8 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
+const incompleteCommandOutput = "Command output did not close after the shell exited. The result is unconfirmed."
+
 const (
 	defaultReadLines   = 250
 	maxReadLines       = 600
@@ -913,7 +915,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	}
 	if errors.Is(waitErr, exec.ErrWaitDelay) {
 		return ToolOutcome{
-			Output:  "Command output did not close after the shell exited. The result is unconfirmed. Verify partial effects before continuing.\n" + out,
+			Output:  incompleteCommandOutput + " Verify partial effects before continuing.\n" + out,
 			IsError: true,
 			Summary: in.Command,
 			Detail:  "local:exec:-1",

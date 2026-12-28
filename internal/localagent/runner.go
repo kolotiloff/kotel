@@ -22,7 +22,10 @@ func previousReadVisible(history []Message, output string) bool {
 	for i := len(history) - 1; i >= 0; i-- {
 		m := history[i]
 		if m.Role == "tool" && m.Name == "read_file" && strings.HasPrefix(m.Content, header+"\n") {
-			return m.Content == output
+			// A reply hint or pending task note is appended after the numbered
+			// file lines. It doesn't change the evidence shown to the model.
+			suffix, match := strings.CutPrefix(m.Content, output)
+			return match && (suffix == "" || strings.HasPrefix(suffix, "\n\n[Kotel: ") || strings.HasPrefix(suffix, "\n\n[Note: "))
 		}
 	}
 	return false
@@ -740,7 +743,9 @@ stepLoop:
 			if ctx.Err() != nil {
 				failure = "cancelled"
 			}
-			return failed(step, failure, err)
+			result, err := failed(step, failure, err)
+			result.StreamTimedOut = turnRes.interruptedStream && errors.Is(ctx.Err(), context.DeadlineExceeded)
+			return result, err
 		}
 
 		lastPromptTokens = turnRes.Usage.PromptTokens

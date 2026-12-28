@@ -176,7 +176,8 @@ The owner requested this immediately after T-550, before stage 2.
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Check missing minimum counts against correct alternatives and signed contributions. Preserve every passing control through intermediate edits as well as the final result.
-- [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] T-538. Reduce repeated file context when a review hint is visible. Keep bounded command failure and incomplete output evidence across repeated compaction. See [the scripted comparison](reports/2026-12-27-t538-repeat-reads-and-compaction.md).
+- [ ] Compare full task latency and unnecessary commands on matched saved inputs. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
 - [x] Compare [exact count](reports/2026-12-22-t538-exact-count.md) on 32 fixed review drafts and freeze the current implementation.
 - [x] Compare [compact review](reports/2026-12-22-t538-compact-review.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
 - [x] Compare [signed terms](reports/2026-12-22-t538-signed-terms.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
@@ -261,6 +262,8 @@ The owner requested this immediately after T-550, before stage 2.
 
 **T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
 
+**T-497 paired control on `d91491e0`.** Two disposable clients ran an idle control and a control with a 128 KiB package held at gateway entry, three times each. The 95th percentile of each 20-probe version sample stayed below 259 ms. The real owner cancellation reached the executor and confirmed a single cancelled run within 336 ms, before the held package was released and accepted once. Independent hosts, updates under load and the historical 502 remain open.
+
 **Start here.** Read the [delivery and upload experiments](reports/2026-12-17-t510-overnight.md) and [broker contract](BROKER.md). Inspect `internal/broker/mailbox.go`, `internal/core/network_inbox.go` and `internal/supervisor/remote_local_model.go`. The current ordinary task allowance is 112 KiB total. The mailbox limits encoded messages to 256 KiB.
 
 - [x] Ship the [1.0.51 transfer window and diagnostics](https://github.com/kolotiloff/kotel/pull/434). The Internet relay trial used two endpoints on one physical machine.
@@ -284,6 +287,7 @@ The owner requested this immediately after T-550, before stage 2.
 **Start here.** Use the [recovery design and scenarios](reports/2026-12-14-t499-recovery.md), `scripts/check-window-guard.py`, `internal/platform`, `internal/supervisor` and `internal/selfupdate`. Short Mac guard checks passed. Sustained idle behavior and independent recovery are still open.
 
 - [ ] Observe MacBook, Mac mini, Windows and Linux over a documented idle interval. Capture process roles, parentage, versions, CPU and memory over time. Record temperature only where a sensor reading is available.
+- [x] Verify delayed quit and competing launch on macOS with a disposable bridge (T-513). Cancellation and a timed-out contender launched no duplicate. A new bridge started after the first exited, with identical persisted profile markers.
 - [ ] Reproduce a delayed quit, an abandoned helper, repeated launch and a failed upgrade in isolated profiles. Confirm one owner per role. Preserve legitimate workers, reservations and task history.
 - [ ] Implement the separately enrolled helper with scoped, authenticated health, restart and verified rollback operations. Block changes while ownership, worker state or schema compatibility is uncertain.
 - [ ] Test a stalled mailbox, lost acknowledgement, repeated request, revoked controller, incompatible rollback and recovery of a stopped client. Check identity, version, history, queues and fresh presence.
@@ -330,6 +334,8 @@ The owner requested this immediately after T-550, before stage 2.
 **Start here.** Read [the grading and timing contract](BENCHMARKS.md) and [the recovery results](reports/2026-12-17-t510-overnight.md#recovery-checks-t-494-t-513). Inspect `internal/localagent/benchmark.go`, `internal/benchmarks` and `scripts/check-window-benchmarks.cjs`. Earlier tests reproduced a 240-second stream timeout and a malformed parallel-call submission.
 
 **T-538.** [Fourteen scripted BFCL attempts](reports/2026-12-20-t538-benchmark.md) cover the first three checks with separate worker and UI fixtures. [Eight live controls](reports/2026-12-20-t538-benchmark.md#live-controls) passed submission and history reconciliation, including one correctly scored malformed file. The earlier stream timeout remains unexplained.
+
+**T-494.** A loopback model stream exposed a missing timeout flag in the built-in Harness. When the run deadline interrupts the stream, history now records the stream deadline. The existing BFCL grade and elapsed time remain unchanged. Caller cancellation still has its own outcome, and a deadline outside a stream keeps its existing classification.
 
 - [x] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
 - [x] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.

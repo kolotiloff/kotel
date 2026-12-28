@@ -288,7 +288,7 @@ func TestCompactionRetainsSummaryEnd(t *testing.T) {
 	long := "initial requirement\n" + strings.Repeat("履歴📝", 510) + "\nlast check failed"
 	short := strings.Repeat("文", 1000)
 	client := &scriptedClient{turns: []ChatResult{{Text: long}, {Text: short}}}
-	got, _ := summarizeMiddle(t.Context(), client, "mock-model", nil)
+	got, _ := summarizeMiddle(t.Context(), client, "mock-model", nil, "")
 	if !utf8.ValidString(got) || len(got) > 3000 || !strings.HasPrefix(got, "initial requirement") || !strings.HasSuffix(got, "last check failed") || !strings.Contains(got, "omitted") {
 		t.Fatalf("summary lost evidence or exceeded budget: %d bytes", len(got))
 	}
@@ -296,7 +296,7 @@ func TestCompactionRetainsSummaryEnd(t *testing.T) {
 	if !utf8.ValidString(again) || len(again) > 610 || !strings.Contains(again, "initial requirement") || !strings.Contains(again, "last check failed") {
 		t.Fatal("lost prior summary during the next compaction")
 	}
-	if got, _ := summarizeMiddle(t.Context(), client, "mock-model", nil); got != short {
+	if got, _ := summarizeMiddle(t.Context(), client, "mock-model", nil, ""); got != short {
 		t.Fatal("changed a summary that fits")
 	}
 }
