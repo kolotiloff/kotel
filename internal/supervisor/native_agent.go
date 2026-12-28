@@ -364,15 +364,7 @@ func (w *nativeSession) call(ctx context.Context, name string, args json.RawMess
 		} else if !w.read.Load() {
 			return "Read the first page first", nil, false, true
 		}
-		// Leave room for MCP framing under the CLI's inline result limit.
-		end := page.Offset + 6000
-		if end >= len(w.brief) {
-			return w.brief[page.Offset:], nil, false, false
-		}
-		for !utf8.RuneStart(w.brief[end]) {
-			end--
-		}
-		return w.brief[page.Offset:end] + fmt.Sprintf("\n[Continue with read_task({\"offset\":%d})]", end), nil, false, false
+		return nativeBriefPage(w.brief, page.Offset), nil, false, false
 	}
 	if !w.read.Load() || !slices.ContainsFunc(w.tools, func(d localagent.ToolDef) bool { return d.Function.Name == name }) {
 		return "Unavailable project tool", nil, false, true
@@ -412,6 +404,32 @@ func (w *nativeSession) call(ctx context.Context, name string, args json.RawMess
 		w.cancel()
 	}
 	return "Unconfirmed result. Do not retry.", nil, false, true
+}
+
+// Budget the serialized text field, including the offset hint. The native MCP
+// relay forwards the JSON-RPC response as encoded here. Reserve space for its
+// envelope and request ID on top of the text field.
+func nativeBriefPage(brief string, offset int) string {
+	const wireBudget = 5000
+	const textBudget = wireBudget - 128
+	end := min(len(brief), offset+textBudget-2)
+	if end < len(brief) {
+		end -= 64 // Leave space for the offset hint before measuring the candidate.
+	}
+	for {
+		for end < len(brief) && !utf8.RuneStart(brief[end]) {
+			end--
+		}
+		text := brief[offset:end]
+		if end < len(brief) {
+			text += fmt.Sprintf("\n[Continue with read_task({\"offset\":%d})]", end)
+		}
+		encoded, _ := json.Marshal(text)
+		if len(encoded) <= textBudget {
+			return text
+		}
+		end = offset + (end-offset)*(textBudget-32)/len(encoded)
+	}
 }
 
 type nativeOutput struct{ buf bytes.Buffer }
