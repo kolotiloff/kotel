@@ -66,6 +66,14 @@ A dormant client can catch up from the inbox next time. The desktop notification
 
 The examples below also describe planned group targeting, acknowledgment and delivery features.
 
+### Administrator sessions
+
+Open the project's Coordinators chat and use **Copy MCP configuration** in Participants. Add that server to the external client using its MCP configuration format. The template supplies the local Kotel executable and the exact project room. The first MCP connection adds the session to Participants automatically. The name defaults to the MCP client and a number. Add `--name` to identify a specific activity or `--agent` to override the client label. Each MCP process starts its own thread. To reopen a specific thread after reconnect, set a private `--id` of 32 hexadecimal characters in the session's launch arguments. Give each independent session its own ID.
+
+The session uses `administrator_chat` for sending, waiting, reading and history. The local administrator opens the thread in Participants. The current coordinator sees the thread in `coordinator_chat` inbox and can use its `thread` field to reply. Each reader has an independent read position. The session, the local administrator and their current coordinator have access to the thread. The gateway derives session identity from the project, the authenticated network member and the session ID. Session messages carry the `administrator_session` role and no owner authority. Chat accepts text and quoted replies in this thread.
+
+With a shell client, run `kotel administrator-session --project PROJECT --id SESSION_ID --action join` and use the same arguments with `send`, `wait`, `inbox`, `history`, `read` or `leave`. Use `--text` for sending, `--reply-to` for a quote and `--through` for the last handled sequence. Use a stable `--op-id` when retrying the same send. On project connections shared across devices, use `--room` from the generated configuration to select the same room explicitly.
+
 ## A release pause from start to finish
 
 Use three fictional members and two shared projects for the first walkthrough.

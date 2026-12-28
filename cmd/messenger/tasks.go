@@ -30,6 +30,8 @@ func runTaskCommand(root string, args []string) (bool, error) {
 		fmt.Println(string(raw))
 	}
 	switch args[0] {
+	case "administrator-session":
+		return true, mcp.AdministratorSessionMain(root, args[1:])
 	case "coordinator":
 		// stdio MCP server for one project's coordinator chat; stdout carries
 		// only JSON-RPC. It is a relay to coordinator-serve of the program

@@ -71,6 +71,7 @@ type ChatPost struct {
 	Op             string     `json:"op"`
 }
 type ChatRoom struct {
+	Sessions   []ChatSession    `json:"sessions,omitempty"`
 	Online     int              `json:"online,omitempty"`
 	ChangedAt  map[string]int64 `json:"changedAt,omitempty"`
 	Origin     bool             `json:"origin,omitempty"`
@@ -113,8 +114,9 @@ type ChatView struct {
 
 // Only the small, bounded directory is serialized. History is indexed and paged.
 type chatSeat struct {
-	LocalKey    string `json:",omitempty"`
-	LocalDevice string `json:",omitempty"`
+	Sessions    map[string]chatSession `json:",omitempty"`
+	LocalKey    string                 `json:",omitempty"`
+	LocalDevice string                 `json:",omitempty"`
 	Since, Read int64
 	BoardRead   int64        `json:",omitempty"`
 	Agent       *chatBinding `json:",omitempty"`
@@ -193,6 +195,11 @@ func chatLeave(tx *sql.Tx, network string) error {
 }
 
 func (q ChatRequest) ValidPost() bool {
+	if sessionRoom(q.Room) {
+		return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) &&
+			q.Audience == hash(q.Room) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && q.Mention == "" && q.ReplyTo >= 0 &&
+			len(q.Images) == 0 && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
+	}
 	if q.ReplyTo < 0 || q.Mention != "" && (!boardRoom(q.Room) || !boardRoom(q.Mention)) {
 		return false
 	}
@@ -336,6 +343,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	v.State = "active"
 	v.Self = d.Person
+	if sessionRoom(q.Room) {
+		return exchangeSession(tx, book, d, source, q, v, now)
+	}
 	changed := false
 	switch q.Action {
 	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images":
@@ -684,6 +694,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return nil, e
 		}
 		v.Rooms = []ChatRoom{r}
+		if v.Rooms[0].Sessions, e = sessionDirectory(tx, parent, d.Person, who, now); e != nil {
+			return nil, e
+		}
 		for _, id := range r.People {
 			v.People = append(v.People, ChatPerson{ID: id, Name: boardName(book, id)})
 		}
@@ -732,6 +745,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 						return nil, e
 					}
 					board.Bound = s.Agent != nil && s.Agent.Device == d.ID
+					if board.Sessions, e = sessionDirectory(tx, g, d.Person, d.Person, now); e != nil {
+						return nil, e
+					}
 					for _, id := range board.People {
 						if !boardRoom(id) {
 							continue

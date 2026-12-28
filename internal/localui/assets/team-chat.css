@@ -88,6 +88,8 @@
 #am-concept .am-team-person > div{display:flex;align-items:center;gap:var(--am-gap-control)}
 #am-concept .am-team-person-name{overflow:hidden;text-overflow:ellipsis}
 #am-concept .am-team-person > button,#am-concept .am-team-person .am-small{flex:none}
+#am-concept .am-team-session > div{display:grid;align-content:center;gap:0;line-height:1.1}
+#am-concept .am-team-session .am-small{overflow:hidden;text-overflow:ellipsis}
 #am-concept .am-team-self{
   flex:none;padding-inline:var(--am-space-2);border-radius:var(--am-radius-m);font-size:var(--am-text-xs);line-height:1.55;
   font-weight:600;background:color-mix(in srgb,var(--am-check) 15%,var(--am-panel));color:var(--am-check)

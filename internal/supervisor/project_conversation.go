@@ -3,7 +3,6 @@ package supervisor
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -150,13 +149,18 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return nil, core.ErrRejected
 	}
 	q := broker.ChatRequest{Action: "agent_" + a.Action, Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
+	if a.Thread != "" {
+		if !broker.IsProjectSessionRoom(route.Room, a.Thread) || a.Mention != "" || a.Action == "images" || a.Action == "status" {
+			return nil, core.ErrRejected
+		}
+		q.Room = a.Thread
+	}
 	switch a.Action {
 	case "send":
 		if len(a.Op) > 128 || strings.TrimSpace(a.Op) == "" || strings.TrimSpace(a.Text) == "" || a.Reply < 0 {
 			return nil, core.ErrRejected
 		}
-		digest := sha256.Sum256([]byte(q.Room + "/" + a.Op))
-		q.Op = hex.EncodeToString(digest[:16])
+		q.Op = sessionOperation(q.Room, a.Op)
 		q.Audience, q.Text, q.ReplyTo, q.Mention = a.Audience, a.Text, a.Reply, a.Mention
 		if len(q.Text) > 4096 {
 			return nil, core.ErrRejected
@@ -204,10 +208,20 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		if room.Latest != nil {
 			seq = room.Latest.Seq
 		}
-		return map[string]any{"unread": room.Unread, "latest": seq, "through": room.Read}, nil
+		unread, through := room.Unread, room.Read
+		for _, thread := range room.Sessions {
+			if thread.Unread > 0 {
+				unread += thread.Unread
+				seq, through = max(seq, thread.Latest), 0
+			}
+		}
+		return map[string]any{"unread": unread, "latest": seq, "through": through}, nil
 	}
 	// Use the authenticated binding, never the translated display name.
 	identity := func(id string) *broker.CoordinatorIdentity {
+		if strings.HasPrefix(id, "s:") {
+			return &broker.CoordinatorIdentity{Role: "administrator_session", Network: route.Self}
+		}
 		network, agent := strings.CutPrefix(id, "c:")
 		role := "owner"
 		if agent {
@@ -222,6 +236,13 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		v.Posts[i].CoordinatorIdentity = identity(p.Author)
 	}
 	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
+	if a.Thread != "" {
+		result["thread"] = a.Thread
+		return result, nil
+	}
+	if len(room.Sessions) > 0 {
+		result["sessions"] = room.Sessions
+	}
 	if broker.IsPersonalChat(route.Scope) {
 		result["local"] = true
 		return result, nil

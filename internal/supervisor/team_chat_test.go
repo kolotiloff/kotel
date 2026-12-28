@@ -268,6 +268,37 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		return out.(map[string]any)
 	}
 	inbox := core.CoordinationRequest{Action: "inbox"}
+	t.Run("administrator session stays in its own network", func(t *testing.T) {
+		token := strings.Repeat("d", 32)
+		q := core.AdministratorSessionRequest{CoordinationRequest: core.CoordinationRequest{Action: "join"}, ProjectRoom: id, Client: "MCP", Name: "Editor"}
+		encoded, _ := json.Marshal(q)
+		opened, err := a.AdministratorSession(ctx, "", token, encoded)
+		check(err)
+		bound := opened.(map[string]any)
+		q.Scope, q.Self = bound["scope"].(string), bound["self"].(string)
+		thread := bound["rooms"].([]broker.ChatRoom)[0].ID
+		q.Action, q.Text, q.Op = "send", "Private coordination question", "one"
+		encoded, _ = json.Marshal(q)
+		_, err = a.AdministratorSession(ctx, "", token, encoded)
+		check(err)
+		if v := human(b, general); len(v.Rooms[1].Board.Sessions) != 0 {
+			t.Fatal("another network saw the session in its roster")
+		}
+		if out := agent(b, inbox, true); out["sessions"] != nil || len(out["messages"].([]broker.ChatPost)) != 0 {
+			t.Fatal("another network saw the session's message", out)
+		}
+		read := core.CoordinationRequest{Action: "inbox", Thread: thread}
+		agent(b, read, false)
+		other := broker.ChatRequest{Action: "history", Scope: south.Scope, Self: south.Self, Room: thread}
+		if v, err := b.chatExchange(ctx, other); err != nil || v.State != "rejected" {
+			t.Fatal("another network could open the private thread", err)
+		}
+		own := agent(a, read, true)["messages"].([]broker.ChatPost)
+		if len(own) != 1 || own[0].Text != q.Text {
+			t.Fatal("own coordinator did not receive the question", own)
+		}
+		agent(a, core.CoordinationRequest{Action: "read", Thread: thread, Read: own[0].Seq}, true)
+	})
 	if !human(a, general).Rooms[1].Board.Bound {
 		t.Fatal("origin missing automatic coordinator")
 	}

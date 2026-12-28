@@ -36,13 +36,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           }
           if(data.action==='open_project')selected=true;
           if(data.action==='send'){sent.push(data);return send({ok:true,result:{queued:true}});}
+          if(data.action==='session_config')return send({ok:true,result:{mcpServers:{kotel_project:{command:'kotel',args:['administrator-session','--room','work']}}}});
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
-            board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal'}});
+            board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal',
+              sessions:entry==='solo'?[{id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}]:[]}});
+          const posts=data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:
+            data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:[];
           return send({ok:true,result:{state:'active',self:'a',scope,team,networkName,local,device:'a1',rooms,
             people:[{id:'a',name:networkName}],room:data.action==='open_project'?'work':data.room,
             projects:entry==='solo'&&!selected?[{name:'Котёл',key:'key'},{name:'Радио',key:'key2'}]:[],
-            posts:data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:[]}});
+            posts}});
         }
         if(data.action==='accept'){
           accepted=data;
@@ -717,6 +721,24 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             await capture('archive-thread');
             await page.close();
             continue;
+          }
+          if(entry==='solo'){
+            await chat.locator('#team-chat-members').click();
+            await chat.getByText('Сессия администратора, Codex').waitFor();
+            await Promise.all([
+              page.waitForResponse(r=>r.url().endsWith('/api/team-chat')&&r.request().postDataJSON().action==='session_config'),
+              chat.getByRole('button',{name:'Скопировать настройки MCP'}).click(),
+            ]);
+            assert(actions.includes('session_config'));
+            await chat.getByRole('button',{name:'Переписка Импорт ассетов'}).click();
+            await chat.getByText('Кто сегодня меняет импорт?').waitFor();
+            await input.fill('Можно менять импорт.');
+            await input.press('Enter');
+            await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+            assert.equal(sent.at(-1).room,'s:session');
+            await capture('administrator-session');
+            await chat.locator('header').getByRole('button',{name:'Назад',exact:true}).click();
+            await chat.getByText('Сборка готова.').waitFor();
           }
           await capture('coordinator');
           await input.fill('Спасибо!');

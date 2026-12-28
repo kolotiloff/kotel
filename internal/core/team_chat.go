@@ -195,6 +195,7 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 }
 
 type CoordinationRequest struct {
+	Thread   string `json:"thread,omitempty"`
 	Mention  string `json:"mention,omitempty"`
 	Seq      int64  `json:"seq,omitempty"`
 	Action   string `json:"action"`
@@ -204,6 +205,15 @@ type CoordinationRequest struct {
 	Before   int64  `json:"before,omitempty"`
 	Read     int64  `json:"through,omitempty"`
 	Reply    int64  `json:"reply_to,omitempty"`
+}
+
+type AdministratorSessionRequest struct {
+	CoordinationRequest
+	ProjectRoom string `json:"project_room,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	Self        string `json:"self,omitempty"`
+	Client      string `json:"client,omitempty"`
+	Name        string `json:"name,omitempty"`
 }
 
 // LocalCoordinatorChat uses the same durable machine storage as the outbox.

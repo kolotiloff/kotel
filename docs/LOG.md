@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-568 — Administrator sessions
+
+Codex added external MCP and CLI sessions to the project coordinator roster. A session, the current coordinator and the local administrator can exchange replies within its thread. Isolated command and gateway checks exercised registration, wake routing, reconnection and network isolation. WebKit exercised opening a thread from the roster and sending an administrator reply.
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.

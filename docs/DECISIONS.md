@@ -2898,3 +2898,7 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-665 — External administrator sessions in a project (T-568)
+
+Register each external MCP or CLI session in an existing project room under the authenticated local network member. Use a separate thread for each session with independent read positions for the session, the human administrator and the current coordinator. An explicit stable session ID allows a reconnect to resume the same thread. Keep session names and client labels for display only. Chat messages from the session confer no owner authority. Managed task receipts and task questions remain scoped to their tasks.

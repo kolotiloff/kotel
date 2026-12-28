@@ -378,6 +378,8 @@ The owner requested this immediately after T-550, before stage 2.
 - [ ] **11.2** Add direct conversations, human mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [x] **11.3 isolated** People and current coordinators exchange messages in mapped projects. Keep mentions and unread positions across automatic session changes. Show a quiet timeline entry and align participant rows. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
 - [ ] **11.3 acceptance** Verify active provider clients on idle machines. Exercise replacement and disconnected delivery. Add targeted notices, explicit acknowledgments and supported background delivery separately.
+- [ ] **11.3 administrator sessions (T-568)** Verify MCP connection and replies for an external administrator session on an authorized idle client. The project roster and scoped session threads are available in the branch.
+- [ ] **11.3 project worker room** Add a conversation for all workers, coordinators and administrators in the project. Verify project access and delivery for local and paired managed workers. Keep task questions, answers and reports available through the existing task tools.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
 - [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.
 
