@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-538 follow-up — Reduce repeated file context and preserve command diagnostics** · `fix/t-538-review-evidence`. The [scripted comparison](reports/2026-12-27-t538-repeat-reads-and-compaction.md) covers unchanged and changed reads, exact replies and repeated compaction. Model timing remains open.
+
 **T-563 — Verify paired command timeouts and preserve incomplete results** · `feat/t-570-live-task-notes` · [#460](https://github.com/kolotiloff/kotel/pull/460) · D-654. The [isolated results](reports/T-553-paired-timeouts.md#t-563-verification) cover timeout delivery and explicit refusal, incomplete output, interrupted session probes and early CLI exit. Notes and the report reconciled once after both stores reopened. Historical older-peer HTTP 502 and live acceptance stay open.
 
 **T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.

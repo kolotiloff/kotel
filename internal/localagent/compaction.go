@@ -247,6 +247,8 @@ func fileEditSummary(middle []Message, ownerUpdate string) string {
 	return b.String()
 }
 
+const compactCommandIssue = "- Earlier command output for "
+
 // Keep a bounded historical record when the latest command issue would leave
 // the active history. Match it to its real call before quoting the command.
 // The output is evidence of what was observed, not a current exit status.
@@ -259,7 +261,8 @@ func latestCompactedCommandIssue(history []Message, tailStart int) string {
 		output := result.Content
 		if !strings.HasPrefix(output, "command exited with error: ") &&
 			!strings.HasPrefix(output, "Command timed out after ") &&
-			!strings.HasPrefix(output, "command stopped (") {
+			!strings.HasPrefix(output, "command stopped (") &&
+			!strings.HasPrefix(output, incompleteCommandOutput) {
 			continue
 		}
 		if i >= tailStart {
@@ -290,7 +293,15 @@ func latestCompactedCommandIssue(history []Message, tailStart int) string {
 		diagnostic := strings.Join(strings.Fields(compactEnds(output, 240, " ... ")), " ")
 		command := compactPrefix(input.Command, 96)
 		label := compactEnds(fmt.Sprintf("%q", command), 108, " ... ")
-		return fmt.Sprintf("- Earlier command output for %s: %s", label, diagnostic)
+		return fmt.Sprintf("%s%s: %s", compactCommandIssue, label, diagnostic)
+	}
+	if len(history) > 0 && history[0].Role == "user" {
+		recap, hasStart := strings.CutPrefix(history[0].Content, compactStart)
+		recap, hasEnd := strings.CutSuffix(recap, compactEnd)
+		lastLine := recap[strings.LastIndexByte(recap, '\n')+1:]
+		if hasStart && hasEnd && len(lastLine) <= 400 && strings.HasPrefix(lastLine, compactCommandIssue) {
+			return lastLine
+		}
 	}
 	return ""
 }

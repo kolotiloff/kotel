@@ -82,6 +82,30 @@ func TestCompactionRetainsFailureBetweenReads(t *testing.T) {
 	}
 }
 
+func TestCompactionKeepsIncompleteCommandThroughAnotherRecap(t *testing.T) {
+	const diagnostic = "Command output did not close after the shell exited. The result is unconfirmed."
+	history := []Message{
+		{Role: "system", Content: "instructions"},
+		{Role: "user", Content: "original task"},
+		{Role: "assistant", ToolCalls: []ToolCall{{ID: "check", Function: ToolFunction{
+			Name: "run_command", Arguments: `{"command":"go test ./billing"}`,
+		}}}},
+		{Role: "tool", Name: "run_command", ToolCallID: "check", Content: diagnostic},
+	}
+	for i := 0; i < 2; i++ {
+		for range 12 {
+			history = append(history, Message{Role: "assistant", Content: strings.Repeat("routine step ", 40)})
+		}
+		client := &scriptedClient{turns: []ChatResult{{Text: "Checked the project."}}}
+		var compacted bool
+		history, _, compacted, _ = compactHistory(t.Context(), client, "fixture", history, 4, "")
+		if !compacted || !strings.Contains(history[2].Content, "go test ./billing") ||
+			!strings.Contains(history[2].Content, diagnostic) {
+			t.Fatalf("recap %d lost incomplete command evidence: %q", i+1, history[2].Content)
+		}
+	}
+}
+
 func TestReadEvidenceNeedsExactVisibleRange(t *testing.T) {
 	original := "Showing lines 1-10 of 10 (a.txt):\n" + strings.Repeat("first", 300)
 	changed := strings.Replace(original, "first", "other", 1)
