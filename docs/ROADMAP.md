@@ -277,6 +277,8 @@ The owner requested this immediately after T-550, before stage 2.
 
 ## 6. Cloud agents and statistics
 
+The statistics calendar checks cover a skipped midnight in Santiago and a repeated one in Havana. The selected local day, chart rows and grouped reports agree at both transitions. The report retains the same date and instant in the existing payload.
+
 > Run stage 6 of docs/ROADMAP.md only (T-480, T-506, T-507, T-521). Verify usage, speed, context, quotas, tool events and same-agent continuation for each available provider. Use its authorized host. Preserve the current cloud access policy.
 
 **T-538.** [Counter matrix](reports/2026-12-20-t538-fixtures.md#stage-6) covers fixture events. Live account checks remain open.
