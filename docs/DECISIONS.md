@@ -2902,3 +2902,15 @@ Send only the optional timestamp alongside the existing state in shared summarie
 ## D-668 — Link directly to each user guide (T-571)
 
 Use [kotel.dev](https://kotel.dev/) as the repository website. Link the Russian description to the [Russian guide](https://kotel.dev/docs/). Offer both that guide and the [English guide](https://kotel.dev/en/docs/) above the downloads in the README.
+
+## D-670 — Use one text layer for the activity highlight (T-573)
+
+Replace the masked text copy from D-649 with the caption's own text-clipped gradient. The gradient takes 2.2 seconds to cross the caption in 60 steps and rests for 1.8 seconds between passes. Contain painting within the caption. Keep the system's regular text fill for reduced motion, forced colors and engines without text clipping.
+
+In an isolated 2× WebKit sample with one long caption and eight-second measurement windows, the earlier continuous gradient used 10.7% of one core in WebContent and 6.7% in Graphics. The new cycle used 5.7% and 2.1%. Idle measured 0.1% and 0.0%. The full application remains a separate measurement.
+
+## D-671 — Distinguish task outcomes by sound (T-574)
+
+Use three local cues for reports and failures from coordinator-launched assignments and new questions addressed to the owner. Play a cue on the originating desktop for a new event, regardless of the visible project, task filters or sidebar placement. Use a silent initial cursor to skip existing history. Ordinary cancellation remains silent.
+
+Notifications settings have one task sound switch, enabled by default on each computer. The three original cues use a playful desktop messenger style and mono 24 kHz PCM at low levels. Each lasts at most 0.7 seconds.

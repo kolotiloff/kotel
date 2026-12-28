@@ -2,6 +2,16 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-574 — Sounds for task outcomes and questions
+
+Codex added the Notifications switch and three original short cues. The owner asked for a playful messenger style after auditioning the first set. The updated sounds are bundled for macOS and Windows with desktop web audio fallback. See D-671.
+
+## 2026-12-27 — T-573 — Activity highlight without duplicate text
+
+The owner reported overlapping letters in 1.0.57. Codex removed the caption copy and limited the gradient to a stepped pass with a rest between passes. The isolated 2× WebKit test measured the full cycle against the former continuous gradient. See D-670.
+
+The broader project-split fixture reached the activity checks on local WebKit. Later, the composer scroll rollback assertion measured 42 pixels from the end on both the candidate and the unchanged window assets at `20673ee7`.
+
 ## 2026-12-27 — T-571 — Website and user guides
 
 Codex updated GitHub's About section and added [links above the README downloads](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-571-website-links). The homepage and both guides returned HTTP 200. Both guides include the server installer and invitation commands.

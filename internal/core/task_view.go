@@ -238,6 +238,7 @@ type WindowTask struct {
 	KeepOpen        bool   `json:"keep_open,omitempty"`
 	ArchiveAt       int64  `json:"archive_at,omitempty"`
 	ChatCoordinator bool   `json:"chat_coordinator,omitempty"`
+	CoordinatorTask bool   `json:"coordinator_task,omitempty"`
 	// OwnerQuestion is set while the worker waits for the owner.
 	OwnerQuestion *TaskQuestion `json:"owner_question,omitempty"`
 	// PendingLaunch is set while the task's latest run is recorded but not
@@ -752,6 +753,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	out := make([]WindowTask, 0, len(tasks))
 	for _, t := range tasks {
 		w := WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", OpenAIComputer: t.openAIComputer(), AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
+		w.CoordinatorTask = !t.FromNetwork && t.SenderAgent != AudienceOwner
 		w.KeepOpen, w.ArchiveAt = t.sidebarPlacement()
 		if t.SenderAgent == AudienceOwner {
 			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
