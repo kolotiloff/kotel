@@ -35,6 +35,9 @@ func TestWorkerMCPReadsFromItsProjectFile(t *testing.T) {
 	if err := st.BindTaskSession(run.ID, task.SessionID); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.AddCoordinatorNote("Game", id, "live-note", "Use the smaller image"); err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(t.TempDir(), "layout")
 	if err := core.StageProjectMigration(context.Background(), filepath.Join(filepath.Dir(task.Folder), "queue.sqlite"), dir); err != nil {
 		t.Fatal(err)
@@ -45,6 +48,7 @@ func TestWorkerMCPReadsFromItsProjectFile(t *testing.T) {
 	}
 	const request = `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_task","arguments":{}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"check_task_notes","arguments":{}}}
 `
 	var accepted, rejected int
 	for _, file := range files {
@@ -57,7 +61,7 @@ func TestWorkerMCPReadsFromItsProjectFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(output.String(), `"name":"kotel-task"`) || !strings.Contains(output.String(), task.Text) || !strings.Contains(output.String(), `"isError":false`) {
+		if !strings.Contains(output.String(), `"name":"kotel-task"`) || !strings.Contains(output.String(), task.Text) || !strings.Contains(output.String(), "Use the smaller image") || !strings.Contains(output.String(), `"isError":false`) {
 			t.Fatalf("worker did not read its task: %s", &output)
 		}
 		accepted++
@@ -65,7 +69,7 @@ func TestWorkerMCPReadsFromItsProjectFile(t *testing.T) {
 		if err := ServeTask(file, run.ID, "wrong-receipt", strings.NewReader(request), &output); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(output.String(), task.Text) || !strings.Contains(output.String(), `"isError":true`) {
+		if strings.Contains(output.String(), task.Text) || strings.Contains(output.String(), "Use the smaller image") || !strings.Contains(output.String(), `"isError":true`) {
 			t.Fatalf("worker receipt was not enforced: %s", &output)
 		}
 	}

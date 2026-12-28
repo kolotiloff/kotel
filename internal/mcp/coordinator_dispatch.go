@@ -455,7 +455,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"noted": true, "next": "The worker reads it only when its current run ends, which can be many minutes; to stop it now, use cancel. Otherwise call wait as usual."}, nil
+		return map[string]any{"noted": true, "next": "Queued. The worker can read and acknowledge it between steps in the current run. Call wait as usual."}, nil
 	case "cancel":
 		var a struct {
 			TaskID string `json:"task_id"`

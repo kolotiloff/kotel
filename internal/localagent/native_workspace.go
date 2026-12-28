@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 // One official CLI invocation owns the turn. The project worker only responds
@@ -26,18 +27,19 @@ const NativeCommandLimit = time.Hour
 const NativeToolWait = NativeCommandLimit + 2*NativeExchangeTimeout
 
 type NativeExchange struct {
-	Images   bool         `json:"images,omitempty"`
-	Image    *NativeImage `json:"image,omitempty"`
-	Sequence uint64       `json:"sequence,omitempty"`
-	Recover  bool         `json:"recover,omitempty"`
-	Session  string       `json:"session"`
-	Model    string       `json:"model,omitempty"`
-	Brief    string       `json:"brief,omitempty"`
-	Tools    []ToolDef    `json:"tools,omitempty"`
-	ResultID string       `json:"result_id,omitempty"`
-	Output   string       `json:"output,omitempty"`
-	Failed   bool         `json:"failed,omitempty"`
-	Stop     bool         `json:"stop,omitempty"`
+	Images       bool         `json:"images,omitempty"`
+	Image        *NativeImage `json:"image,omitempty"`
+	Sequence     uint64       `json:"sequence,omitempty"`
+	Recover      bool         `json:"recover,omitempty"`
+	Session      string       `json:"session"`
+	Model        string       `json:"model,omitempty"`
+	Brief        string       `json:"brief,omitempty"`
+	Tools        []ToolDef    `json:"tools,omitempty"`
+	ResultID     string       `json:"result_id,omitempty"`
+	Output       string       `json:"output,omitempty"`
+	Failed       bool         `json:"failed,omitempty"`
+	NotesPending bool         `json:"notes_pending,omitempty"`
+	Stop         bool         `json:"stop,omitempty"`
 }
 type NativeReply struct {
 	Images   bool         `json:"images,omitempty"`
@@ -235,7 +237,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	allowed := map[string]bool{}
 	for _, d := range box.Definitions() {
 		switch d.Function.Name {
-		case "read_file", "edit_file", "write_file", "list_files", "grep", "run_command":
+		case tasknotes.Tool, "read_file", "edit_file", "write_file", "list_files", "grep", "run_command":
 			tools = append(tools, d)
 			allowed[d.Function.Name] = true
 		}
@@ -369,5 +371,6 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			timedOutSeconds = seconds
 		}
 		exchange.ResultID, exchange.Output, exchange.Failed = call.ID, result.Output, result.IsError
+		exchange.NotesPending = name != tasknotes.Tool && box.taskNotesPending()
 	}
 }

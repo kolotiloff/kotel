@@ -20,6 +20,8 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 // The fake CLI receives a private MCP channel, never the project folder.
@@ -65,11 +67,49 @@ PY
 
 func TestNativePaired(t *testing.T) {
 	for _, provider := range []string{"codex", "claude", "antigravity", "cursor"} {
-		t.Run(provider, func(t *testing.T) { testNativePaired(t, provider, false) })
+		t.Run(provider, func(t *testing.T) { testNativePaired(t, provider, false, false) })
 	}
-	t.Run("codex-reverse", func(t *testing.T) { testNativePaired(t, "codex", true) })
+	t.Run("codex-reverse", func(t *testing.T) { testNativePaired(t, "codex", true, false) })
 }
-func testNativePaired(t *testing.T, provider string, reverse bool) {
+func TestNativePairedTaskNote(t *testing.T) {
+	testNativePaired(t, "antigravity", false, true)
+}
+
+type pairedNoteSink struct {
+	store *core.Store
+	run   core.TaskRun
+}
+
+func (s pairedNoteSink) ReadTask(include bool) (string, error) {
+	brief, err := s.store.ReadTask(s.run.ID, s.run.Receipt, include)
+	if err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal(brief)
+	return string(raw), err
+}
+
+func (s pairedNoteSink) CheckTaskNotes(req tasknotes.Request) (tasknotes.Checkpoint, error) {
+	return s.store.CheckTaskNotes(s.run.ID, s.run.Receipt, req)
+}
+
+func (s pairedNoteSink) TaskNotesPending() bool {
+	return s.store.TaskNotesPending(s.run.ID)
+}
+
+func (s pairedNoteSink) Report(text, _, _ string, _, _ []string) error {
+	return s.store.RecordDisposition(s.run.ID, s.run.Receipt, core.DispositionReport, text)
+}
+
+func (s pairedNoteSink) Ask(text string) error {
+	return s.store.RecordDisposition(s.run.ID, s.run.Receipt, core.DispositionAsk, text)
+}
+
+func (s pairedNoteSink) AskOwner(text string) error {
+	return s.store.RecordDisposition(s.run.ID, s.run.Receipt, core.DispositionAskOwner, text)
+}
+
+func testNativePaired(t *testing.T, provider string, reverse, liveNote bool) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX CLI fixture")
 	}
@@ -112,6 +152,24 @@ for path, mime, magic in [('photo.jpeg','image/jpeg',b'\xff\xd8'),('icon.webp','
     assert base64.b64decode(image['data'], validate=True).startswith(magic)
 assert call('read_file',path='../outside.png')['isError']`, 1)
 	}
+	if liveNote {
+		steps += 4 // Empty check, read, acknowledge, and verify no duplicate.
+		script = strings.Replace(script, "assert 'original' in call('read_file',path='source.txt')['content'][0]['text']", `assert 'check_task_notes' in [t['name'] for t in rpc('tools/list')['tools']]
+def notes(**args):
+    out = call('check_task_notes',**args)
+    assert not out['isError']
+    return json.loads(out['content'][0]['text'])['note']
+assert notes() is None
+result = call('read_file',path='source.txt')
+assert 'original' in result['content'][0]['text']
+assert 'Call check_task_notes' in result['content'][1]['text']
+note = notes()
+assert note['text'] == 'Уточнение: запиши исправленный результат'
+assert notes(acknowledge=note['id']) is None
+assert notes() is None`, 1)
+		script = strings.Replace(script, "content='done'", "content='corrected'", 1)
+	}
+
 	model := fixtureWorkspaceHost(t, b, provider, strings.ReplaceAll(script, "PROVIDER", provider))
 	must(a.store.RemoveComputerAgent("codex"))
 	must(b.store.SetShareWorkspaceAgent(provider, true))
@@ -153,13 +211,59 @@ assert call('read_file',path='../outside.png')['isError']`, 1)
 		must(os.WriteFile(filepath.Join(dir, "icon.webp"), webp, 0600))
 	}
 	opts := localagent.RunOptions{Snapshot: snap, Workspace: dir, OwnerChat: true, InitialUser: "inspect", JournalPath: filepath.Join(a.root, "native.jsonl")}
+	wantFile := "done"
+	if liveNote {
+		wantFile = "corrected"
+		intents, err := a.store.NextTaskRunIntents(10)
+		must(err)
+		if len(intents) != 1 {
+			t.Fatalf("wanted one task launch, got %v", intents)
+		}
+		run, _, err := a.store.BeginTaskRun(intents[0], "native-note-fixture")
+		must(err)
+		must(a.store.RecordTaskRunProcess(run.ID, platform.Observation{PID: 7, PGID: 7, StartToken: "fixture", BootID: "fixture"}))
+		session, err := core.NewSessionUUID()
+		must(err)
+		must(a.store.BindTaskSession(run.ID, session))
+		opts.Sink, opts.OwnerChat = pairedNoteSink{a.store, run}, false
+		sent := false
+		opts.Emit = func(ev localagent.Event) {
+			if ev.Type == "command_start" && strings.Contains(ev.Text, "source.txt") && !sent {
+				must(a.store.AddCoordinatorNote("Game", id, "native-live-note", "Уточнение: запиши исправленный результат"))
+				sent = true
+			}
+		}
+		defer func() {
+			if !sent {
+				t.Error("did not send the note during a tool step")
+			}
+		}()
+	}
+
 	result, err := localagent.Run(ctx, opts)
 	must(err)
 	data, err := os.ReadFile(filepath.Join(dir, "answer.txt"))
 	must(err)
-	if !result.Completed || result.FinalText != "official agent done" || result.Steps != steps || string(data) != "done" {
+	if !result.Completed || result.FinalText != "official agent done" || result.Steps != steps || string(data) != wantFile {
 		t.Fatal(result)
 	}
+	if liveNote {
+		run := opts.Sink.(pairedNoteSink).run
+		_, err := a.store.FinishTaskRun(run.ID, core.RunEvidence{ExitObserved: true, GroupEmpty: true, ProviderOK: true})
+		must(err)
+		task, err := a.store.TaskByID(id)
+		must(err)
+		if task.State != "done" {
+			t.Fatalf("original run did not publish its report: %s", task.State)
+		}
+		intents, err := a.store.NextTaskRunIntents(10)
+		must(err)
+		if len(intents) != 0 {
+			t.Fatalf("acknowledged note enqueued another run: %v", intents)
+		}
+		opts.Emit, opts.Sink, opts.OwnerChat = nil, nil, true
+	}
+
 	journal, err := os.ReadFile(opts.JournalPath)
 	must(err)
 	if bytes.Contains(journal, []byte("iVBORw0KGgo")) {

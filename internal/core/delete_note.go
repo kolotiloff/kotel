@@ -168,7 +168,9 @@ func originalNoteOp(op string) string {
 
 func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 	var state, text string
-	err := tx.QueryRow(`SELECT state,text FROM task_owner_notes WHERE task_id=? AND op_id=? AND author=?`, task, b.OpID, AudienceOwner).Scan(&state, &text)
+	err := tx.QueryRow(`SELECT state,text FROM task_owner_notes
+ WHERE task_id=? AND op_id=? AND (author=? OR (author=? AND ?='delivered' AND state='sent'))`,
+		task, b.OpID, AudienceOwner, AudienceCoordinator, b.State).Scan(&state, &text)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 const (
@@ -35,6 +36,24 @@ type TaskSink interface {
 	Report(text, changes, tests string, files, images []string) error
 	Ask(text string) error
 	AskOwner(text string) error
+}
+
+type taskNoteSink interface {
+	CheckTaskNotes(tasknotes.Request) (tasknotes.Checkpoint, error)
+	TaskNotesPending() bool
+}
+
+// TaskNotesTool is also used by the paired agent host to advertise a fixed
+// operation without using a schema supplied by the project computer.
+func TaskNotesTool() ToolDef {
+	return ToolDef{Type: "function", Function: ToolFunctionDef{
+		Name: tasknotes.Tool, Description: tasknotes.Description, Parameters: json.RawMessage(tasknotes.Schema),
+	}}
+}
+
+func (t *Toolbox) taskNotesPending() bool {
+	sink, ok := t.Sink.(taskNoteSink)
+	return ok && sink.TaskNotesPending()
 }
 
 // ToolOutcome is the result of executing one tool call.
@@ -145,6 +164,9 @@ func (t *Toolbox) Definitions() []ToolDef {
 				},
 			},
 		)
+		if _, ok := t.Sink.(taskNoteSink); ok && !t.MessengerOnly {
+			defs = append(defs, TaskNotesTool())
+		}
 		reportDescription := "Finish the task and send the final report (at most 8 short lines). Ends this run."
 		if t.allowReportAnswer {
 			defs = append(defs, ToolDef{Type: "function", Function: ToolFunctionDef{
@@ -302,6 +324,21 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	switch name {
 	case "read_task":
 		return t.execReadTask(tc.Function.Arguments)
+	case tasknotes.Tool:
+		sink, ok := t.Sink.(taskNoteSink)
+		if !ok {
+			return ToolOutcome{Output: "task notes unavailable", IsError: true}
+		}
+		req, err := tasknotes.Parse([]byte(tc.Function.Arguments))
+		if err != nil {
+			return ToolOutcome{Output: err.Error(), IsError: true}
+		}
+		notes, err := sink.CheckTaskNotes(req)
+		if err != nil {
+			return ToolOutcome{Output: err.Error(), IsError: true}
+		}
+		out, _ := json.Marshal(notes)
+		return ToolOutcome{Output: string(out), Summary: tasknotes.Tool}
 	case "report_answer":
 		if !t.allowReportAnswer {
 			return ToolOutcome{IsError: true, Output: "report_answer is unavailable"}
@@ -335,7 +372,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 
 func isKotelOp(name string) bool {
 	switch name {
-	case "read_task", "report", "report_answer", "ask", "ask_owner":
+	case "read_task", tasknotes.Tool, "report", "report_answer", "ask", "ask_owner":
 		return true
 	default:
 		return false

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 // Worker profiles (D-023). "worker" runs like a session the owner opened in
@@ -31,7 +32,7 @@ func isTaskServer(name string) bool {
 }
 
 // TaskToolNames are the worker tools, in the order a run uses them.
-var TaskToolNames = []string{"read_task", "report", "ask", "ask_owner"}
+var TaskToolNames = []string{"read_task", tasknotes.Tool, "report", "ask", "ask_owner"}
 
 // ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
 var ChatCoordinatorToolNames = []string{"coordinator_chat", "list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images", "cancel", "archive_task", "shared_task_cards", "hide_task"}
@@ -61,6 +62,7 @@ const WorkerProjectRules = "VCS hygiene: never commit or revert unrelated or unk
 // through read_task, after the conversation identity is bound.
 const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this project folder. " +
 	"First call the " + TaskServerName + " tool read_task silently to get the task (and, on a resumed run, the answer to your question). " +
+	tasknotes.Instructions + " " +
 	"Do the work with your normal tools, following this project's own instructions and the owner's rules that read_task returns. " +
 	"If you changed or created files and the project is under version control, commit (or check in) your work before you report: that is how it reaches the project and the other computers. " +
 	"If you cannot commit (files locked by another agent, the copy is behind the server, a conflict) and cannot fix it within your task's limits, do not report: use ask to describe the problem and what you tried, so this conversation stays open; when the answer comes, try again. " +

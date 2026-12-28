@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**27 December 2026 · Priority 1 · T-570.** Coordinator notes can reach workers at checkpoints in the original run. An isolated CLI pair and task queue coverage verify the read, acknowledgment and report. Plan live acceptance separately.
+
 **27 December 2026 · T-559 through T-561.** Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for one update. The owner approved 1.0.57 (358) after the combined checks. Verify the signed draft and the five update targets. After this batch, resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
 
 ### Previous baseline

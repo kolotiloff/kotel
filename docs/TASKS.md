@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-570 — Deliver coordinator notes between worker steps** · `feat/t-570-live-task-notes` · D-667. Use the existing run receipt and durable note queue. Test the paired Antigravity CLI fixture, split project storage, long text and retry, sender acknowledgment and one final report. Live model behavior is pending an authorized trial.
+
 **T-561 — Show how long a task has waited for a reply** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-652. Use the current question timestamp. Keep the two recipients distinct even in the narrow sidebar. Local queue, remote delivery and browser fixtures exercised the change. The hosted question test checks the new sidebar label and the timer in both themes. Ship with T-559 and T-560 after successful checks.
 
 **T-560 — Keep successful tasks visible before archiving** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-651. Separate owner and coordinator preferences default to one minute. Count up inline after the model. Focused local storage, network and browser checks passed. Include with T-559 in 1.0.57.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	brokerapi "github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 // T-149: the coordinator writes to a worker on another computer; that
@@ -90,6 +91,88 @@ func TestCoordinatorNoteReachesAnotherComputer(t *testing.T) {
 	}
 	if got := noteStates(t, p.a.st, id); got != "sent,undelivered" {
 		t.Fatalf("giver notes %s", got)
+	}
+}
+
+func TestCoordinatorNoteCheckpointOnPairedRun(t *testing.T) {
+	p := newNetPair(t)
+	id := p.startRemote(t, "start", "codex", "Long work")
+	p.carry(t, true)
+	mirror := p.mirror(t, id)
+	p.carry(t, false)
+	if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Ноутбук", Age: 1, Version: "0.0.0-preview.86"}}); err != nil {
+		t.Fatal(err)
+	}
+	run := p.b.launch(t, mirror.ID, "019a0000-0000-7000-8000-0000000000b1")
+	check := func(req tasknotes.Request) *tasknotes.Note {
+		t.Helper()
+		result, err := p.b.st.CheckTaskNotes(run.ID, run.Receipt, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Note
+	}
+	if _, err := p.b.st.ReadTask(run.ID, run.Receipt, false); err != nil {
+		t.Fatal(err)
+	}
+	if check(tasknotes.Request{}) != nil || p.b.st.TaskNotesPending(run.ID) {
+		t.Fatal("empty checkpoint reported a note")
+	}
+	correction := strings.Repeat("Уточнение <&> 📝 ", 650) + "последняя строка"
+	for range 2 {
+		if err := p.a.st.AddCoordinatorNote("Game", id, "correction", correction); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.carry(t, true)
+	if !p.b.st.TaskNotesPending(run.ID) {
+		t.Fatal("worker boundary missed the note")
+	}
+	first := check(tasknotes.Request{})
+	if first == nil || first.NextOffset == 0 || *first != *check(tasknotes.Request{}) {
+		t.Fatalf("checkpoint did not preserve the page for a retry")
+	}
+	if _, err := p.b.st.CheckTaskNotes(run.ID, "wrong-receipt", tasknotes.Request{Acknowledge: first.ID}); !errors.Is(err, ErrRejected) {
+		t.Fatalf("wrong receipt acknowledged a note: %v", err)
+	}
+	if _, err := p.b.st.CheckTaskNotes(run.ID, run.Receipt, tasknotes.Request{Acknowledge: "note-unrelated"}); !errors.Is(err, ErrRejected) {
+		t.Fatalf("unrelated acknowledgment succeeded: %v", err)
+	}
+	if _, err := p.b.st.CheckTaskNotes(run.ID, run.Receipt, tasknotes.Request{NoteID: "note-unrelated", Offset: first.NextOffset}); !errors.Is(err, ErrRejected) {
+		t.Fatalf("unrelated pagination succeeded: %v", err)
+	}
+	var text strings.Builder
+	for page := first; ; {
+		text.WriteString(page.Text)
+		if page.NextOffset == 0 {
+			break
+		}
+		page = check(tasknotes.Request{NoteID: first.ID, Offset: page.NextOffset})
+	}
+	p.carry(t, false)
+	if text.String() != correction || noteStates(t, p.a.st, id) != "sent" {
+		t.Fatal("note was clipped or confirmed before acknowledgment")
+	}
+	for range 2 {
+		if check(tasknotes.Request{Acknowledge: first.ID}) != nil {
+			t.Fatal("duplicate delivery")
+		}
+	}
+	p.carry(t, false)
+	if got := noteStates(t, p.a.st, id); got != "delivered" {
+		t.Fatalf("coordinator's note state: %s", got)
+	}
+	p.b.dispose(t, run, DispositionReport, "Finished with the correction")
+	if _, err := p.b.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	if intents, err := p.b.st.NextTaskRunIntents(10); err != nil || len(intents) != 0 {
+		t.Fatalf("acknowledged note started another run: %v, %v", intents, err)
+	}
+	p.carry(t, false)
+	task, err := p.a.st.TaskByID(id)
+	if err != nil || task.State != "done" {
+		t.Fatalf("origin did not receive the report: %s, %v", task.State, err)
 	}
 }
 

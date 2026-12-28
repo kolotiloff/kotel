@@ -17,6 +17,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 type storeTaskSink struct {
@@ -33,6 +34,14 @@ func (s *storeTaskSink) ClaimSteerNote() (string, string, error) {
 	return s.store.ClaimSteerNote(s.run)
 }
 func (s *storeTaskSink) ConfirmSteerNote(id string) error { return s.store.ConfirmSteerNote(s.run, id) }
+
+func (s *storeTaskSink) CheckTaskNotes(req tasknotes.Request) (tasknotes.Checkpoint, error) {
+	return s.store.CheckTaskNotes(s.run, s.receipt, req)
+}
+
+func (s *storeTaskSink) TaskNotesPending() bool {
+	return s.store.TaskNotesPending(s.run)
+}
 
 func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	brief, err := s.store.ReadTask(s.run, s.receipt, includeTask)

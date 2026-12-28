@@ -25,6 +25,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 type nativeID struct {
@@ -71,7 +72,7 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 			id.provider = p
 		}
 	}
-	if id.provider == "" || json.Unmarshal(job.Body, &req) != nil || len(req.Session) != 32 || (req.Image != nil && req.ResultID == "") {
+	if id.provider == "" || json.Unmarshal(job.Body, &req) != nil || len(req.Session) != 32 || ((req.Image != nil || req.NotesPending) && req.ResultID == "") {
 		fail(400, "Некорректный запрос агента")
 		return
 	}
@@ -108,6 +109,9 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 				}
 				defs = append(defs, d)
 			}
+		}
+		if allowed[tasknotes.Tool] {
+			defs = append(defs, localagent.TaskNotesTool())
 		}
 		live, stop := context.WithCancel(s.ctx)
 		session = &nativeSession{ctx: live, cancel: stop, model: req.Model, brief: req.Brief, cli: agent.CLI, environment: agent.Environment, tools: defs, images: req.Images, replies: make(chan localagent.NativeReply), results: make(chan localagent.NativeExchange, 1)}
@@ -226,7 +230,7 @@ func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *
 			return reply, 403, "Доступ к агенту закрыт"
 		}
 		if req.Recover {
-			if req.Sequence == 0 || req.Sequence != session.last.Sequence || req.ResultID != "" || req.Output != "" || req.Image != nil || req.Failed {
+			if req.Sequence == 0 || req.Sequence != session.last.Sequence || req.ResultID != "" || req.Output != "" || req.Image != nil || req.Failed || req.NotesPending {
 				return reply, 409, "Ответ агента недоступен"
 			}
 			return session.last, http.StatusOK, ""
@@ -299,12 +303,16 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 		}
 		out["result"] = map[string]any{"tools": defs}
 	case "tools/call":
-		text, im, failed := w.call(r.Context(), msg.Params.Name, msg.Params.Arguments)
+		text, im, pending, failed := w.call(r.Context(), msg.Params.Name, msg.Params.Arguments)
 		block := map[string]any{"type": "text", "text": text}
 		if im != nil {
 			block = map[string]any{"type": "image", "mimeType": im.MIME, "data": im.Data}
 		}
-		out["result"] = map[string]any{"content": []map[string]any{block}, "isError": failed}
+		content := []map[string]any{block}
+		if pending {
+			content = append(content, map[string]any{"type": "text", "text": tasknotes.PendingHint})
+		}
+		out["result"] = map[string]any{"content": content, "isError": failed}
 	default:
 		out["error"] = map[string]any{"code": -32601, "message": "unknown method"}
 	}
@@ -332,34 +340,34 @@ func (w *nativeSession) unreadReason() string {
 	}
 }
 
-func (w *nativeSession) call(ctx context.Context, name string, args json.RawMessage) (string, *localagent.NativeImage, bool) {
+func (w *nativeSession) call(ctx context.Context, name string, args json.RawMessage) (string, *localagent.NativeImage, bool, bool) {
 	if name == "read_task" {
 		var page struct{ Offset int }
 		if len(args) > 0 && json.Unmarshal(args, &page) != nil || page.Offset < 0 || page.Offset > len(w.brief) || page.Offset < len(w.brief) && !utf8.RuneStart(w.brief[page.Offset]) {
-			return "Invalid read_task offset", nil, true
+			return "Invalid read_task offset", nil, false, true
 		}
 		if page.Offset == 0 {
 			w.read.Store(true)
 		} else if !w.read.Load() {
-			return "Read the first page first", nil, true
+			return "Read the first page first", nil, false, true
 		}
 		// Leave room for MCP framing under the CLI's inline result limit.
 		end := page.Offset + 6000
 		if end >= len(w.brief) {
-			return w.brief[page.Offset:], nil, false
+			return w.brief[page.Offset:], nil, false, false
 		}
 		for !utf8.RuneStart(w.brief[end]) {
 			end--
 		}
-		return w.brief[page.Offset:end] + fmt.Sprintf("\n[Continue with read_task({\"offset\":%d})]", end), nil, false
+		return w.brief[page.Offset:end] + fmt.Sprintf("\n[Continue with read_task({\"offset\":%d})]", end), nil, false, false
 	}
 	if !w.read.Load() || !slices.ContainsFunc(w.tools, func(d localagent.ToolDef) bool { return d.Function.Name == name }) {
-		return "Unavailable project tool", nil, true
+		return "Unavailable project tool", nil, false, true
 	}
 	if name == "read_file" && !w.images {
 		var in struct{ Path string }
 		if json.Unmarshal(args, &in) == nil && localagent.NativeImagePath(in.Path) {
-			return "Image reading requires an updated paired project computer.", nil, true
+			return "Image reading requires an updated paired project computer.", nil, false, true
 		}
 	}
 	w.serial.Lock()
@@ -371,26 +379,26 @@ func (w *nativeSession) call(ctx context.Context, name string, args json.RawMess
 	select {
 	case w.replies <- localagent.NativeReply{Call: call, Images: w.images && name == "read_file"}:
 	case <-ctx.Done():
-		return "Cancelled", nil, true
+		return "Cancelled", nil, false, true
 	case <-w.ctx.Done():
-		return "Cancelled", nil, true
+		return "Cancelled", nil, false, true
 	case <-time.After(2 * localagent.NativeExchangeTimeout):
 		w.cancel()
-		return "Disconnected", nil, true
+		return "Disconnected", nil, false, true
 	}
 	select {
 	case result := <-w.results:
 		if result.Image != nil && (!w.images || name != "read_file" || result.Failed || result.Output != "" || !result.Image.Valid()) {
-			return "Invalid project image result.", nil, true
+			return "Invalid project image result.", nil, false, true
 		}
-		return result.Output, result.Image, result.Failed
+		return result.Output, result.Image, result.NotesPending, result.Failed
 	case <-ctx.Done():
 		w.cancel()
 	case <-w.ctx.Done():
 	case <-time.After(localagent.NativeToolWait):
 		w.cancel()
 	}
-	return "Unconfirmed result. Do not retry.", nil, true
+	return "Unconfirmed result. Do not retry.", nil, false, true
 }
 
 type nativeOutput struct{ buf bytes.Buffer }

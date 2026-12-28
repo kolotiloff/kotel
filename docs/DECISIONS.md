@@ -2898,3 +2898,9 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-667 — Check for coordinator notes during a task run (T-570)
+
+Reuse the existing note operation, project queue and run receipt. A worker can check for pending text with `check_task_notes` after reading its brief. Return one note at a time in bounded pages. Mark it delivered only after the worker acknowledges its ID. An acknowledgment is scoped to the same run and is safe to repeat. Report remote acknowledgment through the existing note state message.
+
+For paired CLIs and the built-in harness, add a pending-note hint to workspace tool results without an extra background poller. Direct CLI prompts request a check between major steps and before finishing. A long command can reach that checkpoint only when control returns to the worker. Notes left pending retain the same-conversation follow-up behavior when a report is withheld. Owner notes and attachment delivery keep their existing paths.

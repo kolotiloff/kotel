@@ -102,7 +102,7 @@ func coordinatorTools() []map[string]any {
 				"task_id": str("task id"),
 				"peer_id": str("optional: the shared card's source computer"),
 			}, "task_id")},
-		{"name": "note_task", "description": "Write to a worker while its task runs, on this computer or another computer in your own network, without stopping it: it reads your text only when its current run ends and goes on in the same conversation. A worker CLI takes no input while it works, so this can be many minutes; to stop a worker now, use cancel. A report it was about to send waits until it has read your text. For a worker that asked you, use answer instead. Repeating with the same op_id is safe.",
+		{"name": "note_task", "description": "Write to a worker while its task runs, on this computer or another computer in your own network, without stopping it: the worker can read and acknowledge it at a checkpoint in the same run. A running command may take time to reach a checkpoint. If a worker does not check or acknowledge it, a pending note is offered in a follow-up run before the report is published when the conversation can resume. For a worker that asked you, use answer instead. Repeating with the same op_id is safe.",
 			"inputSchema": obj(map[string]any{
 				"task_id":           str("task id"),
 				"op_id":             str("unique id of this operation"),

@@ -15,6 +15,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 // The worker tools of one task run (T-024, T-026). The server is bound to one
@@ -23,6 +24,7 @@ import (
 // provisionally and published only after the run is verified.
 
 const taskInstructions = "Kotel worker tools for this task only. Call read_task at the start of every run, including after a resume. Check the returned run number and the latest instructions. " +
+	tasknotes.Instructions + " " +
 	"End the run with exactly one of report, ask or ask_owner (never only stdout; max 4 attached images), then stop."
 
 func taskTools() []map[string]any {
@@ -37,6 +39,7 @@ func taskTools() []map[string]any {
 			"inputSchema": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 				"include_task": map[string]any{"type": "boolean", "description": "also return the task text on a resumed run"},
 			}}},
+		{"name": tasknotes.Tool, "description": tasknotes.Description, "inputSchema": json.RawMessage(tasknotes.Schema)},
 		{"name": "report", "description": "Finish the task. For a direct question from the owner, put your answer to that question in text, in the owner's language. For a work assignment, describe what you did, verified and what remains, in at most 8 short lines. Put longer work details in a project file and list its path in files. Commit changes first; if you cannot commit, ask for help. Ends this run.",
 			"inputSchema": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"text"},
 				"properties": map[string]any{
@@ -203,6 +206,12 @@ func callTaskTool(store *core.Store, run, receipt string, params map[string]any,
 			core.TaskBrief
 			Paths []string `json:"attachment_paths,omitempty"`
 		}{brief, paths}
+	case tasknotes.Tool:
+		raw, _ := json.Marshal(args)
+		var checkpoint tasknotes.Request
+		if checkpoint, err = tasknotes.Parse(raw); err == nil {
+			value, err = store.CheckTaskNotes(run, receipt, checkpoint)
+		}
 	case core.DispositionReport:
 		var parts core.ReportParts
 		var text string

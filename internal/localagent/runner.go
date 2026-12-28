@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
 
 func previousReadVisible(history []Message, output string) bool {
@@ -411,6 +412,9 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if opts.Sink != nil && !opts.Benchmark {
 		if opts.OwnerChat {
 			b.WriteString("\nDeliver the answer once. Reply directly in chat unless a report or attachments are required.")
+		}
+		if _, ok := opts.Sink.(taskNoteSink); ok {
+			b.WriteString("\n" + tasknotes.Instructions)
 		}
 		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat.")
 		if opts.OwnerChat {
@@ -895,7 +899,7 @@ stepLoop:
 					blockedThisTurn = true
 					blockedTool = ""
 					switch tc.Function.Name {
-					case "run_command", "read_task", "list_files", "grep", "read_file", "edit_file", "write_file":
+					case "run_command", "read_task", tasknotes.Tool, "list_files", "grep", "read_file", "edit_file", "write_file":
 						blockedTool = tc.Function.Name
 					}
 					if blockMsg == "" {
@@ -1048,6 +1052,13 @@ stepLoop:
 			}
 			if !isTerminalCall && !outcome.Terminal && count == 2 {
 				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
+			}
+
+			if !isKotelOp(tc.Function.Name) && !outcome.Terminal {
+				calls.forgetTools(tasknotes.Tool)
+				if toolbox.taskNotesPending() {
+					toolMsg.Content += "\n\n" + tasknotes.PendingHint
+				}
 			}
 
 			newFailure := failures.observe(step, tc.Function.Name, outcome)

@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**27 December 2026, T-570, D-667.** On `feat/t-570-live-task-notes` from `67bb0f93`. Coordinator notes can be read and confirmed before a worker finishes its current run. At the end of a tool call, the paired CLI and built-in harness can signal a pending note. Direct CLI prompts ask for a checkpoint between major steps. The durable follow-up remains for unread or unconfirmed notes. Isolated paired fixtures received long text intact and published a report from the original run. Live agents and working computers were left alone.
+
 **27 December 2026, T-561, D-652.** The owner resumed release work and approved 1.0.57 (358) after successful checks. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) in a single update. The prior release was 1.0.56 (357). Verify the signed draft and all five update targets against the merged revision. Check the [release page](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) before starting a build.
 
 The task sidebar shows who owes a reply and the age of the open question. The origin times a remote question from delivery. Older gateways can omit the time. Reopening the queue and answering then asking again were tested on fixtures. WebKit and Chromium checked waiting and archive rows. WebKit also checked the full tooltip on a shared row. No live machines were touched.

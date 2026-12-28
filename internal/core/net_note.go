@@ -9,7 +9,7 @@ import (
 
 // Notes to a worker on another computer (T-149). The note
 // travels as a "note" message; that computer keeps it for the mirror task
-// like a local note, so the worker reads it when its current run ends. A
+// like a local note, so the worker can read it at a checkpoint. A
 // refusal there comes back as note_refused. Only a computer whose version
 // reads the message gets one: an older one would drop it.
 
