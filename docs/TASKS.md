@@ -13,6 +13,8 @@ How to use it:
 
 **T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. First development task after 1.0.58. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
 
+**T-577 — Let coordinators send a note immediately to a running worker** · D-674. Include in the update after 1.0.58. Expose both checkpoint delivery and explicitly requested active-turn delivery through MCP. Teach the coordinator skill when to use each mode and how to verify the result.
+
 **T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
 
 **T-572 — Retire stored project briefs** · [#466](https://github.com/kolotiloff/kotel/pull/466) · D-669. Current project instructions and live task state replace the retired brief. Keep archive search and explicit dispatch holds.

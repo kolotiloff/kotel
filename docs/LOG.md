@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-577 — Plan immediate coordinator notes
+
+The owner requested parity with Send now for workers. Codex verified the current MCP schema, the coordinator skill and the window action. The roadmap records both delivery modes for the next update.
+
 ## 2026-12-28 — T-576 — Prioritize faster automated checks
 
 Codex measured the candidate's Go package and browser suite timings from completed Actions logs. The owner put check performance first after 1.0.58. The roadmap records per-test timing, event-based waits, browser job parallelism and a review of repeated coverage.

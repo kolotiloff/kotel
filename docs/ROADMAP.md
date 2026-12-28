@@ -4,6 +4,8 @@
 
 **28 December 2026 · T-575.** Finish the exact combined GitHub checks and signed update verification for 1.0.58 (359). Publish after both pass. Then start [priority 1](#priority-1-speed-up-automated-checks). Keep live provider and physical fleet checks deferred.
 
+**Next update · T-577.** Give the coordinator the same two choices the owner has for a running task. Keep regular `note_task` delivery at a worker checkpoint. Add an explicit send-now option through the same active-turn delivery mechanism as the window button where the worker supports it. Update the coordinator skill and MCP tool description. Check local and paired delivery, unsupported workers, and repeat requests with the same operation ID. Report whether the note was queued or delivered. Keep the existing cancellation command separate from this flow.
+
 **27 December 2026 · Priority 1 · T-567 and T-570.** [PR #460](https://github.com/kolotiloff/kotel/pull/460) combines gateway recovery and notes in an active run. The [paired fixture](reports/T-567-gateway-reconnect.md#coordinator-note-during-a-gateway-outage-t-570) covers note delivery and reporting across a 48-second interruption. Keep historical stage 1.2 and 1.3 incidents and live acceptance open.
 
 **27 December 2026 · Stage 1.3 · T-567.** The [paired retest](reports/T-567-gateway-reconnect.md#early-cli-exit-and-mcp-history) confirmed distinct history entries for early CLI errors and full delivery of a 22,380-byte clarification. Continue with the historical startup and clipped-instruction cases. Historical stage 1.2 incidents and live trials remain open.

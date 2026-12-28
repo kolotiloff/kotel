@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**28 December 2026 · T-577, D-674.** The next update should bring the existing owner send-now action to the coordinator. The `note_task` schema currently supports checkpoint delivery only. The roadmap covers MCP exposure, capability checks and the coordinator skill.
+
 **28 December 2026 · T-576, D-673.** The owner made automated check performance the first development priority after the 1.0.58 release. Baseline timings and the order of work are in the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks). The current release uses the existing check matrix.
 
 **28 December 2026 · T-575, D-672.** Prepare one public 1.0.58 (359) candidate with the finished fixes. Review the combined GitHub checks and verify all five signed update targets. The candidate includes gateway and task-note recovery, owner/admin/worker chat and skills, project session safety, long Antigravity instructions, Harness history, calendar statistics, native MCP tools, the smaller toolbar gap, the single-layer highlight and the three approved robot cues. T-572 uses project documentation and live tasks in place of saved briefs. Live provider and physical fleet trials remain deferred.

@@ -2991,3 +2991,7 @@ Combine the completed paired recovery, chat, Harness, statistics, task activity,
 ## D-673 — Make automated check performance the next priority (T-576)
 
 After releasing 1.0.58, measure individual test cost and address the longest, least informative waits and repeated runs. Keep effective platform, recovery and signed update coverage. The current release uses the existing check matrix.
+
+## D-674 — Expose explicit send-now delivery to coordinators (T-577)
+
+Keep queued notes and checkpoint delivery as the default. Add explicit immediate delivery for the running task where the same active-turn mechanism used by the window is available. Preserve the coordinator's current task and network authorization, operation IDs and observable delivery status. Describe both modes in the MCP schema and coordinator skill.
