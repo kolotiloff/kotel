@@ -52,3 +52,13 @@ The gateway was offline for **48.033 seconds** while the five command results we
 All five original results reached their own agent sessions once. The reports appeared in their original histories within **3.136 seconds**. The gateway recorded five original launches and one fresh launch. All six tasks kept one run and one report each, and their sessions and reservations cleared.
 
 The ordinary presence loop now wakes after the first successful inbox request following a failed request on the same connection. It takes one more snapshot after a network interval so the roster can include peers that published just after the first snapshot. Normal reporting continues on its existing cadence.
+
+## Parallel failure isolation
+
+Two batches ran on the same isolated pair, with the Kotel code at `a0659569a87912ee7ad08655f82fcd506e64ddcc`, the shared gateway and the Antigravity test CLI. Each batch reached five concurrent CLI processes with one in-flight project command per task. The gateway stayed available to both clients.
+
+For the refusal, the host withdrew a model grant used only by the affected task, then received that task's command result. The ordinary host permission check returned HTTP 403. The project task history displayed «Компьютер агента отклонил запрос (HTTP 403)» with guidance to check access, sign-in and CLI compatibility. The four other tasks were still running when the refusal was recorded. All four saved their reports within 794 milliseconds of releasing the affected task's command.
+
+For the timeout, the gateway held the completed command's result upload and read-only recovery requests for just one session until the worker's configured deadlines expired. The four other tasks saved their reports in **1.015 seconds** while the affected task kept waiting. After **2 minutes 30.178 seconds**, that task failed with «Компьютер агента не ответил вовремя». This interval covered the 90-second exchange deadline and one minute of read-only recovery.
+
+All ten task histories recorded one run and all ten project commands executed once. The two affected tasks had one failure and zero reports each. The other eight had one report each. The project sent one command result per task without repeating either failed operation. Every native CLI process, session and worker reservation cleared. The local check script passed with focused race tests for refusal diagnostics, command timeout reporting and parallel native sessions. The historical shared failures and live provider acceptance remain open.

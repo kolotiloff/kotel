@@ -2910,3 +2910,7 @@ Keep a one-minute recovery window for interrupted native exchanges. A read-only 
 ## D-660 — Refresh host status on gateway reconnection (T-567)
 
 Ask the existing presence loop for a fresh snapshot once an authenticated inbox request succeeds after a failure on the same connection. Ask again after one network interval to pick up hosts that published after the first snapshot. Use the regular cadence after that. Keep task recovery tied to its existing run and sequence. See [the automatic presence retest](reports/T-567-gateway-reconnect.md#automatic-host-status-after-reconnect).
+
+## D-661 — Verify a single paired failure while other tasks are active (T-567)
+
+Keep the gateway available and exercise five tasks on one agent host. Revoke the model grant used by only one running task for the refusal case. Hold requests from one session at the gateway until the normal reply deadline and bounded recovery expire. Check the owner-visible reason in task history, the original reports for the other four tasks and one run for every task. Keep these controls separate from the historical shared failures. See [parallel failure isolation](reports/T-567-gateway-reconnect.md#parallel-failure-isolation).
