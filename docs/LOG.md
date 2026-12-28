@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 — Parallel HTTP 502 and 409
+
+Codex ran four five-task batches on the isolated pair. [The histories](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409) distinguished a lost connection, an explicit remote 502 and a sequence conflict. One cached report recovered and the 16 unaffected tasks reported. All 20 tasks ran once. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
 ## 2026-12-27 — T-567 — Single-task refusal and timeout
 
 Codex ran two more five-task batches on the same Antigravity test CLI pair at `a0659569`. [The check](reports/T-567-gateway-reconnect.md#parallel-failure-isolation) recorded an HTTP 403 for one revoked model grant and a reply deadline for one delayed session. In each batch the four other tasks saved their reports. All ten tasks ran once. See [#457](https://github.com/kolotiloff/kotel/pull/457).

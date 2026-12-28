@@ -62,3 +62,18 @@ For the refusal, the host withdrew a model grant used only by the affected task,
 For the timeout, the gateway held the completed command's result upload and read-only recovery requests for just one session until the worker's configured deadlines expired. The four other tasks saved their reports in **1.015 seconds** while the affected task kept waiting. After **2 minutes 30.178 seconds**, that task failed with «Компьютер агента не ответил вовремя». This interval covered the 90-second exchange deadline and one minute of read-only recovery.
 
 All ten task histories recorded one run and all ten project commands executed once. The two affected tasks had one failure and zero reports each. The other eight had one report each. The project sent one command result per task without repeating either failed operation. Every native CLI process, session and worker reservation cleared. The local check script passed with focused race tests for refusal diagnostics, command timeout reporting and parallel native sessions. The historical shared failures and live provider acceptance remain open.
+
+## Parallel HTTP 502 and 409
+
+Four batches used the same isolated pair, shared gateway and Antigravity test CLI. The product code matched `a0659569a87912ee7ad08655f82fcd506e64ddcc`. All five tasks in each batch reached separate CLI processes with a project command in flight. Each injected fault applied to one session and left the gateway reachable for the other four.
+
+Kotel distinguishes a local 502 caused by a transport failure from an explicit HTTP 502 response received over the network. The host also has several independent reasons to return 409. This check exercised the host's sequence validator after a command completed. The historical reports lack the corresponding transport and host details, so the original incidents remain open.
+
+| Fault on the affected session | What the gateway and host observed | Affected task history | Four other reports |
+| --- | --- | --- | --- |
+| Connection closed after the host prepared the reply | One result upload reached the host. The next read-only lookup recovered the cached final. | One normal report within 906 ms. No failure entry. | Within 840 ms. |
+| Connection kept breaking after the host prepared the reply | One result upload reached the host. All 16 read-only lookups were cut during the recovery window. | «Соединение с удалённой моделью прервано (HTTP 502)» after 60.329 seconds. No report. | Within 1.024 seconds while the affected task waited. |
+| Gateway explicitly returned HTTP 502 | The fixture sent an HTTP 502 response and the worker made no lookup or repeat upload. | «Сервер в сети Котла вернул ошибку HTTP 502». No report. | Within 648 ms. |
+| Wrong sequence on one result upload | The host returned HTTP 409 with «Неверный номер запроса» before handing the result to the CLI. | «Компьютер агента не подтвердил порядок сообщений (HTTP 409)» with guidance to check the task before continuing. No report. | Within 903 ms. |
+
+Each duration is measured from releasing the affected task's project command. All 20 tasks recorded one run, one command execution and one command result submission each. The 16 unaffected tasks and the recovered task each had one report. The three terminal failures each had one failure entry. Every CLI process, native session and worker reservation cleared. The local check script passed with focused race tests for error classification, cached replies and sequence checks.

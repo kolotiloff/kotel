@@ -2914,3 +2914,7 @@ Ask the existing presence loop for a fresh snapshot once an authenticated inbox 
 ## D-661 — Verify a single paired failure while other tasks are active (T-567)
 
 Keep the gateway available and exercise five tasks on one agent host. Revoke the model grant used by only one running task for the refusal case. Hold requests from one session at the gateway until the normal reply deadline and bounded recovery expire. Check the owner-visible reason in task history, the original reports for the other four tasks and one run for every task. Keep these controls separate from the historical shared failures. See [parallel failure isolation](reports/T-567-gateway-reconnect.md#parallel-failure-isolation).
+
+## D-662 — Distinguish paired transport loss, upstream 502 and session conflict (T-567)
+
+Keep the other four sessions active while observing the affected request at the gateway and the resulting task history. Record whether the host accepted the result and whether the project recovered the cached reply. Exercise an explicit remote HTTP 502 separately from a Kotel 502 caused by a broken connection. For HTTP 409, let the host enforce its normal sequence check. Keep historic failure attribution open without matching traces. See [parallel HTTP diagnostics](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409).
