@@ -230,10 +230,17 @@ func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *
 			return reply, 403, "Доступ к агенту закрыт"
 		}
 		if req.Recover {
-			if req.Sequence == 0 || req.Sequence != session.last.Sequence || req.ResultID != "" || req.Output != "" || req.Image != nil || req.Failed || req.NotesPending {
+			if req.Sequence == 0 || req.ResultID != "" || req.Output != "" || req.Image != nil || req.Failed || req.NotesPending {
 				return reply, 409, "Ответ агента недоступен"
 			}
-			return session.last, http.StatusOK, ""
+			if req.Sequence == session.last.Sequence {
+				return session.last, http.StatusOK, ""
+			}
+			if req.ExpectedResultID != nil && req.Sequence > 1 && req.Sequence == session.last.Sequence+1 &&
+				*req.ExpectedResultID == session.awaiting && session.last.Final == "" && session.last.Error == "" {
+				return localagent.NativeReply{Sequence: req.Sequence, TurnPending: true}, http.StatusOK, ""
+			}
+			return reply, 409, "Ответ агента недоступен"
 		}
 		if (req.Sequence != 0 || session.last.Sequence != 0) && req.Sequence != session.last.Sequence+1 {
 			return reply, 409, "Неверный номер запроса"
@@ -459,11 +466,15 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"=native", adapters.TaskEnvVariable+"=native:http://"+ln.Addr().String()+path)
 	var output nativeOutput
 	cmd.Stdout = &output
-	if platform.RunChildGroup(w.ctx, cmd) != nil {
+	runErr := platform.RunChildGroup(w.ctx, cmd)
+	if !w.read.Load() {
+		var exitErr *exec.ExitError
+		if runErr == nil || (w.ctx.Err() == nil && errors.As(runErr, &exitErr)) {
+			failure.Error = w.unreadReason()
+		}
 		return failure
 	}
-	if !w.read.Load() {
-		failure.Error = w.unreadReason()
+	if runErr != nil {
 		return failure
 	}
 	var result adapters.TaskEventResult

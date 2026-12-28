@@ -2,9 +2,45 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 and T-570 — Notes across gateway recovery
+
+Codex combined both changes in [#460](https://github.com/kolotiloff/kotel/pull/460). The pending-result check now also verifies that the retry keeps its note hint and that the read-only lookup carries no hint. The [paired fixture](reports/T-567-gateway-reconnect.md#coordinator-note-during-a-gateway-outage-t-570) checks the original Antigravity process, one note and one report after a 48-second cut. Live model use remains deferred.
+
 ## 2026-12-27 — T-570 — Coordinator notes in an active run
 
 Codex added a worker checkpoint for `note_task` with bounded pages and explicit acknowledgment. An isolated Antigravity CLI fixture received a notice after a workspace tool and applied the note before its next write. The network queue fixture checked Unicode paging, an invalid receipt, retries, sender status and a final report with no new run. The split-project MCP fixture exercised the worker entry point. Working computers and live models were outside this test.
+
+## 2026-12-27 — T-567 — MCP history on early CLI exit
+
+Codex preserved MCP discovery evidence when the native CLI exits with an error before `read_task`. The [paired retest](reports/T-567-gateway-reconnect.md#early-cli-exit-and-mcp-history) verified three distinct history messages before the read, the ordinary failure after it and complete delivery of the long clarification. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
+## 2026-12-27 — T-567 — Paired MCP discovery and long clarifications
+
+Codex verified four startup paths and three ways to deliver a 22,380-byte clarification on the isolated pair. [The acceptance](reports/T-567-gateway-reconnect.md#paired-mcp-discovery-and-long-clarifications) checked the original assignment and all UTF-8 pages on the second run. Early nonzero CLI exit still yields a generic error. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
+## 2026-12-27 — T-567 — Parallel HTTP 502 and 409
+
+Codex ran four five-task batches on the isolated pair. [The histories](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409) distinguished a lost connection, an explicit remote 502 and a sequence conflict. One cached report recovered and the 16 unaffected tasks reported. All 20 tasks ran once. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
+## 2026-12-27 — T-567 — Single-task refusal and timeout
+
+Codex ran two more five-task batches on the same Antigravity test CLI pair at `a0659569`. [The check](reports/T-567-gateway-reconnect.md#parallel-failure-isolation) recorded an HTTP 403 for one revoked model grant and a reply deadline for one delayed session. In each batch the four other tasks saved their reports. All ten tasks ran once. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
+## 2026-12-27 — T-567 — Automatic host status after gateway recovery
+
+Codex added a presence refresh after the first successful inbox request following a gateway failure. [The isolated pair](reports/T-567-gateway-reconnect.md#automatic-host-status-after-reconnect) recovered host status in 1.688 seconds after a 48.033-second cut. A new task completed on the first attempt and the five existing tasks each kept one run and one report. See [#457](https://github.com/kolotiloff/kotel/pull/457).
+
+## 2026-12-27 — T-567 — 48-second gateway acceptance
+
+Codex repeated both gateway cuts for 48 seconds on the isolated pair at `007ec7b5`. [The retest](reports/T-567-gateway-reconnect.md#48-second-acceptance) delivered all five pending command outputs and recovered all five cached reports in separate batches. All ten original tasks recorded one report and one run. A fresh task passed after the fixture refreshed presence.
+
+## 2026-12-27 — T-567 — Recover the pending turn
+
+Codex added a one-minute lookup window and confirmation that the host still expects the original result. In [#457](https://github.com/kolotiloff/kotel/pull/457), all three batches of five returned their own reports after reconnect, including the 8-second outage and the interrupted result upload. Every task executed once. The existing sequence checker handled a late original delivery.
+
+## 2026-12-27 — T-567 — Shared gateway loss and reconnect
+
+Codex exercised [three batches of five tasks](reports/T-567-gateway-reconnect.md) through one shared gateway. All five ready reports returned after the short outage. Disconnecting before result acceptance yielded five errors without reports. After an 8-second outage, the five ready replies could still be read from the host, while the project had exhausted its automatic lookups. Each task ran once. Recovery remains open.
 
 ## 2026-12-27 — T-561 — Release checks
 

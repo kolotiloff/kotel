@@ -25,6 +25,7 @@ const NativeTurnPath = "/agent/turn"
 const NativeExchangeTimeout = 90 * time.Second
 const NativeCommandLimit = time.Hour
 const NativeToolWait = NativeCommandLimit + 2*NativeExchangeTimeout
+const nativeRecoveryTimeout = time.Minute
 
 type NativeExchange struct {
 	Images       bool         `json:"images,omitempty"`
@@ -37,17 +38,22 @@ type NativeExchange struct {
 	Tools        []ToolDef    `json:"tools,omitempty"`
 	ResultID     string       `json:"result_id,omitempty"`
 	Output       string       `json:"output,omitempty"`
-	Failed       bool         `json:"failed,omitempty"`
 	NotesPending bool         `json:"notes_pending,omitempty"`
+	Failed       bool         `json:"failed,omitempty"`
 	Stop         bool         `json:"stop,omitempty"`
+
+	// A recovery query can also ask whether the host is still waiting for this
+	// result. An empty ID checks an outstanding poll that carries no tool output.
+	ExpectedResultID *string `json:"expected_result_id,omitempty"`
 }
 type NativeReply struct {
-	Images   bool         `json:"images,omitempty"`
-	Sequence uint64       `json:"sequence,omitempty"`
-	Call     *ToolCall    `json:"call,omitempty"`
-	Final    string       `json:"final,omitempty"`
-	Error    string       `json:"error,omitempty"`
-	Usage    UsageMetrics `json:"usage,omitempty"`
+	Images      bool         `json:"images,omitempty"`
+	Sequence    uint64       `json:"sequence,omitempty"`
+	TurnPending bool         `json:"turn_pending,omitempty"`
+	Call        *ToolCall    `json:"call,omitempty"`
+	Final       string       `json:"final,omitempty"`
+	Error       string       `json:"error,omitempty"`
+	Usage       UsageMetrics `json:"usage,omitempty"`
 }
 
 func (opts RunOptions) nativeWorkspace() bool {
@@ -100,13 +106,13 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 				switch problem.Error.Message {
 				case "Сессия завершена":
 					return reply, errors.New("Сессия агента уже завершена (HTTP 409). Проверьте последний отчёт.")
-				case "Неверный номер запроса", "Неожиданный ответ инструмента", "Ответ агента недоступен":
-					// A cache lookup can arrive ahead of the original request.
-					// Only the read-only lookup can use the remaining wait budget.
+				case "Неверный номер запроса":
+					return reply, errNativeSequence
+				case "Неожиданный ответ инструмента", "Ответ агента недоступен":
 					if exchange.Recover && problem.Error.Message == "Ответ агента недоступен" {
 						return reply, errNativeCacheMiss
 					}
-					return reply, errors.New("Компьютер агента не подтвердил порядок сообщений (HTTP 409). Проверьте состояние задачи перед продолжением.")
+					return reply, errNativeOrder
 				}
 			}
 		}
@@ -143,10 +149,14 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 
 type nativeTransportError struct{ error }
 
-var errNativeCacheMiss = errors.New("ответ агента пока недоступен")
+const nativeOrderMessage = "Компьютер агента не подтвердил порядок сообщений (HTTP 409). Проверьте состояние задачи перед продолжением."
 
-// A lost response has an uncertain outcome. Ask only for a cached reply
-// on a negotiated session. Never send the tool output or start request again.
+var (
+	errNativeCacheMiss = errors.New("ответ агента пока недоступен")
+	errNativeOrder     = errors.New(nativeOrderMessage)
+	errNativeSequence  = errors.New(nativeOrderMessage)
+)
+
 func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (NativeReply, error) {
 	reply, err := nativeExchange(ctx, ep, req)
 	// An initial launch carries a brief. A read-only recovery query cannot
@@ -154,34 +164,59 @@ func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (Nat
 	if req.Sequence == 0 || (req.Sequence == 1 && (req.Brief == "" || err == nil && reply.Sequence == 0)) {
 		return reply, err
 	}
-	original := err
 	if err != nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-	}
-	for _, delay := range []time.Duration{250 * time.Millisecond, time.Second, 4 * time.Second} {
-		var transport nativeTransportError
-		if ctx.Err() != nil || (!errors.As(err, &transport) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, errNativeCacheMiss)) {
-			break
+		if !nativeRecoveryError(err) {
+			return reply, err
 		}
-		select {
-		case <-ctx.Done():
-			return NativeReply{}, original
-		case <-time.After(delay):
-		}
-		reply, err = nativeExchange(ctx, ep, NativeExchange{Session: req.Session, Sequence: req.Sequence, Recover: true})
-		if err == nil {
-			break
-		}
+		reply, err = recoverNativeTurn(ctx, ep, req, err)
 	}
 	if err != nil {
-		return NativeReply{}, original
+		return reply, err
 	}
-	if reply.Sequence != req.Sequence {
+	if reply.Sequence != req.Sequence || reply.TurnPending {
 		return NativeReply{}, errors.New("Компьютер агента не подтвердил номер ответа")
 	}
 	return reply, nil
+}
+
+func nativeRecoveryError(err error) bool {
+	var transport nativeTransportError
+	return errors.As(err, &transport) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errNativeCacheMiss)
+}
+
+// Keep the current turn while the gateway reconnects. A lookup can recover a
+// cached reply or confirm the host still expects the original tool result.
+func recoverNativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange, original error) (NativeReply, error) {
+	recovery, cancel := context.WithTimeout(ctx, nativeRecoveryTimeout)
+	defer cancel()
+	lookup := NativeExchange{Session: req.Session, Sequence: req.Sequence, Recover: true}
+	if req.Sequence > 1 {
+		lookup.ExpectedResultID = &req.ResultID
+	}
+	for delay := 250 * time.Millisecond; ; delay = min(4*delay, 4*time.Second) {
+		select {
+		case <-recovery.Done():
+			return NativeReply{}, original
+		case <-time.After(delay):
+		}
+		reply, err := nativeExchange(recovery, ep, lookup)
+		if err != nil {
+			if nativeRecoveryError(err) {
+				continue
+			}
+			return NativeReply{}, original
+		}
+		if !reply.TurnPending || reply.Sequence != req.Sequence || lookup.ExpectedResultID == nil {
+			return reply, nil
+		}
+		reply, err = nativeExchange(recovery, ep, req)
+		// If the original arrived after our lookup, the host's sequence check
+		// rejects this delivery. Look up the accepted response without executing
+		// the command again.
+		if !nativeRecoveryError(err) && !errors.Is(err, errNativeSequence) {
+			return reply, err
+		}
+	}
 }
 
 // A resumed brief can have a large task or held report before the latest

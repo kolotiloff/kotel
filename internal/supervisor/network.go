@@ -42,6 +42,10 @@ type netState struct {
 	uploadDone   chan partReceipt
 	uploadActive bool
 	fullUploads  []string
+	// Scope reconnect checks to the exact network and keep them on the inbox loop.
+	presenceNetwork  broker.Network
+	presenceOffline  bool
+	presenceFollowUp time.Time
 }
 
 func firstProblem(parts ...string) string {
@@ -759,6 +763,9 @@ func (s *Supervisor) receiveInbox(ctx context.Context, n broker.Network, allowSe
 		if errors.Is(err, broker.ErrNetworkChanged) {
 			return "", outgoing
 		}
+		if ctx.Err() == nil {
+			s.noteInboxContact(n, err != nil)
+		}
 		if err != nil {
 			return "сообщения сети не получены: " + err.Error(), outgoing
 		}
@@ -770,6 +777,31 @@ func (s *Supervisor) receiveInbox(ctx context.Context, n broker.Network, allowSe
 		}
 	}
 	return "", outgoing
+}
+
+// Publish fresh local presence after an authenticated inbox exchange reconnects.
+// Check once more to pick up peers that published just after our first report.
+func (s *Supervisor) noteInboxContact(n broker.Network, offline bool) {
+	if s.net.presenceNetwork != n {
+		s.net.presenceNetwork = n
+		s.net.presenceOffline = false
+		s.net.presenceFollowUp = time.Time{}
+	}
+	if offline {
+		s.net.presenceOffline = true
+		s.net.presenceFollowUp = time.Time{}
+		return
+	}
+	if s.net.presenceOffline {
+		s.net.presenceOffline = false
+		s.net.presenceFollowUp = time.Now().Add(networkInterval)
+		s.server.NotifyPresence()
+		return
+	}
+	if !s.net.presenceFollowUp.IsZero() && !time.Now().Before(s.net.presenceFollowUp) {
+		s.net.presenceFollowUp = time.Time{}
+		s.server.NotifyPresence()
+	}
 }
 
 // applyInbox is called only by the network loop. A periodic read may

@@ -360,7 +360,11 @@ func TestNativeResultBeforeAcknowledgement(t *testing.T) {
 		}
 		if status == http.StatusConflict {
 			var problem struct{ Error struct{ Message string } }
-			if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || problem.Error.Message != "Неожиданный ответ инструмента" {
+			want := "Неожиданный ответ инструмента"
+			if req.Recover {
+				want = "Ответ агента недоступен"
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || problem.Error.Message != want {
 				t.Fatalf("unexpected conflict: %v %v", problem, err)
 			}
 			return reply
@@ -381,6 +385,15 @@ func TestNativeResultBeforeAcknowledgement(t *testing.T) {
 	if first.Call == nil || first.Call.Function.Name != "read_file" {
 		t.Fatal("expected read")
 	}
+	lookup := localagent.NativeExchange{Sequence: 2, Recover: true}
+	turn(lookup, http.StatusConflict)
+	wrong := "another tool result"
+	lookup.ExpectedResultID = &wrong
+	turn(lookup, http.StatusConflict)
+	lookup.ExpectedResultID = &first.Call.ID
+	if pending := turn(lookup, http.StatusOK); !pending.TurnPending || pending.Sequence != 2 || pending.Call != nil {
+		t.Fatal("expected confirmation that the original result is still pending")
+	}
 	// Updating the executable must block new launches until a fresh
 	// capability probe, without revoking an already isolated process.
 	agent, err := host.store.WorkspacePresence(provider)
@@ -398,7 +411,7 @@ func TestNativeResultBeforeAcknowledgement(t *testing.T) {
 	if second.Call == nil || second.Call.Function.Name != "write_file" {
 		t.Fatal("expected write")
 	}
-	cached := turn(localagent.NativeExchange{Sequence: 2, Recover: true}, http.StatusOK)
+	cached := turn(lookup, http.StatusOK)
 	if cached.Call == nil || cached.Call.ID != second.Call.ID {
 		t.Fatal("lost response was not recovered")
 	}
@@ -480,6 +493,24 @@ func TestFiveNativeSessions(t *testing.T) {
 		if final.Final != "official agent done" {
 			t.Fatal("missing final", i)
 		}
+	}
+}
+
+func TestNativeAgentExitBeforeRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	t.Setenv("HOME", t.TempDir())
+	agent := core.AgentPresence{Agent: "antigravity"}
+	w := &nativeSession{ctx: context.Background(), model: "gemini-4-hydrogen-medium"}
+	reply := runNativeAgent(w, agent, []string{"/bin/sh", "-c", "exit 1"})
+	if !strings.HasPrefix(reply.Error, "[mcp_unconfirmed]") || reply.Final != "" {
+		t.Fatalf("nonzero CLI exit before MCP discovery: %+v", reply)
+	}
+
+	reply = runNativeAgent(w, agent, []string{filepath.Join(t.TempDir(), "missing-cli")})
+	if reply.Error == "" || strings.Contains(reply.Error, "[mcp_") || reply.Final != "" {
+		t.Fatalf("CLI launch failure: %+v", reply)
 	}
 }
 

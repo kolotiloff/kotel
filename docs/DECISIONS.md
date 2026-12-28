@@ -2899,6 +2899,34 @@ Use the persisted creation time of the current open question. For remote assignm
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
 
+## D-658 — Check gateway recovery at both ends of a tool exchange (T-567)
+
+Verify recovery separately for a reply the agent host has prepared and for a command result the gateway has yet to accept. Preserve one launch and one command execution while recovering the original run. Keep both cases open until the project task recovers after connectivity returns. See [T-567](reports/T-567-gateway-reconnect.md).
+
+## D-659 — Confirm the pending turn before delivering a result (T-567)
+
+Keep a one-minute recovery window for interrupted native exchanges. A read-only lookup can return the cached reply or confirm the matching next sequence and expected result while holding the existing session lock. Deliver the original result only after that confirmation. If the original transmission arrives first, the sequence checker rejects the late delivery and the worker reads the accepted reply. Preserve read-only recovery for launch requests. See [the gateway retest](reports/T-567-gateway-reconnect.md#candidate-retest).
+
+## D-660 — Refresh host status on gateway reconnection (T-567)
+
+Ask the existing presence loop for a fresh snapshot once an authenticated inbox request succeeds after a failure on the same connection. Ask again after one network interval to pick up hosts that published after the first snapshot. Use the regular cadence after that. Keep task recovery tied to its existing run and sequence. See [the automatic presence retest](reports/T-567-gateway-reconnect.md#automatic-host-status-after-reconnect).
+
+## D-661 — Verify a single paired failure while other tasks are active (T-567)
+
+Keep the gateway available and exercise five tasks on one agent host. Revoke the model grant used by only one running task for the refusal case. Hold requests from one session at the gateway until the normal reply deadline and bounded recovery expire. Check the owner-visible reason in task history, the original reports for the other four tasks and one run for every task. Keep these controls separate from the historical shared failures. See [parallel failure isolation](reports/T-567-gateway-reconnect.md#parallel-failure-isolation).
+
+## D-662 — Distinguish paired transport loss, upstream 502 and session conflict (T-567)
+
+Keep the other four sessions active while observing the affected request at the gateway and the resulting task history. Record whether the host accepted the result and whether the project recovered the cached reply. Exercise an explicit remote HTTP 502 separately from a Kotel 502 caused by a broken connection. For HTTP 409, let the host enforce its normal sequence check. Keep historic failure attribution open without matching traces. See [parallel HTTP diagnostics](reports/T-567-gateway-reconnect.md#parallel-http-502-and-409).
+
+## D-663 — Verify paired MCP discovery and all pages of the latest request (T-567)
+
+Use the same isolated pair and its actual task bridge. Check startup without contact, with initialization alone and with a tool list but no successful read. Record the separate early nonzero exit in task history. For a long clarification, follow the server's UTF-8 byte offsets and compare the current run's reassembled text with the original input. See [paired MCP acceptance](reports/T-567-gateway-reconnect.md#paired-mcp-discovery-and-long-clarifications).
+
+## D-664 — Preserve the last confirmed MCP stage on early CLI exit (T-567)
+
+When a native CLI exits before reading the task, apply the same MCP discovery evidence to clean exits and process exit errors. Distinguish no confirmed connection, initialization without a tool list, and a sent tool list without a task read. Use the existing failure handling for a launch error, cancellation or an exit after the task read.
+
 ## D-667 — Check for coordinator notes during a task run (T-570)
 
 Reuse the existing note operation, project queue and run receipt. A worker can check for pending text with `check_task_notes` after reading its brief. Return one note at a time in bounded pages. Mark it delivered only after the worker acknowledges its ID. An acknowledgment is scoped to the same run and is safe to repeat. Report remote acknowledgment through the existing note state message.
