@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -75,7 +76,7 @@ func (o ToolOutcome) commandTimedOut() bool {
 	return strings.HasPrefix(o.Detail, "local:command_timeout:")
 }
 
-// The shell returned no usable exit code. Its effects are unknown.
+// There is no confirmed command result. Its effects may be partial.
 func (o ToolOutcome) commandExitUnknown() bool {
 	return o.IsError && o.Detail == "local:exec:-1"
 }
@@ -908,6 +909,14 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 			IsError: true,
 			Summary: in.Command,
 			Detail:  "local:stopped",
+		}
+	}
+	if errors.Is(waitErr, exec.ErrWaitDelay) {
+		return ToolOutcome{
+			Output:  "Command output did not close after the shell exited. The result is unconfirmed. Verify partial effects before continuing.\n" + out,
+			IsError: true,
+			Summary: in.Command,
+			Detail:  "local:exec:-1",
 		}
 	}
 	if waitErr != nil {

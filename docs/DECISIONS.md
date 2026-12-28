@@ -2899,6 +2899,10 @@ Use the persisted creation time of the current open question. For remote assignm
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
 
+## D-654 — Preserve command and session evidence on interruption (T-563)
+
+A successful shell exit with unclosed output leaves the tool result unconfirmed. Keep the existing Harness protection against repeating unknown work and retain evidence of the interrupted check. A cancelled paired lookup during login revalidation gives no new access decision. Check permissions again on the next exchange. Preserve recorded MCP discovery stages when a launched CLI exits before reading the task.
+
 ## D-658 — Check gateway recovery at both ends of a tool exchange (T-567)
 
 Verify recovery separately for a reply the agent host has prepared and for a command result the gateway has yet to accept. Preserve one launch and one command execution while recovering the original run. Keep both cases open until the project task recovers after connectivity returns. See [T-567](reports/T-567-gateway-reconnect.md).

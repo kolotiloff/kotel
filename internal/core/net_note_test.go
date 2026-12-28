@@ -244,9 +244,47 @@ func TestOwnerNoteWaitsForRemoteRun(t *testing.T) {
 	if err != nil || last.Kind != "note" || brief.OwnerNotes != "And bigger cells" {
 		t.Fatalf("continuation: %+v, %+v, %v", last, brief, err)
 	}
-	p.carry(t, false)
+	const reportText = "Blue with bigger cells"
+	p.b.dispose(t, last, DispositionReport, reportText)
+	if _, err := p.b.st.FinishTaskRun(last.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	// The executor finished, but the origin has not received its last
+	// note confirmation or the final report. Reopen both stores in that state.
+	for _, f := range []*taskFixture{&p.a, &p.b} {
+		if err := f.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		reopened, err := Open(f.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.st = reopened
+		t.Cleanup(func() { _ = reopened.Close() })
+	}
+	updates := p.carry(t, false)
+	for _, update := range updates {
+		if err := p.a.st.ApplyNet(testBroker, update); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if got := noteStates(t, p.a.st, id); got != "delivered,delivered" {
 		t.Fatalf("origin notes %s", got)
+	}
+	for task, st := range map[string]*Store{id: p.a.st, m.ID: p.b.st} {
+		feed, err := st.TaskFeed(task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reports := 0
+		for _, item := range feed.Items {
+			if item.Kind == "report" && item.Text == reportText && item.Verified {
+				reports++
+			}
+		}
+		if feed.Task.State != "done" || reports != 1 {
+			t.Fatalf("after reconnect: %s, verified final reports: %d", feed.Task.State, reports)
+		}
 	}
 }
 

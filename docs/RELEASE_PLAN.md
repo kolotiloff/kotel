@@ -50,7 +50,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-The owner approved publication after successful checks on 27 December 2026. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for 1.0.57 (358). Verify the combined checks, revision, signed draft and five update targets before publication. Leave running clients alone.
+[1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) shipped from `67bb0f93` with [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451). [Publication](https://github.com/kolotiloff/kotel/actions/runs/52044683680) verified the signed update on five targets. Continue work-blocking issues in priority order.
 
 ### Prior release
 

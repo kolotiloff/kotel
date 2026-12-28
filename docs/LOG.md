@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-563, T-567 and T-570 — Reconcile paired recovery fixes
+
+The audit compared the combined recovery branch with the successful standalone T-563 checks and found that two fixes remained on the standalone branch. Include them in [#460](https://github.com/kolotiloff/kotel/pull/460). An interrupted login recheck leaves the session available for recovery, and a shell exit with open output remains an unconfirmed command. Keep the more specific MCP startup diagnostics. On the first combined build, the isolated pair recovered five original reports after 48 seconds offline and accepted a fresh task without a manual refresh. The four-image report persisted and the next coordinator call succeeded.
+
 ## 2026-12-27 — T-567 and T-570 — Notes across gateway recovery
 
 Codex combined both changes in [#460](https://github.com/kolotiloff/kotel/pull/460). The pending-result check now also verifies that the retry keeps its note hint and that the read-only lookup carries no hint. The [paired fixture](reports/T-567-gateway-reconnect.md#coordinator-note-during-a-gateway-outage-t-570) checks the original Antigravity process, one note and one report after a 48-second cut. Live model use remains deferred.
@@ -41,6 +45,10 @@ Codex added a one-minute lookup window and confirmation that the host still expe
 ## 2026-12-27 — T-567 — Shared gateway loss and reconnect
 
 Codex exercised [three batches of five tasks](reports/T-567-gateway-reconnect.md) through one shared gateway. All five ready reports returned after the short outage. Disconnecting before result acceptance yielded five errors without reports. After an 8-second outage, the five ready replies could still be read from the host, while the project had exhausted its automatic lookups. Each task ran once. Recovery remains open.
+
+## 2026-12-27 — T-563 — Paired timeout delivery and interruptions
+
+Codex resumed priority 1 from [1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57). Fixed incomplete command output, false refusal on an interrupted grant check, and missing discovery evidence on nonzero CLI exit. See [the isolated results](reports/T-553-paired-timeouts.md#t-563-verification) for simulated paired and direct runs, process controls and Harness review. No real models or working clients were used.
 
 ## 2026-12-27 — T-561 — Release checks
 

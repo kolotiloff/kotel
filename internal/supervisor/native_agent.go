@@ -225,7 +225,13 @@ func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *
 		if session.ctx.Err() != nil {
 			return reply, 409, "Сессия завершена"
 		}
-		if !s.nativeSessionAllowed(ctx, id, session) {
+		allowed := s.nativeSessionAllowed(ctx, id, session)
+		// The exchange can end while the shared login check is pending.
+		// An interrupted lookup gives no evidence that the grant changed.
+		if ctx.Err() != nil {
+			return reply, 0, ""
+		}
+		if !allowed {
 			session.cancel()
 			return reply, 403, "Доступ к агенту закрыт"
 		}
