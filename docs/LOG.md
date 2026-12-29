@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-591 — Compact task outcomes and open the end of the transcript
+
+Set an intermediate notification width of 24em and restored the neutral surface with distinct outcome icons. An explicit notification click resets the task reading position to the latest message.
+
 ## 2026-12-29 — T-592 — Prune superseded update archives
 
 The active and previous packages survive publication, along with a package referenced by legacy metadata. A failed transfer preserves the existing cache. Verified with the updatefeed tests.

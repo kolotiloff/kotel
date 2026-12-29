@@ -213,18 +213,23 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
   const notices=[],noticeSince=Date.now(),noticeHome=$('notices').parentNode;
   // The classic layout places a wrapping navigation row below the title bar.
   const navigation=document.querySelector('#am-concept .am-tabs');
-  if(navigation){
-    const frame=navigation.closest('#am-concept');
-    const alignBelowNavigation=()=>{
-      $('notices').style.setProperty('--am-frame-end',Math.max(0,innerWidth-frame.getBoundingClientRect().right)+'px');
-      const rect=navigation.getBoundingClientRect();
-      $('notices').style.setProperty('--am-navigation-bottom',rect.top<innerHeight/3?rect.bottom+'px':'0px');
-    };
-    const observer=new ResizeObserver(alignBelowNavigation);
-    observer.observe(navigation);
-    observer.observe(frame);
-    alignBelowNavigation();
-    window.addEventListener('resize',alignBelowNavigation);
+  const frame=navigation?.closest('#am-concept');
+  const chromeObserver=new ResizeObserver(alignNotices);
+  function alignNotices(){
+    if(!frame)return;
+    const toolbar=frame.querySelector('.am-task-toolbar');
+    if(toolbar)chromeObserver.observe(toolbar);
+    const topBar=toolbar?.getBoundingClientRect(), tabs=navigation.getBoundingClientRect();
+    const bottom=topBar?.height&&topBar.top<innerHeight/3?topBar.bottom:
+      tabs.height&&tabs.top<innerHeight/3?tabs.bottom:0;
+    const style=$('notices').style;
+    style.setProperty('--am-frame-end',Math.max(0,innerWidth-frame.getBoundingClientRect().right)+'px');
+    style.setProperty('--am-navigation-bottom',bottom+'px');
+  }
+  if(frame){
+    chromeObserver.observe(frame);
+    chromeObserver.observe(navigation);
+    window.addEventListener('resize',alignNotices);
   }
   new ResizeObserver(()=>{protectDialogClose();updateNoticeTooltips();}).observe($('notices'));
   window.addEventListener('resize',protectDialogClose);
@@ -319,6 +324,7 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     // Keep notice controls interactive above the modal backdrop. CSS anchors
     // them to the application viewport in either layer.
     placeNoticesLayer();
+    alignNotices();
     const visible=notices.filter(n=>n.key.startsWith('benchmark-end-')?
       getMode()!=='off'&&!$('bench-dialog')?.open:
       getMode()!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));

@@ -63,6 +63,7 @@ async function run(browser, native) {
       }
       if (p === '/api/task' && value.task.id === 'game-3') {
         value.task = {...value.task, archived:true};
+        for(let i=0;i<60;i++)value.items.push({kind:'note',author:'owner',text:'Подробности шага '+i,at:value.task.finished_at});
         value.items.push({kind:'report',author:'worker',verified:true,at:value.task.finished_at,text:'Архивный отчёт воркера'});
       }
       return route.fulfill({json:value});
@@ -139,6 +140,7 @@ async function run(browser, native) {
     const viewport=page.viewportSize();
     for(const width of [viewport.width,390]){
       await page.setViewportSize({...viewport,width});
+      await page.waitForFunction(()=>Math.abs(document.querySelector('#am-concept').getBoundingClientRect().right-document.querySelector('#notices').getBoundingClientRect().right-16)<1);
       const boxes=await page.locator('.am-notices :is(.am-notice,.am-toast):visible').evaluateAll(nodes=>nodes.map(node=>{
         const {left,right,width}=node.getBoundingClientRect();
         const icon=node.querySelector('.am-notice-icon');
@@ -152,11 +154,11 @@ async function run(browser, native) {
       assert.ok(boxes.every(b=>b.before>0&&b.before===b.after),JSON.stringify(boxes));
       const expectedWidth=await page.locator('#notices').evaluate(n=>{
         const style=getComputedStyle(n);
-        return Math.min(34*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.insetInlineEnd));
+        return Math.min(24*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.insetInlineEnd));
       });
       assert.equal(boxes[0].width,expectedWidth);
       const frame=await page.locator('#am-concept').boundingBox();
-      assert.equal(frame.x+frame.width-boxes[0].right,24);
+      assert.equal(frame.x+frame.width-boxes[0].right,16);
       const spacing=await page.locator('#notice-cards .am-notice').first().evaluate(n=>{
         const row=document.querySelector('.am-sidebar-task');
         const style=getComputedStyle(n), expected=getComputedStyle(row);
@@ -166,9 +168,7 @@ async function run(browser, native) {
       const bar=page.locator('.am-task-toolbar:visible').first();
       if(width===viewport.width && await bar.count()){
         const toolbar=await bar.boundingBox(), notice=await page.locator('#notices').boundingBox();
-        assert.ok(notice.y>=toolbar.y+toolbar.height+11,JSON.stringify({toolbar,notice}));
-        const card=await success.boundingBox();
-        assert.ok(card.height<45,'desktop task outcome fits in two lines');
+        assert.ok(Math.abs(notice.y-toolbar.y-toolbar.height-16)<=1,JSON.stringify({toolbar,notice}));
       }
       const title=cards.nth(1).locator('.am-notice-title');
       assert.equal(await title.getAttribute('title'),'Игра, '+longTitle);
@@ -182,6 +182,15 @@ async function run(browser, native) {
     await success.click();
     await opening;
     await page.getByText('Архивный отчёт воркера',{exact:true}).first().waitFor();
+    const thread=page.locator('#thread');
+    const atEnd=()=>page.waitForFunction(()=>{
+      const n=document.querySelector('#thread');
+      return n.scrollHeight>n.clientHeight && Math.abs(n.scrollHeight-n.clientHeight-n.scrollTop)<2;
+    });
+    await atEnd();
+    await thread.evaluate(n=>{n.scrollTop=100;});
+    await page.evaluate(()=>window.kotelOpenNotification('game','game-3'));
+    await atEnd();
     assert.equal(await success.count(),0);
     await page.locator('#settings-open').click();
     await page.locator('#settings-dialog .am-settings-nav [data-tab=notifications]').click();

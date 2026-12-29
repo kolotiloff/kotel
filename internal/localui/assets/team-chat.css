@@ -124,7 +124,7 @@
 }
 #am-concept .am-team-feed article.mine{
   margin-inline-start:auto;
-  background:var(--am-message-blue);
+  background:light-dark(color-mix(in srgb,var(--am-check) 12%,var(--am-panel)),color-mix(in srgb,var(--am-check) 49%,var(--am-panel)));
   color:light-dark(var(--am-text),white);
   border-color:color-mix(in srgb,var(--am-check) 24%,var(--am-line))
 }

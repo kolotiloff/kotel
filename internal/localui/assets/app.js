@@ -761,6 +761,7 @@ window.kotelWindowReady=(async () => {
   // the next render (a new task opened, or the owner just wrote).
   let feedShown='',feedPinned=true,feedCount=0,feedNeedsPosition=false,feedInitialTop=null;
   const recentTaskFeeds=new Map();
+  let noticeEndTask=null;
   let sharedChat=null;
   let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false;
   const replies=paneHost?.messengerReplies||window.createReplyState();
@@ -1683,6 +1684,7 @@ window.kotelWindowReady=(async () => {
         chat.dataset.ready='';
       }
       paneVisibility(pane,!cell.hidden&&!node.hidden);
+      if(chat.dataset.openNotice===pane.id)child.messengerRevealTaskOutcome?.();
     });
     label.onclick=()=>{
       if(draftOpen&&pane===paneActive)$('task-draft-text').focus({preventScroll:true});
@@ -5635,7 +5637,17 @@ window.kotelWindowReady=(async () => {
       }
       return;
     }
-    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);restoreRecalledNotes();return;}
+    if(task){
+      renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);
+      restoreRecalledNotes();
+      if(noticeEndTask===task.id && !feed.provisional && feedShown===task.id && chatHasLayout()){
+        noticeEndTask=null;
+        clearHistoryAnchorRoom();
+        feedInitialTop=null;
+        layoutChatFooter(true);
+      }
+      return;
+    }
     if(!shared||!sharedTokensActive()||sharedChat?.peer!==shared.p.peer||sharedChat?.task.id!==shared.t.id){
       $('answer-token-menu').hidePopover();
     }
@@ -12084,6 +12096,7 @@ window.kotelWindowReady=(async () => {
   }
   function selectProject(name,task='',computer,shared=null,title='',initialFeed=null){
     saveFeedPosition();
+    if(noticeEndTask!==task)noticeEndTask=null;
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
     if(!shared&&!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
@@ -13062,8 +13075,23 @@ window.kotelWindowReady=(async () => {
   function openTaskNotification(name,id,title=tr('Задача')){
     show('tasks');
     if(draftOpen)closeTaskDraft();
-    if(paneBoard)switchActivePane({id,title},name);
-    else selectProject(name,id);
+    const detached=taskWindow(id);
+    if(detached){
+      if(detached===true)nativeHandlers.taskWindow.postMessage({action:'revealOutcome',id});
+      else{detached.focus();detached.messengerRevealTaskOutcome?.();}
+      return;
+    }
+    if(paneBoard){
+      switchActivePane({id,title},name);
+      const pane=taskPanes.get(id);
+      if(pane){
+        pane.chat.dataset.openNotice=id;
+        pane.chat.contentWindow?.messengerRevealTaskOutcome?.();
+      }
+    }else{
+      noticeEndTask=id;
+      selectProject(name,id,undefined,null,title);
+    }
   }
   if(!paneHost)window.kotelOpenNotification=openTaskNotification;
 
@@ -13915,6 +13943,11 @@ window.kotelWindowReady=(async () => {
   }
   if(paneLocation){
     renderThread();
+    window.messengerRevealTaskOutcome=()=>{
+      noticeEndTask=selectedTask;
+      if(window.frameElement)delete window.frameElement.dataset.openNotice;
+      renderThread();
+    };
     window.messengerPositionNewFeed=()=>{
       if(sharedChat?.followEnd&&sharedChatCurrent(sharedChat))positionSharedEnd(sharedChat);
       else{

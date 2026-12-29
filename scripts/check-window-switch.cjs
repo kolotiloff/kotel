@@ -828,6 +828,10 @@ async function assertOpening(loader) {
       assert.equal(await archiveThread.evaluate(node => node.scrollTop), 160);
       assert.equal(await historyLoader.count(), 0);
       assert.equal(await archiveReads,0,'position alone does not start history loading');
+      await page.evaluate(()=>window.kotelOpenNotification('Frame','archive-1','Мой архивный чат'));
+      await assertAtEnd(archiveThread,'a completion notification reveals the report in an already open pane');
+      assert.equal(archiveReads,0,'opening the result does not load older messages');
+      await archiveThread.evaluate(node=>{node.scrollTop=160;});
       const olderRequested=page.waitForRequest(request=>/id=archive-1&history=1.*&before=older/.test(request.url()));
       await archiveThread.evaluate(node => {
         // One input moves into range without actually reaching the edge.

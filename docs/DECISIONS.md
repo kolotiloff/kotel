@@ -3078,7 +3078,7 @@ The MCP queues a local Mac through the existing supervisor update path. The app 
 
 ## D-695 — Right-align floating notices below the title bar
 
-Anchor the stack at the upper right with a content gap below the caption. Use the outgoing chat bubble surface, task-row padding, outcome icons and explicit status text. Leave 24 px from the right window edge.
+Anchor the stack at the upper right with a content gap below the caption. Use the neutral composer surface, task-row padding, outcome icons and explicit status text. Use equal 16 px gaps below the header and from the right window edge.
 
 ## D-696 — Retain update packages per platform
 

@@ -755,6 +755,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if let existing = taskWindows[id]?.window {
             if existing.isMiniaturized { existing.deminiaturize(nil) }
             existing.makeKeyAndOrderFront(nil)
+            if action == "revealOutcome" {
+                taskWindows[id]?.web.evaluateJavaScript("window.messengerRevealTaskOutcome?.()")
+            }
             return
         }
         guard action == "open", window.isKeyWindow, let origin,
