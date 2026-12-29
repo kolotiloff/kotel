@@ -4,7 +4,7 @@
 
 **28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). Finish chat performance first, then resume [automated check performance](#priority-1-speed-up-automated-checks).
 
-**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page and keep background checks on schedule. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
+**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page. Desktop badges, conversations and active coordinator waits follow chat events. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
 
 **Next update · T-577.** Give the coordinator the same two choices the owner has for a running task. Keep regular `note_task` delivery at a worker checkpoint. Add an explicit send-now option through the same active-turn delivery mechanism as the window button where the worker supports it. Update the coordinator skill and MCP tool description. Check local and paired delivery, unsupported workers, and repeat requests with the same operation ID. Report whether the note was queued or delivered. Keep the existing cancellation command separate from this flow.
 
@@ -423,12 +423,14 @@ The split-store audit reproduced a provider conversation ID accepted in two proj
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show Projects under the network name. Share history and read positions across paired computers. Keep team history subject to device approval.
+- [x] **11.2 event delivery in isolation (T-580)** Signal linked desktops after commit. Check hidden badges, open rooms, duplicate sends, access changes and idle renewal.
 - [x] **11.2 cached navigation in isolation (T-580)** Reuse recent conversations, preserve sync and validate unchanged pages without fetching posts. Keep native window acceptance open.
 - [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
 - [x] **11.2 isolated** Seek the first unread post and quoted posts directly. Load earlier and later pages on demand and cap the displayed history.
 - [x] **11.2 and 11.3 isolated** Select a single project coordinator with @, keep history shared and limit inbox signals and replies to that coordinator. Reply to posted messages in all rooms with a clickable quote.
 - [ ] **11.2** Add direct conversations, human mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
+- [x] **11.3 coordinator waits in isolation (T-580)** Recheck the authorized inbox on a project event. Filter mentions and private session updates before waking the model.
 - [x] **11.3 isolated** People and current coordinators exchange messages in mapped projects. Keep mentions and unread positions across automatic session changes. Show a quiet timeline entry and align participant rows. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
 - [ ] **11.3 acceptance** Verify active provider clients on idle machines. Exercise replacement and disconnected delivery. Add targeted notices, explicit acknowledgments and supported background delivery separately.
 - [ ] **11.3 administrator sessions (T-568)** Verify MCP connection and replies for an external administrator session on an authorized idle client. The project roster and scoped session threads are available in the branch.

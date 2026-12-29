@@ -121,8 +121,21 @@ func TestProjectWorkerChat(t *testing.T) {
 		t.Fatal("workers did not receive the same project history", firstInbox, secondInbox)
 	}
 	reply := core.CoordinationRequest{Action: "send", Text: "Worker response", Op: "reply", Reply: posts[1].Seq}
+	observe := core.CoordinationRequest{Action: "status", Op: "events-v1"}
+	beforeInbox := coord(observe)["eventCursor"]
+	beforeReply := admin(history).EventCursor
 	worker(remote, second, reply)
+	if beforeInbox == coord(observe)["eventCursor"] {
+		t.Fatal("worker reply did not wake the project coordinator")
+	}
+	afterReply := admin(history).EventCursor
+	if beforeReply == "" || beforeReply == afterReply {
+		t.Fatal("worker reply did not wake the desktop")
+	}
 	worker(remote, second, reply)
+	if admin(history).EventCursor != afterReply {
+		t.Fatal("worker replay signaled twice")
+	}
 	conditional := history
 	conditional.Op = "history-v1:"
 	conditional.Op += admin(conditional).HistoryVersion

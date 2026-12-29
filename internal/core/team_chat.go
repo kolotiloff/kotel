@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -242,7 +243,7 @@ type AdministratorSessionRequest struct {
 
 // LocalCoordinatorChat uses the same durable machine storage as the outbox.
 // Leave a never-opened desktop untouched during notification polling.
-func (s *Store) LocalCoordinatorChat(name, source string, q broker.ChatRequest) (*broker.ChatView, error) {
+func (s *Store) LocalCoordinatorChat(ctx context.Context, name, source string, q broker.ChatRequest) (*broker.ChatView, error) {
 	if q.Action == "state" {
 		raw, err := metaValue(s.db, "chat_book")
 		if err != nil {
@@ -252,11 +253,15 @@ func (s *Store) LocalCoordinatorChat(name, source string, q broker.ChatRequest) 
 			return &broker.ChatView{State: "standalone", Scope: broker.LocalChatScope(), NetworkName: name}, nil
 		}
 	}
+	before := s.chatEvents.Snapshot()
 	var v *broker.ChatView
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
 		v, err = broker.LocalCoordinatorChat(tx, name, source, q)
 		return err
 	})
+	if err == nil {
+		err = s.chatEvents.Finish(ctx, before, q, v)
+	}
 	return v, err
 }

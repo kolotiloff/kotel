@@ -133,3 +133,44 @@ func TestTeamChatCoordinatorTool(t *testing.T) {
 		t.Fatal("retired chat retained access")
 	}
 }
+
+func TestTeamChatEventWait(t *testing.T) {
+	root, err := os.MkdirTemp("", "cw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	ln, err := control.Listen(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	// The first hint is stale. Only the second read has an eligible message.
+	steps := make(chan [3]string, 5)
+	steps <- [3]string{"status", "events-v1", `{"eventCursor":"initial"}`}
+	steps <- [3]string{"watch", "initial", `{"changed":true}`}
+	steps <- [3]string{"status", "events-v1", `{"eventCursor":"next","through":5,"latest":5}`}
+	steps <- [3]string{"watch", "next", `{"changed":true}`}
+	steps <- [3]string{"status", "events-v1", `{"unread":1,"latest":12}`}
+	close(steps)
+	go control.ServeDuringStartup(ln, nil, func(q control.Request) (control.Response, bool) {
+		step, ok := <-steps
+		var msg core.CoordinationRequest
+		if !ok || q.Cmd != "coordinator-chat" || json.Unmarshal(q.Payload, &msg) != nil || msg.Action != step[0] || msg.Op != step[1] {
+			return control.Response{Error: "unexpected chat request"}, true
+		}
+		return control.Response{OK: true, Overview: json.RawMessage(step[2])}, true
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	ready := make(chan struct{})
+	chat := conversationSignal(ctx, root, "Game", "active", ready)
+	select {
+	case <-ready:
+		if state := <-chat; !state.pending() || state.Latest != 12 || len(steps) != 0 {
+			t.Fatal("event was not revalidated", state)
+		}
+	case <-ctx.Done():
+		t.Fatal("no immediate wake")
+	}
+}

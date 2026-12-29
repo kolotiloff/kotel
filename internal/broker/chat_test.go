@@ -2,12 +2,14 @@ package broker
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/jpeg"
 	"image/png"
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 )
 
 func chatPNG(t *testing.T, width int) ChatImage {
@@ -197,8 +199,37 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("expanded a stale audience")
 	}
 	q.Audience = v.Rooms[1].Audience
+	before := call(b, ChatRequest{Action: "state"})
+	outside := call(c, ChatRequest{Action: "state"})
+	if before.EventCursor == "" || outside.EventCursor == "" {
+		t.Fatal("missing chat cursor")
+	}
+	waitCtx, stop := context.WithTimeout(t.Context(), 4*time.Second)
+	defer stop()
+	watched := make(chan *ChatView, 1)
+	go func() {
+		r, _ := b.TeamChat(waitCtx, ChatRequest{Action: "watch", Scope: before.Scope, Self: before.Self, Op: before.EventCursor})
+		watched <- r
+	}()
+	select {
+	case <-watched:
+		t.Fatal("idle chat watch returned before a change")
+	case <-time.After(75 * time.Millisecond):
+	}
+	start := time.Now()
 	if !call(second, q).Recorded {
 		t.Fatal("post failed")
+	}
+	if hint := <-watched; hint == nil || hint.State != "changed" || len(hint.Rooms) > 0 || len(hint.Posts) > 0 {
+		t.Fatal("missing or nonempty chat wake")
+	}
+	t.Log("team watch including linked desktop send", time.Since(start))
+	if call(c, ChatRequest{Action: "state"}).EventCursor != outside.EventCursor {
+		t.Fatal("unrelated project woke another member")
+	}
+	afterSend := call(b, ChatRequest{Action: "state"}).EventCursor
+	if afterSend == before.EventCursor {
+		t.Fatal("watch consumed a change for other devices")
 	}
 	q.Action = "lookup"
 	if !call(second, q).Recorded {
@@ -207,6 +238,9 @@ func TestTeamChatAudience(t *testing.T) {
 	q.Action = "send"
 	if !call(a, q).Recorded {
 		t.Fatal("duplicate not reconciled")
+	}
+	if call(b, ChatRequest{Action: "state"}).EventCursor != afterSend {
+		t.Fatal("duplicate send woke watchers")
 	}
 	q.Images[0] = chatPNG(t, 3)
 	if call(a, q).Problem != "conflict" {
@@ -268,7 +302,11 @@ func TestTeamChatAudience(t *testing.T) {
 	if call(b, ChatRequest{Action: "exclude", Room: g.ID, Target: av.Self}).Problem != "permission" {
 		t.Fatal("removed another person's invitation")
 	}
+	beforeRemoval := call(b, ChatRequest{Action: "state"})
 	call(a, ChatRequest{Action: "exclude", Room: g.ID, Target: bv.Self})
+	if call(b, ChatRequest{Action: "state"}).EventCursor == beforeRemoval.EventCursor {
+		t.Fatal("removal did not invalidate the directory")
+	}
 	if call(b, hist).State != "rejected" {
 		t.Fatal("excluded user retained access")
 	}
@@ -494,5 +532,32 @@ func TestTeamChatOnlineCounts(t *testing.T) {
 	hints.observe(history, v, 117)
 	if v.Rooms[0].Online != 1 || v.Rooms[1].Online != 0 || v.Rooms[1].Board.Online != 1 {
 		t.Fatal("stale person counted as online")
+	}
+}
+
+func TestTeamChatWatchGapAndCancellation(t *testing.T) {
+	var events ChatEvents
+	before := events.Snapshot()
+	q := ChatRequest{Action: "watch", Op: before.cursor("one")}
+	post := &ChatView{State: "active", Self: "one", notify: []string{"one"}}
+	if err := events.Finish(t.Context(), before, ChatRequest{Action: "send"}, post); err != nil {
+		t.Fatal(err)
+	}
+	// A send between taking the snapshot and returning the page must wake
+	// both watchers, including one reconnecting after the original request.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	for range 2 {
+		v := &ChatView{State: "active", Self: "one"}
+		if err := events.Finish(ctx, before, ChatRequest{Action: "history"}, v); err != nil || v.EventCursor != q.Op {
+			t.Fatal("lost snapshot cursor")
+		}
+		if err := events.Finish(ctx, events.Snapshot(), q, v); err != nil || v.State != "changed" {
+			t.Fatal("missed committed event", err)
+		}
+	}
+	cancel()
+	if err := events.Finish(ctx, before, q, &ChatView{State: "active", Self: "other"}); err != context.Canceled {
+		t.Fatal("unrelated member wake or ignored cancellation", err)
 	}
 }

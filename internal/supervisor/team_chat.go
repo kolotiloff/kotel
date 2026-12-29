@@ -66,7 +66,7 @@ func (s *Supervisor) chatExchange(ctx context.Context, q broker.ChatRequest) (*b
 		if name == "" {
 			name = s.teamNetworkName()
 		}
-		return s.store.LocalCoordinatorChat(name, "", q)
+		return s.store.LocalCoordinatorChat(ctx, name, "", q)
 	}
 	if local {
 		return &broker.ChatView{State: "rejected", Problem: "membership"}, nil
@@ -135,6 +135,11 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	}
 	if q.Action == "lookup" || q.Action == "project" {
 		return nil, core.ErrRejected
+	}
+	if q.Action == "watch" {
+		ctx, cancel := context.WithTimeout(ctx, 19*time.Second)
+		defer cancel()
+		return s.chatExchange(ctx, q)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()

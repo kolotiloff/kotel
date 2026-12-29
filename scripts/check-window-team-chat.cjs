@@ -12,6 +12,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let cursor=500,releasePage,workerImages=0;
     let entry,opened,selected,delayHistory,typing,typingSignal;
     const actions=[];
+    let events;
+
     let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
     const fixture=async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
@@ -19,6 +21,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       const send=json=>route.fulfill({json});
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
+        if(events)return events(data,send);
         if(data.action==='images'&&data.room==='w:studio'){
           workerImages++;
           return send({ok:true,result:{images:[{mimeType:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}]}});
@@ -793,6 +796,56 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     // A reload can interrupt a pending chat poll in WebKit. Close the old
     // context before changing the fixture, keeping every page error fatal.
     await page.close();
+    // A watch must work for badges and for an open conversation. Keep the
+    // old fixture above unversioned to exercise fallback with older peers.
+    {
+      let revision=0,through=0;
+      const calls=[],waiters=[];
+      events=async(q,send)=>{
+        calls.push(q.action);
+        if(q.action==='watch'){
+          assert.equal(q.op,'cursor-'+revision);
+          assert.equal(q.room,undefined);
+          const state=await new Promise(resolve=>waiters.push(resolve));
+          return send({ok:true,result:{state}});
+        }
+        if(q.action==='read')through=q.read;
+        const posts=Array.from({length:revision},(_,i)=>({room:'all',seq:i+1,text:'Event '+(i+1),name:'Анна',author:'b',at:1700000000+i}));
+        const unread=revision-through;
+        return send({ok:true,result:{state:'active',self:'a',scope:'fixture',team:'Студия',device:'device-a',
+          people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],eventCursor:'cursor-'+revision,
+          rooms:[{id:'all',people:['a','b'],audience:'everyone',read:through,unread,latest:unread?posts.at(-1):undefined}],
+          room:q.room,posts:q.action==='history'?posts:undefined}});
+      };
+      const live=await openFixture();
+      const push=async()=>{
+        for(let i=0;i<100&&!waiters.length;i++)await live.waitForTimeout(20);
+        assert.equal(waiters.length,1,'expected one active chat watch');
+        revision++;
+        waiters.shift()('changed');
+      };
+      await push();
+      await live.locator('.am-team-badge').waitFor({timeout:2000});
+      assert.equal(through,0);
+      assert.equal(calls.includes('history'),false);
+      // The hidden watch is superseded by opening the drawer.
+      await live.locator('#team-chat-open').click();
+      await live.locator('.am-team-feed [data-seq="1"]').waitFor();
+      await live.waitForTimeout(3250);
+      assert.equal(calls.filter(a=>a==='history').length,1,'idle chat fetched history on a timer');
+      assert.equal(waiters.length,2);
+      waiters.shift()('timeout');
+      const started=Date.now();
+      await push();
+      await live.locator('.am-team-feed [data-seq="2"]').waitFor({timeout:2000});
+      console.log(engine,'chat event to visible post',Date.now()-started,'ms');
+      await push();
+      await live.locator('.am-team-feed [data-seq="3"]').waitFor({timeout:2000});
+      assert.equal(await live.locator('.am-team-feed article').count(),3);
+      await live.close();
+      for(const finish of waiters)finish('timeout');
+      events=null;
+    }
     for(entry of ['team','empty','solo','paired','archive','linked']){
       opened=selected=false;actions.length=0;
       const page=await openFixture();

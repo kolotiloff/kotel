@@ -204,6 +204,10 @@ func (b *Broker) teamHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
+	var before ChatSnapshot
+	if q.Action == "chat" && q.Chat != nil {
+		before = b.chatEvents.Snapshot()
+	}
 	tx, err := b.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		w.WriteHeader(503)
@@ -229,6 +233,12 @@ func (b *Broker) teamHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.Action == "chat" && q.Chat != nil && reply.Chat != nil {
 		b.chatActivity.observe(*q.Chat, reply.Chat, b.now().Unix())
+		if q.Chat.watching() {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatWatchTime + 3*time.Second))
+		}
+		if b.chatEvents.Finish(r.Context(), before, *q.Chat, reply.Chat) != nil {
+			return
+		}
 	}
 	writeJSON(w, 200, reply)
 }
@@ -430,7 +440,7 @@ func (c TeamConnection) Call(ctx context.Context, q TeamCall) (TeamReply, error)
 		key = c.Secret
 		q.KeyHash = hash(c.Key)
 	}
-	status, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/team", key, q, &result)
+	status, err := call(ctx, chatClient(c.Fingerprint, q.Chat), http.MethodPost, c.Address, "/v1/team", key, q, &result)
 	if err == nil && status == http.StatusBadRequest {
 		return result, errTeamFormat
 	}

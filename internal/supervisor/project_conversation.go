@@ -189,6 +189,18 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 			return nil, core.ErrRejected
 		}
 		q.Seq = a.Seq
+	case "watch":
+		if a.Thread != "" || a.Room != "" || a.Op == "" || len(a.Op) > 128 {
+			return nil, core.ErrRejected
+		}
+		q.Op = a.Op
+		wait, cancel := context.WithTimeout(ctx, 19*time.Second)
+		defer cancel()
+		v, err := s.chatExchange(wait, q)
+		if err != nil || v == nil || (v.State != "changed" && v.State != "timeout") {
+			return nil, core.ErrRejected
+		}
+		return map[string]bool{"changed": v.State == "changed"}, nil
 	case "inbox", "status":
 	case "history":
 		q.Before = a.Before
@@ -238,7 +250,11 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 				seq, through = max(seq, thread.Latest), 0
 			}
 		}
-		return map[string]any{"unread": unread, "latest": seq, "through": through}, nil
+		result := map[string]any{"unread": unread, "latest": seq, "through": through}
+		if a.Op == "events-v1" && v.EventCursor != "" {
+			result["eventCursor"] = v.EventCursor
+		}
+		return result, nil
 	}
 	// Use the authenticated binding, never the translated display name.
 	identity := func(id string) *broker.CoordinatorIdentity {

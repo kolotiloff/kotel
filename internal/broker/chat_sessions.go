@@ -213,6 +213,10 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 			if err != nil {
 				return nil, err
 			}
+			view.notify = []string{device.Person}
+			if !agent && member.Agent != nil {
+				view.notify = append(view.notify, inboxKey(project, device.Person))
+			}
 			if err = storeChatReference(tx, seq, "", "", q.ReplyTo); err != nil {
 				return nil, err
 			}
@@ -231,6 +235,7 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 				return reject("cursor")
 			}
 			*through, changed = q.Read, true
+			view.notify = []string{device.Person}
 		}
 	case "history", "inbox":
 		var rows *sql.Rows
@@ -339,6 +344,7 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 	if err != nil {
 		return nil, err
 	}
+	current.notify = view.notify
 	current.Room, current.Posts, current.More = q.Room, view.Posts, view.More
 	current.FirstUnread, current.Newer = view.FirstUnread, view.Newer
 	return current, nil

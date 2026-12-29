@@ -105,7 +105,8 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		defer lock.Release()
 	}
 	root := filepath.Dir(dbPath)
-	chatReady := conversationSignal(ctx, root, *project, *owner)
+	chatWake := make(chan struct{})
+	chatReady := conversationSignal(ctx, root, *project, *owner, chatWake)
 	var pendingChat chatStatus
 	read := func(ctx context.Context, project, audience string, after int64, limit int) ([]core.TaskEvent, int64, error) {
 		if err := checkOwner(); err != nil {
@@ -144,7 +145,7 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		}
 	}
 	var notice bytes.Buffer
-	err = watchCoordinator(ctx, read, *project, *after, &notice, coordinatorEventSignal(ctx, root, *project, *after))
+	err = watchCoordinator(ctx, read, *project, *after, &notice, coordinatorEventSignal(ctx, root, *project, *after), chatWake)
 	if err != nil {
 		return err
 	}
@@ -182,7 +183,10 @@ var errWatchUpdateRestartOverdue = errors.New("planned Kotel restart deadline ex
 var errWatchProjectNotice = errors.New("a project notice is ready")
 
 func watchCoordinator(ctx context.Context, read func(context.Context, string, string, int64, int) ([]core.TaskEvent, int64, error), project string, after int64, out io.Writer, signals ...<-chan struct{}) error {
-	var signal <-chan struct{}
+	var signal, chatWake <-chan struct{}
+	if len(signals) > 1 {
+		chatWake = signals[1]
+	}
 	if len(signals) > 0 {
 		signal = signals[0]
 	}
@@ -228,6 +232,8 @@ func watchCoordinator(ctx context.Context, read func(context.Context, string, st
 		case <-ctx.Done():
 		case <-signal:
 			signal = nil
+		case <-chatWake:
+			chatWake = nil
 		case <-tick.C:
 		}
 	}

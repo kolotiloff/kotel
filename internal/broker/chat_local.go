@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ func IsPersonalChat(scope string) bool { return scope == LocalChatScope() || IsN
 
 // The host supplies the authenticated peer, never a project title or a
 // device chosen in the request. An empty source denotes the host itself.
-type PersonalChatHandler func(name, source string, q ChatRequest) (*ChatView, error)
+type PersonalChatHandler func(ctx context.Context, name, source string, q ChatRequest) (*ChatView, error)
 
 func (s *Service) SetPersonalChatHandler(fn PersonalChatHandler) { s.personalChat = fn }
 
@@ -34,12 +35,12 @@ func LocalCoordinatorChat(tx *sql.Tx, name, source string, q ChatRequest) (*Chat
 		return chatDirectory(tx, "", "local", LocalChatScope(), source, q, time.Now().Unix())
 	}
 	switch q.Action {
-	case "state", "enter", "open_project", "bind", "unbind":
+	case "state", "watch", "enter", "open_project", "bind", "unbind":
 	case "history":
 		if q.Room != "all" && !boardRoom(q.Room) {
 			return nil, errTeam
 		}
-	case "images", "read", "lookup", "send", "agent_images", "agent_status", "agent_history", "agent_read", "agent_inbox", "agent_send":
+	case "images", "read", "lookup", "send", "agent_images", "agent_status", "agent_watch", "agent_history", "agent_read", "agent_inbox", "agent_send":
 		if !boardRoom(q.Room) {
 			return nil, errTeam
 		}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 )
 
 const networkChatPath = "/v1/network/chat"
@@ -56,7 +57,7 @@ func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*
 			q.NetworkName = b.currentHostName()
 		}
 		q.Scope = LocalChatScope()
-		v, e := b.personalChat(q.NetworkName, source, q)
+		v, e := b.personalChat(ctx, q.NetworkName, source, q)
 		if e != nil {
 			return nil, e
 		}
@@ -116,6 +117,9 @@ func (b *Broker) networkChatHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
+	if q.watching() {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatWatchTime + 6*time.Second))
+	}
 	v, err := b.forwardChat(r.Context(), d.ID, q)
 	if err != nil {
 		w.WriteHeader(503)
@@ -162,7 +166,7 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 	} else {
 		view = new(ChatView)
 		var code int
-		code, err = call(ctx, pinnedClient(fp), http.MethodPost, address, path, key, q, view)
+		code, err = call(ctx, chatClient(fp, &q), http.MethodPost, address, path, key, q, view)
 		if err == nil {
 			switch code {
 			case 200:

@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676, D-677 and D-679. First priority for review. Recent rooms open from memory and idle polls skip unchanged history. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
+**T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676, D-677, D-679 and D-680. First priority for review. Recent rooms open from memory. The desktop and active coordinator waits follow authenticated change events. Verify native reconnects before release. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
 
 **T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. Resume after chat performance. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
 

@@ -94,6 +94,9 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
+	notify      []string
+	EventCursor string `json:"eventCursor,omitempty"`
+
 	HistoryVersion string `json:"historyVersion,omitempty"`
 	Unchanged      bool   `json:"unchanged,omitempty"`
 
@@ -313,6 +316,12 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 	}
 	d := book.Devices[key]
+	if q.Action == "watch" {
+		if d.Person == "" || d.Person != q.Self || q.Op == "" || q.Room != "" {
+			return reject("membership")
+		}
+		return &ChatView{State: "active", Scope: key, Self: d.Person}, nil
+	}
 	if d.ID != "" {
 		v.Device = d.ID
 		v.State = "pending"
@@ -399,7 +408,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_watch", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -593,8 +602,10 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			switch {
 			case seat.Agent == nil:
+				v.notifyRoom(parent, "")
 				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Since}
 			case seat.Agent.Verifier != q.Link:
+				v.notifyRoom(parent, "")
 				// Record the switch in the same transaction as the new binding.
 				// The initial claim and a repeated binding are silent.
 				if last < 100000 {
@@ -616,6 +627,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				}
 				seat.LocalDevice, seat.LocalKey, seat.WorkerKey = "", "", ""
 			}
+			if seat.Agent != nil {
+				v.notifyRoom(parent, "")
+			}
 			seat.Agent = nil
 		}
 		selected.Seats[d.Person] = seat
@@ -624,6 +638,12 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	if agent {
 		if selected.Source != source || (!board && !workers) || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
 			return reject("permission")
+		}
+		if q.Action == "agent_watch" {
+			if !board || q.Op == "" {
+				return reject("permission")
+			}
+			return v, nil
 		}
 		// Presence comes from this coordinator's authenticated activity,
 		// never from a human opening the drawer.
@@ -756,8 +776,17 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				}
 			}
 			v.Recorded = true
+			v.notifyRoom(parent, "")
+			if board || workers {
+				v.notifyPost(parent, who, q.Mention)
+			}
 		}
 		return v, nil
+	}
+	if q.Action == "history" && !agent && !worker && q.Op == "typing-v1" && !workers && team != "" {
+		if _, audience := chatAudience(selected); audience == q.Audience {
+			v.notifyRoom(parent, d.Person)
+		}
 	}
 	if q.Action == "read" && q.Read > seat.Read {
 		var exists bool
@@ -793,8 +822,18 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			parent.Seats[d.Person] = member
 		}
 		changed = true
+		v.notifyRoom(parent, "")
 	}
 	if changed {
+		switch q.Action {
+		case "invite", "exclude":
+			v.notify = append(v.notify, q.Target)
+			v.notifyRoom(parent, "")
+		case "accept", "project":
+			for id := range parent.Seats {
+				v.notify = append(v.notify, id)
+			}
+		}
 		if err = saveTeamValue(tx, "chat_book", book); err != nil {
 			return nil, err
 		}

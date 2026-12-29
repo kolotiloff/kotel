@@ -629,7 +629,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       showMembers(false,false);back.hidden=members.hidden=picker.hidden=otherUnread.hidden=true;
     }
     pictureCache.clear();
-    typingUntil=0;showTyping();
+    typingUntil=nextTyping=0;showTyping();
     composer.hidden=true;syncDictation(input);input.value='';
     mention='';reply=null;hideSuggestions();renderLinks();
     preparation=null;showDraft([]);watch.disconnect();
@@ -652,11 +652,36 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     reset(true);focusSeq=0;refresh();
   }
   drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(listing)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
-  let due=0;
+  let due=0,subscription=null,nextTyping=0;
+  function stopSync(){
+    clearTimeout(timer);due=0;
+    subscription?.abort();subscription=null;
+  }
   function schedule(delay){
-    clearTimeout(timer);
+    stopSync();
     due=Date.now()+delay;
     timer=setTimeout(refresh,delay);
+  }
+  // A watch covers the person, including badges in other rooms. A hint
+  // carries no content. Always reconcile through the current authorized view.
+  async function waitForChanges(){
+    if(offline||!view?.eventCursor||view.state!=='active'){
+      schedule(drawer.hidden||document.hidden?(view?.state==='active'?8000:45000):3000);
+      return;
+    }
+    if(subscription)return;
+    schedule(21000); // watchdog for a stalled connection
+    const controller=subscription=new AbortController();
+    try{
+      const q={action:'watch',...identity(),op:view.eventCursor};
+      const {result}=await postAPI('/api/team-chat',q,21000,false,controller.signal);
+      if(controller!==subscription)return;
+      // The bounded wait also renews presence and repairs missed changes.
+      if(result?.state==='changed'||result?.state==='timeout')refresh();
+      else schedule(1000);
+    }catch{
+      if(controller===subscription)schedule(1000);
+    }
   }
   // The existing native background tick can service an overdue timer when
   // WebKit throttles a hidden page. It never advances the polling deadline.
@@ -665,7 +690,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   };
   async function refresh(enter=false){
     if(busy||paging)return;
-    clearTimeout(timer);due=0;
+    stopSync();
     const token=++generation;
     const loader=setTimeout(()=>{
       if(token===generation&&!drawer.hidden&&!document.hidden&&!feed.childElementCount)
@@ -676,8 +701,9 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       // A paused history window only needs counters and membership updates.
       const paused=history&&newer;
       // Piggyback on the normal history read. Never send text or keystrokes.
-      const writing=history&&!view.local&&typingUntil>Date.now()&&visible()&&input===document.activeElement&&
+      const writing=history&&!paused&&!view.local&&Date.now()>=nextTyping&&typingUntil>Date.now()&&visible()&&input===document.activeElement&&
         current()?.audience&&drafts.get(room)?.audience===current().audience;
+      if(writing)nextTyping=Date.now()+3000;
       const next=await request(history&&!paused?{action:'history',...identity(),room,
         ...(writing?{op:'typing-v1',audience:current().audience}:{op:'history-v1:'+(showLatest?'':historyVersion)}),
         seq:focusSeq||undefined,fromUnread:!showLatest&&!historyVersion&&!posts.length&&!focusSeq||undefined}:{action:enter&&!drawer.hidden?'open':'state'});
@@ -742,11 +768,11 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       clearTimeout(loader);
       if(token===generation)feed.querySelector(':scope > .am-archive-loading')?.remove();
     }
-    if(token===generation)schedule(drawer.hidden||document.hidden?(view?.state==='active'?8000:45000):3000);
+    if(token===generation)waitForChanges();
   }
   async function act(q){
     if(busy)return;
-    busy=true;generation++;clearTimeout(timer);message();
+    busy=true;generation++;stopSync();message();
     try{
       const r=await request({...identity(),...q});
       if(r.problem)message(tr('Состав чата изменился. Проверьте участников.'));
@@ -1036,7 +1062,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
           // Supersede any previous room response without pushing back the
           // periodic sync deadline on each switch.
           generation++;
-          if(!due)schedule(3000);
+          if(!due)waitForChanges();
           return;
         }
       }
@@ -1229,7 +1255,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const older=direction==='older',later=direction==='newer';
     const cursor=older?{before:posts[0].seq}:later?{after:posts.at(-1).seq}:seq?{seq}:{};
     const token=++generation;
-    clearTimeout(timer);due=0;intent=0;
+    stopSync();intent=0;
     const row=feed.querySelector('[data-direction="'+direction+'"]');
     const loader=activityLoader(row?'am-archive-loading':'am-history-loader-top',tr('Загружаем…'));
     paging=loader;
@@ -1271,7 +1297,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(row)row.querySelector('button').disabled=false;
       if(paging===loader){
         jump.disabled=false;paging=null;
-        if(token===generation){markRead();schedule(posts.length?3000:0);}
+        if(token===generation){markRead();if(posts.length)waitForChanges();else schedule(0);}
         else if(!busy)schedule(0);
       }
     }
@@ -1348,6 +1374,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   input.oninput=()=>{
     typingUntil=input.value.trim()?Date.now()+4500:0;
     saveDraft();suggest();updateSend();
+    if(subscription&&typingUntil&&!view.local&&!newer&&Date.now()>=nextTyping)schedule(150);
   };
   input.addEventListener('blur',()=>{typingUntil=0;});
   input.onkeydown=e=>{if(mentionKey(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
@@ -1364,7 +1391,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     }
     const op=crypto.randomUUID().replaceAll('-','');
     const id=room;
-    typingUntil=0;busy=true;generation++;input.disabled=true;syncDictation(input);updateSend();
+    typingUntil=0;busy=true;generation++;stopSync();input.disabled=true;syncDictation(input);updateSend();
     try{
       const images=pictures.length?pictures.map(({mimeType,data})=>({mimeType,data})):undefined;
       const action=mention||reply?'send_linked':'send';

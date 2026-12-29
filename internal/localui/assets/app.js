@@ -901,11 +901,11 @@ window.kotelWindowReady=(async () => {
     }
     return response.json();
   }
-  async function postAPI(path,body,timeout=6000,keepalive=false){
+  async function postAPI(path,body,timeout=6000,keepalive=false,signal){
     let response;
     // No answer means the result is unknown, not that nothing happened.
     const file=body instanceof Blob;
-    try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':file?'application/octet-stream':'application/json'},body:file?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
+    try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':file?'application/octet-stream':'application/json'},body:file?body:JSON.stringify(body),cache:'no-store',signal:signal||AbortSignal.timeout(timeout),keepalive});}
     catch(_){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     let result={};try{result=await response.json()||{};}catch(_){}
     if(response.ok&&result.ok===true)return result;

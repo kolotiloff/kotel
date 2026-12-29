@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -277,10 +278,15 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		bound := opened.(map[string]any)
 		q.Scope, q.Self = bound["scope"].(string), bound["self"].(string)
 		thread := bound["rooms"].([]broker.ChatRoom)[0].ID
+		observe := core.CoordinationRequest{Action: "status", Op: "events-v1"}
+		local, peer := agent(a, observe, true)["eventCursor"], agent(b, observe, true)["eventCursor"]
 		q.Action, q.Text, q.Op = "send", "Private coordination question", "one"
 		encoded, _ = json.Marshal(q)
 		_, err = a.AdministratorSession(ctx, "", token, encoded)
 		check(err)
+		if local == agent(a, observe, true)["eventCursor"] || peer != agent(b, observe, true)["eventCursor"] {
+			t.Fatal("wrong private thread wake")
+		}
 		if v := human(b, general); len(v.Rooms[1].Board.Sessions) != 0 {
 			t.Fatal("another network saw the session in its roster")
 		}
@@ -418,8 +424,35 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	if queue(other) == nil {
 		t.Fatal("outbox redirected recipient")
 	}
+	observe := core.CoordinationRequest{Action: "status", Op: "events-v1"}
+	northCursor, _ := agent(a, observe, true)["eventCursor"].(string)
+	southCursor, _ := agent(b, observe, true)["eventCursor"].(string)
+	if northCursor == "" || southCursor == "" {
+		t.Fatal("missing coordinator event cursor")
+	}
+	watchData, _ := json.Marshal(core.CoordinationRequest{Action: "watch", Op: southCursor})
+	waitCtx, stop := context.WithTimeout(ctx, 4*time.Second)
+	defer stop()
+	woke := make(chan any, 1)
+	go func() {
+		res, _ := b.ProjectConversation(waitCtx, "Game", sessions[b], watchData)
+		woke <- res
+	}()
+	select {
+	case <-woke:
+		t.Fatal("unexpected wake before delivery")
+	case <-time.After(75 * time.Millisecond):
+	}
+	started := time.Now()
 	if a.flushTeamChat(ctx) {
 		t.Fatal("directed send")
+	}
+	if v, ok := (<-woke).(map[string]bool); !ok || !v["changed"] {
+		t.Fatal("missing directed wake", v)
+	}
+	t.Log("coordinator wake after flush started", time.Since(started))
+	if agent(a, observe, true)["eventCursor"] != northCursor || agent(b, observe, true)["eventCursor"] == southCursor {
+		t.Fatal("incorrect directed event recipients")
 	}
 	timeline := human(b, broker.ChatRequest{Action: "history", Room: board})
 	request := timeline.Posts[len(timeline.Posts)-1]
@@ -788,7 +821,26 @@ func TestTeamChatNetworkProjects(t *testing.T) {
 	if r := call(source, conditional); !r.Unchanged || len(r.Posts) != 0 || r.Rooms[1].Board.Unread != 0 || r.Rooms[1].Board.Read != read.Read {
 		t.Fatal("conditional network poll lost the shared cursor")
 	}
+	latest := call(source, history)
+	if latest.EventCursor == "" {
+		t.Fatal("paired computer missing event cursor")
+	}
+	watch, _ := json.Marshal(broker.ChatRequest{Action: "watch", Scope: latest.Scope, Self: latest.Self, Op: latest.EventCursor})
+	watching, stopWatch := context.WithTimeout(ctx, 4*time.Second)
+	defer stopWatch()
+	result := make(chan any, 1)
+	go func() { v, _ := source.TeamChat(watching, watch); result <- v }()
+	select {
+	case <-result:
+		t.Fatal("idle network watch returned before a change")
+	case <-time.After(75 * time.Millisecond):
+	}
+	start := time.Now()
 	post(reader, "2", "follow-up")
+	if hint, ok := (<-result).(*broker.ChatView); !ok || hint == nil || hint.State != "changed" {
+		t.Fatal("paired watch missed another computer's message")
+	}
+	t.Log("paired watch including outbox delivery", time.Since(start))
 	if r := call(source, conditional); r.Unchanged || len(r.Posts) != 3 || r.Posts[2].Text != "follow-up" {
 		t.Fatal("conditional network poll missed a linked desktop post")
 	}

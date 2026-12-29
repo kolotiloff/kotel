@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-580 — Signal committed chat changes
+
+Codex added desktop and active coordinator watches to [PR #470](https://github.com/kolotiloff/kotel/pull/470). Personal and team loopback checks covered linked sends, idle renewal, duplicate suppression and recipient filtering. Browser fixtures checked immediate messages and hidden badges. See [event measurements](TEAM_CHAT.md#chat-opening-performance). Native acceptance remains open.
+
 ## 2026-12-29 — T-580 — Cache room switches and validate unchanged history
 
 Codex updated [PR #470](https://github.com/kolotiloff/kotel/pull/470). The WebKit fixture switched between three loaded project rooms 18 times without a history request. Chromium and WebKit checked background refresh and picture reuse. The focused race run passed, including network read positions and worker receipts. See [measurements](TEAM_CHAT.md#chat-opening-performance). The earlier full run overlapped edits and mixed broker and supervisor revisions. Its separate intermittent task notification failure also reproduced on the parent commit.

@@ -4,7 +4,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**29 December 2026 · T-580, D-676 and D-679.** The [floating chat](TEAM_CHAT.md#floating-chat-layout-t-580) and bounded reopening previews are implemented on `feat/t-580-floating-chat`, based on the [roadmap branch](https://github.com/kolotiloff/kotel/pull/469). A [repeat-switch test](TEAM_CHAT.md#chat-opening-performance) saw zero click-triggered history requests across 18 cached switches. Check native switching, shared read receipts and access changes with separate test windows before shipping. Resume T-576 after chat.
+**29 December 2026 · T-580, D-676, D-679 and D-680.** The [floating chat](TEAM_CHAT.md#floating-chat-layout-t-580) and bounded reopening previews are implemented on `feat/t-580-floating-chat`, based on the [roadmap branch](https://github.com/kolotiloff/kotel/pull/469). A [repeat-switch test](TEAM_CHAT.md#chat-opening-performance) saw zero click-triggered history requests across 18 cached switches. The window and active coordinator waits now receive chat change signals from the host or gateway. Isolated checks include directed delivery and idle renewal. Check native switching, reconnects, shared read receipts and access changes with separate test windows before shipping. Resume T-576 after chat.
 
 **T-576 test observation.** `TestCoordinatorOtherToolsTellAboutUnreadEvents` intermittently returned a task notice after a completed wait. Reproduced on the parent revision `91d01285` (one failure in five race runs). Investigate when the next tool can observe the delivered cursor. This is separate from project room history.
 

@@ -51,9 +51,10 @@ func conversationImages(data json.RawMessage, seq int64) (imagesResult, error) {
 // The supervisor checks project ownership and the broker filters self,
 // system notices and messages addressed to other coordinators.
 type chatStatus struct {
-	Unread  int
-	Latest  int64
-	Through int64
+	EventCursor string `json:"eventCursor,omitempty"`
+	Unread      int
+	Latest      int64
+	Through     int64
 }
 
 func (s chatStatus) pending() bool { return s.Unread > 0 && s.Latest > s.Through }
@@ -77,7 +78,7 @@ func readChatStatus(ctx context.Context, root, project, chat string) chatStatus 
 	if root == "" || chat == "" {
 		return status
 	}
-	res, err := control.CallContext(ctx, root, control.Request{Cmd: "coordinator-chat", Project: project, ConversationID: chat, Payload: json.RawMessage(`{"action":"status"}`)})
+	res, err := control.CallContext(ctx, root, control.Request{Cmd: "coordinator-chat", Project: project, ConversationID: chat, Payload: json.RawMessage(`{"action":"status","op_id":"events-v1"}`)})
 	if err != nil || !res.OK || json.Unmarshal(res.Overview, &status) != nil {
 		return chatStatus{}
 	}
@@ -94,28 +95,39 @@ func (c *coordinator) attachChatStatus(ctx context.Context, result map[string]an
 	readChatStatus(ctx, c.dataRoot, c.project, c.chat).attach(result)
 }
 
-// Poll only while a coordinator is waiting. The status route never reads
-// message bodies into the watch or advances either cursor.
-func conversationSignal(ctx context.Context, root, project, chat string) <-chan chatStatus {
+// A hint cannot wake the model by itself. Recheck ownership, mentions and
+// unread positions through status before reporting a pending message.
+func conversationSignal(ctx context.Context, root, project, chat string, ready chan struct{}) <-chan chatStatus {
 	if root == "" || chat == "" {
 		return nil
 	}
 	ch := make(chan chatStatus, 1)
 	go func() {
-		ticker := time.NewTicker(3 * time.Second)
-		defer ticker.Stop()
 		for ctx.Err() == nil {
 			probe, cancel := context.WithTimeout(ctx, 7*time.Second)
 			state := readChatStatus(probe, root, project, chat)
 			cancel()
 			if state.pending() {
 				ch <- state
+				if ready != nil {
+					close(ready)
+				}
 				return
 			}
+			if state.EventCursor != "" {
+				data, _ := json.Marshal(core.CoordinationRequest{Action: "watch", Op: state.EventCursor})
+				wait, stop := context.WithTimeout(ctx, 20*time.Second)
+				res, err := control.CallContext(wait, root, control.Request{Cmd: "coordinator-chat", Project: project, ConversationID: chat, Payload: data})
+				stop()
+				if err == nil && res.OK {
+					continue
+				}
+			}
+			// Older supervisors and gateways have no event cursor.
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-time.After(3 * time.Second):
 			}
 		}
 	}()

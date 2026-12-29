@@ -567,7 +567,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			return c.withWatch(result, cursor), nil
 		}
 		if board == nil {
-			board = conversationSignal(watchCtx, c.dataRoot, c.project, c.chat)
+			board = conversationSignal(watchCtx, c.dataRoot, c.project, c.chat, nil)
 		}
 		select {
 		case <-ctx.Done():
