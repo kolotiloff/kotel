@@ -32,10 +32,29 @@ func (s *Store) AddOwnerNote(task, opID, text string) error {
 // marked as the coordinator's. A worker that waits for the coordinator gets
 // an answer instead; one that asked the owner waits for the owner.
 func (s *Store) AddCoordinatorNote(project, task, opID, text string, senders ...MessageSender) error {
+	_, err := s.SendCoordinatorNote(project, task, opID, text, false, senders...)
+	return err
+}
+
+// SendCoordinatorNote returns the durable state for this operation. Only
+// creation may request steering. A retry observes the first choice, even
+// after a worker change or a lost transport acknowledgement.
+func (s *Store) SendCoordinatorNote(project, task, opID, text string, now bool, senders ...MessageSender) (string, error) {
 	if project == "" {
-		return fmt.Errorf("%w: no project", ErrRejected)
+		return "", fmt.Errorf("%w: no project", ErrRejected)
 	}
-	return s.addNote(task, project, opID, text, AudienceCoordinator, senders...)
+	var state string
+	err := s.taskTx(task, func(machine, tx *sql.Tx) error {
+		if err := addNoteTx(machine, tx, task, project, opID, text, AudienceCoordinator, noteOptions{steer: now}, s.gone, senders...); err != nil {
+			return err
+		}
+		err := tx.QueryRow(`SELECT n.state FROM task_owner_notes n JOIN tasks t ON n.task_id=t.id WHERE n.task_id=? AND n.op_id=? AND n.author=? AND t.project=?`, task, opID, AudienceCoordinator, project).Scan(&state)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: unknown coordinator note", ErrRejected)
+		}
+		return err
+	})
+	return state, err
 }
 
 func (s *Store) addNote(task, project, opID, text, author string, senders ...MessageSender) error {
@@ -44,14 +63,17 @@ func (s *Store) addNote(task, project, opID, text, author string, senders ...Mes
 		if gone == nil {
 			gone = CheckWorkerGone
 		}
-		return addNoteTx(machine, tx, task, project, opID, text, author, false, gone, senders...)
+		return addNoteTx(machine, tx, task, project, opID, text, author, noteOptions{}, gone, senders...)
 	})
 }
+
+type noteOptions struct{ viaNet, steer bool }
 
 // addNoteTx records a note. viaNet is a note that another
 // computer sent for the mirror of its task (T-149); its op id is built
 // here and may be longer.
-func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, viaNet bool, gone WorkerGone, senders ...MessageSender) error {
+func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, options noteOptions, gone WorkerGone, senders ...MessageSender) error {
+	viaNet := options.viaNet
 	sender := coordinatorSender(author, senders)
 	if len(senders) > 0 {
 		sender.Computer = clip(strings.Join(strings.Fields(senders[0].Computer), " "), MaxComputerName)
@@ -106,7 +128,7 @@ func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, vi
 					return continueRemoteTask(machine, tx, task, *link.remote, opID, text, MessageSender{Agent: AudienceOwner}, TaskContinuation{})
 				}
 			}
-			return noteRemoteTask(machine, tx, t, *link.remote, opID, text, author, sender)
+			return noteRemoteTask(machine, tx, t, *link.remote, opID, text, author, sender, options.steer)
 		}
 		if link.origin != nil && !viaNet {
 			return fmt.Errorf("%w: this task came from another computer; its coordinator writes to it", ErrRejected)
@@ -171,6 +193,12 @@ func addNoteTx(machine, tx *sql.Tx, task, project, opID, text, author string, vi
 		}
 		if _, err := tx.Exec(`INSERT INTO task_owner_notes(id,task_id,op_id,text,state,created_at,author,sender_agent,sender_model) VALUES (?,?,?,?,'pending',?,?,?,?)`, "note-"+id[:16], task, opID, text, now(), author, sender.Agent, sender.Model); err != nil {
 			return err
+		}
+		if options.steer && author == AudienceCoordinator {
+			// Keep the checkpoint fallback if the active run cannot accept input.
+			if err := requestLocalSteer(tx, task, opID, AudienceCoordinator); !errors.Is(err, errSteerUnavailable) {
+				return err
+			}
 		}
 		if author == AudienceCoordinator || viaNet {
 			return nil

@@ -14,13 +14,14 @@ type InboxWakes struct{ Steer, CLI, Version, TaskList bool }
 
 func CommittedInboxWakes(raw []byte) InboxWakes {
 	var body struct {
-		Kind string `json:"kind"`
+		Kind     string `json:"kind"`
+		SteerNow bool   `json:"steer_now"`
 	}
 	if json.Unmarshal(raw, &body) != nil {
 		return InboxWakes{}
 	}
 	return InboxWakes{
-		Steer:    body.Kind == steerNoteRequest,
+		Steer:    body.Kind == steerNoteRequest || body.Kind == "note" && body.SteerNow,
 		CLI:      body.Kind == "agent_install_request" || body.Kind == "agent_update_request",
 		Version:  body.Kind == "agent_version_request",
 		TaskList: body.Kind == taskEditRequestKind || body.Kind == taskEditResultKind,

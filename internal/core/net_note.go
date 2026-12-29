@@ -19,7 +19,7 @@ const netNoteSince = 67
 // noteRemoteTask sends a note to the computer that runs the
 // task. The note is kept here too, marked sent, for the window and for a
 // repeated call with the same op id.
-func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, author string, sender MessageSender) error {
+func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, author string, sender MessageSender, steer bool) error {
 	switch {
 	case t.CancelRequested:
 		return fmt.Errorf("%w: the task is being cancelled", ErrRejected)
@@ -54,7 +54,7 @@ func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, aut
 	if _, err := tx.Exec(`INSERT INTO task_owner_notes(id,task_id,op_id,text,state,created_at,author,sender_agent,sender_model) VALUES (?,?,?,?,'sent',?,?,?,?)`, "note-"+id[:16], t.ID, opID, text, now(), author, sender.Agent, sender.Model); err != nil {
 		return err
 	}
-	msg := netBody{Kind: "note", Task: t.ID, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model, NoteComputer: sender.Computer}
+	msg := netBody{Kind: "note", SteerNow: steer, Task: t.ID, OpID: opID, Text: text, SenderAgent: sender.Agent, SenderModel: sender.Model, NoteComputer: sender.Computer}
 	// Older executors interpret an owner note as a follow-up to a
 	// finished task. Send shared notes as coordinator notes on that wire;
 	// newer executors recover the actual author from NoteComputer.
@@ -89,7 +89,7 @@ func applyNote(machine, tx *sql.Tx, from netLink, b netBody) error {
 		}
 		op := remoteNoteOp(from, b.OpID)
 		return withMessageAttachments(tx, t.ID, op, "note", b.Text, b.Attachments, func() error {
-			if err := addNoteTx(machine, tx, t.ID, "", op, b.Text, author, true, nil, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel}); err != nil {
+			if err := addNoteTx(machine, tx, t.ID, "", op, b.Text, author, noteOptions{viaNet: true, steer: b.SteerNow}, nil, MessageSender{Agent: b.SenderAgent, Model: b.SenderModel}); err != nil {
 				return err
 			}
 			if !shared {
@@ -102,6 +102,16 @@ func applyNote(machine, tx *sql.Tx, from netLink, b netBody) error {
 	})
 	if errors.Is(err, ErrRejected) {
 		return enqueueNet(tx, from.broker, from.peer, "note-refused."+b.OpID, t.ID, netBody{Kind: "note_refused", Task: from.task, OpID: b.OpID, Reason: refusalText(err)})
+	}
+	if err == nil && author == AudienceCoordinator && b.SteerNow {
+		var state string
+		if err := tx.QueryRow(`SELECT state FROM task_owner_notes WHERE task_id=? AND op_id=? AND author=?`, t.ID, remoteNoteOp(from, b.OpID), AudienceCoordinator).Scan(&state); err != nil {
+			return err
+		}
+		if state == "pending" {
+			state = "steer_deferred"
+		}
+		return sendNoteState(tx, from, t.ID, b.OpID, state)
 	}
 	if err != nil || shared || author != AudienceOwner {
 		return err

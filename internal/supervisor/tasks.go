@@ -133,6 +133,8 @@ func (t *taskRuns) release(id string) {
 	delete(t.running, id)
 }
 
+func (s *Supervisor) WakeSteer(task string) { s.tasks.wakeSteer(task) }
+
 func (s *Supervisor) WakeTaskQueues() {
 	s.wakeTaskDispatch()
 	s.wakeTaskOutbox()

@@ -194,6 +194,7 @@ type netBody struct {
 	sand3D          bool               // Derived only from the wire kind, never from a JSON flag.
 	AgentComputer   string             `json:"agent_computer,omitempty"`
 	Package         *updatePacket      `json:"package,omitempty"`
+	SteerNow        bool               `json:"steer_now,omitempty"`
 	LocalSteer      bool               `json:"local_steer,omitempty"`
 	PreviousVersion string             `json:"previous_version,omitempty"`
 	FileChanges     []ReportFileChange `json:"file_changes,omitempty"`

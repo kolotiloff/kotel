@@ -583,6 +583,66 @@ func TestCoordinatorChoosesTheWorkerModel(t *testing.T) {
 	}
 }
 
+func TestCoordinatorNoteDelivery(t *testing.T) {
+	root := t.TempDir()
+	st := newCoordinatorStoreAt(t, root)
+	if err := st.SetComputerAgent("codex", filepath.Join(root, exeName("agent")), "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	c := startCoordinator(t, st, "Game")
+	var task struct {
+		ID string `json:"task_id"`
+	}
+	if result, ok := c.tool("start_task", map[string]any{"op_id": "work", "agent": "codex", "text": "Work"}, &task); !ok {
+		t.Fatal(result)
+	}
+	runs, err := st.NextTaskRunIntents(1)
+	if err != nil || len(runs) != 1 {
+		t.Fatal(runs, err)
+	}
+	run := runs[0]
+	if _, _, err := st.BeginTaskRun(run, "res"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordTaskRunProcess(run, platform.Observation{PID: 9, PGID: 9, StartToken: "s", BootID: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.BindTaskSession(run, "019a0000-0000-7000-8000-0000000000b1"); err != nil {
+		t.Fatal(err)
+	}
+	send := func(op, mode, want string) {
+		t.Helper()
+		args := map[string]any{"task_id": task.ID, "op_id": op, "text": op}
+		if mode != "" {
+			args["delivery"] = mode
+		}
+		var got struct{ Delivery string }
+		result, ok := c.tool("note_task", args, &got)
+		if ok != (want != "") || got.Delivery != want {
+			t.Fatalf("%s: %s, want %s", op, result, want)
+		}
+	}
+	send("typo", "later", "")
+	send("later", "queue", "queued")
+	send("later", "", "queued")
+	send("correct", "", "requested")
+	send("correct", "now", "requested")
+	id, text, err := st.ClaimSteerNote(run)
+	if id == "" || err != nil || !strings.HasSuffix(text, "correct") {
+		t.Fatalf("%s %q %v", id, text, err)
+	}
+	if err := st.ConfirmSteerNote(run, id); err != nil {
+		t.Fatal(err)
+	}
+	send("correct", "", "delivered")
+	if dup, _, err := st.ClaimSteerNote(run); err != nil || dup != "" {
+		t.Fatal("duplicate delivery", dup, err)
+	}
+	if !st.TaskNotesPending(run) {
+		t.Fatal("queued note vanished")
+	}
+}
+
 func TestTaskFeedKeepsTheAssigningChat(t *testing.T) {
 	st := newCoordinatorStore(t)
 	claude := startCoordinator(t, st, "Game")

@@ -58,7 +58,7 @@ func (s *Store) SteerOwnerNote(task, note string) error {
 			return nil
 		}
 		if link.remote == nil {
-			return requestLocalSteer(tx, task, op)
+			return requestLocalSteer(tx, task, op, AudienceOwner)
 		}
 		remote, err := remoteComputer(machine, tx, task, *link.remote)
 		if err != nil {
@@ -76,17 +76,17 @@ func (s *Store) SteerOwnerNote(task, note string) error {
 	})
 }
 
-func requestLocalSteer(tx *sql.Tx, task, op string) error {
+func requestLocalSteer(tx *sql.Tx, task, op, author string) error {
 	result, err := tx.Exec(`UPDATE task_owner_notes SET state='steer_requested',
- run_id=(SELECT id FROM task_runs WHERE task_id=task_owner_notes.task_id AND state='running' AND identity_bound=1 ORDER BY ordinal DESC LIMIT 1)
+ run_id=(SELECT id FROM task_runs WHERE task_id=task_owner_notes.task_id AND state='running' AND identity_bound=1 AND disposition IS NULL ORDER BY ordinal DESC LIMIT 1)
  WHERE task_id=? AND op_id=? AND author=? AND state='pending'
  AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)
  AND NOT EXISTS(SELECT 1 FROM message_attachments WHERE op_id=task_owner_notes.op_id)
  AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND state='running' AND cancel_requested=0
  AND ((provider='codex' AND profile='worker') OR (provider='local' AND EXISTS (
  SELECT 1 FROM task_runs r WHERE r.task_id=tasks.id AND r.state='running' AND r.identity_bound=1 AND r.local_steer=1 AND r.disposition IS NULL))))
- AND EXISTS(SELECT 1 FROM task_runs WHERE task_id=? AND state='running' AND identity_bound=1)`,
-		task, op, AudienceOwner, task, task)
+ AND EXISTS(SELECT 1 FROM task_runs WHERE task_id=? AND state='running' AND identity_bound=1 AND disposition IS NULL)`,
+		task, op, author, task, task)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func applyNoteSteer(tx *sql.Tx, from netLink, b netBody) error {
 	if err != nil {
 		return err
 	}
-	if err := requestLocalSteer(tx, t.ID, op); !errors.Is(err, ErrRejected) {
+	if err := requestLocalSteer(tx, t.ID, op, AudienceOwner); !errors.Is(err, ErrRejected) {
 		return err
 	}
 	return sendNoteState(tx, from, t.ID, b.OpID, "steer_deferred")
@@ -127,15 +127,19 @@ func (s *Store) ClaimSteerNote(run string) (id, text string, err error) {
 		return "", "", err
 	}
 	err = project.tx(func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT n.id,n.text FROM task_owner_notes n
+		var author string
+		err := tx.QueryRow(`SELECT n.id,n.text,n.author FROM task_owner_notes n
  JOIN task_runs r ON r.task_id=n.task_id JOIN tasks t ON t.id=r.task_id
  WHERE r.id=? AND r.state='running' AND r.identity_bound=1 AND t.cancel_requested=0 AND n.run_id=r.id AND n.state='steer_requested'
- ORDER BY n.created_at,n.rowid LIMIT 1`, run).Scan(&id, &text)
+ ORDER BY n.created_at,n.rowid LIMIT 1`, run).Scan(&id, &text, &author)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
+		}
+		if author == AudienceCoordinator {
+			text = "Correction from the project coordinator:\n" + text
 		}
 		_, err = tx.Exec(`UPDATE task_owner_notes SET state='steer_inflight' WHERE id=?`, id)
 		return err

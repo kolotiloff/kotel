@@ -2,11 +2,11 @@
 
 ## Resume here
 
-**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). Finish chat performance first, then resume [automated check performance](#priority-1-speed-up-automated-checks).
+**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). After the chat and notification changes, handle coordinator corrections (T-577), manual Mac update retries (T-578), then [automated check performance](#priority-1-speed-up-automated-checks).
 
 **Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page. Desktop badges, conversations and active coordinator waits follow chat events. Confirmed contact wakes queued sends. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
 
-**Next update · T-577.** Give the coordinator the same two choices the owner has for a running task. Keep regular `note_task` delivery at a worker checkpoint. Add an explicit send-now option through the same active-turn delivery mechanism as the window button where the worker supports it. Update the coordinator skill and MCP tool description. Check local and paired delivery, unsupported workers, and repeat requests with the same operation ID. Report whether the note was queued or delivered. Keep the existing cancellation command separate from this flow.
+**Next update · T-577.** Implemented default active-turn corrections with explicit `delivery: "queue"` and checkpoint fallback. Tested local MCP, paired delivery, unsupported executors and idempotent retries. Check live provider acceptance when authorized.
 
 **Next update · T-579.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes the text-only chat list, right-aligned unread counts and the task thread background. Team has General chat. Project rooms are Administrators, Coordinators and Workers.
 

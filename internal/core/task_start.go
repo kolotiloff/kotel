@@ -468,7 +468,7 @@ func insertTaskRun(tx *sql.Tx, task string, ordinal int, kind, input string, sen
 				return err
 			}
 		}
-		if err := notifyPendingOwnerNotes(tx, task, "delivered", note); err != nil {
+		if err := notifyPendingNotes(tx, task, "delivered", note); err != nil {
 			return err
 		}
 		notes, err := tx.Exec(`UPDATE task_owner_notes SET run_id=?, state=CASE

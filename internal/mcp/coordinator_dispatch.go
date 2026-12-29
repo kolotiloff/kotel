@@ -102,11 +102,12 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			}()
 		}
 	}
+	var steerTask string
 	switch p.Name {
 	case "start_task", "answer", "continue_task", "note_task", "cancel":
 		defer func() {
 			if resultErr == nil {
-				control.NotifyTaskQueues(c.dataRoot)
+				control.NotifyTaskDelivery(c.dataRoot, steerTask)
 			}
 		}()
 	}
@@ -461,6 +462,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			TaskID      string `json:"task_id"`
 			OpID        string `json:"op_id"`
 			Text        string `json:"text"`
+			Delivery    string `json:"delivery"`
 			SenderModel string `json:"coordinator_model"`
 		}
 		if err := strict(&a); err != nil {
@@ -469,13 +471,35 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
+		if a.Delivery != "" && a.Delivery != "now" && a.Delivery != "queue" {
+			return nil, errors.New("delivery must be now or queue")
+		}
 		sender := c.messageSender(a.SenderModel)
+		var state string
 		if err := withFreshPresence(ctx, func() error {
-			return c.store.AddCoordinatorNote(c.project, a.TaskID, a.OpID, a.Text, sender)
+			var err error
+			state, err = c.store.SendCoordinatorNote(c.project, a.TaskID, a.OpID, a.Text, a.Delivery != "queue", sender)
+			return err
 		}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"noted": true, "next": "Queued. The worker can read and acknowledge it between steps in the current run. Call wait as usual."}, nil
+		delivery, next := "unconfirmed", "Delivery is uncertain. Check task_messages before taking further action. Do not resend with another op_id."
+		switch state {
+		case "steer_requested":
+			steerTask = a.TaskID
+			delivery, next = "requested", "Active-turn delivery requested. Await confirmation."
+		case "steer_inflight":
+			delivery, next = "requested", "The active turn has not yet confirmed delivery."
+		case "sent":
+			delivery, next = "submitted", "Sent for remote processing. Delivery is not confirmed. Watch for note_refused."
+		case "pending", "steer_deferred":
+			delivery, next = "queued", "Queued for the next worker checkpoint or follow-up. Do not cancel the task."
+		case "steered", "delivered":
+			delivery, next = "delivered", "Delivered. Call wait as usual."
+		case "undelivered":
+			delivery, next = "undelivered", "The worker did not receive this note. Check task_messages."
+		}
+		return map[string]any{"noted": true, "delivery": delivery, "state": state, "next": next}, nil
 	case "cancel":
 		var a struct {
 			TaskID string `json:"task_id"`

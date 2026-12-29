@@ -95,6 +95,16 @@ func TestCoordinatorNoteReachesAnotherComputer(t *testing.T) {
 }
 
 func TestCoordinatorNoteCheckpointOnPairedRun(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		now    bool
+		before string
+	}{{"queue", false, "sent"}, {"fallback", true, "steer_deferred"}} {
+		t.Run(tc.name, func(t *testing.T) { checkCoordinatorCheckpoint(t, tc.now, tc.before) })
+	}
+}
+
+func checkCoordinatorCheckpoint(t *testing.T, now bool, before string) {
 	p := newNetPair(t)
 	id := p.startRemote(t, "start", "codex", "Long work")
 	p.carry(t, true)
@@ -120,7 +130,7 @@ func TestCoordinatorNoteCheckpointOnPairedRun(t *testing.T) {
 	}
 	correction := strings.Repeat("Уточнение <&> 📝 ", 650) + "последняя строка"
 	for range 2 {
-		if err := p.a.st.AddCoordinatorNote("Game", id, "correction", correction); err != nil {
+		if _, err := p.a.st.SendCoordinatorNote("Game", id, "correction", correction, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -150,7 +160,7 @@ func TestCoordinatorNoteCheckpointOnPairedRun(t *testing.T) {
 		page = check(tasknotes.Request{NoteID: first.ID, Offset: page.NextOffset})
 	}
 	p.carry(t, false)
-	if text.String() != correction || noteStates(t, p.a.st, id) != "sent" {
+	if text.String() != correction || noteStates(t, p.a.st, id) != before {
 		t.Fatal("note was clipped or confirmed before acknowledgment")
 	}
 	for range 2 {

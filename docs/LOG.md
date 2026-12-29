@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-577 — Prioritize coordinator corrections
+
+Codex implemented active-turn delivery by default in MCP and the coordinator skill. Paired and local tests cover steering, queue selection, fallback, long text and retry identity. No working profiles were used.
+
 ## 2026-12-29 — T-581 — Compact the notification stack
 
 Codex narrowed [PR #471](https://github.com/kolotiloff/kotel/pull/471) cards to 27em, removed the extra gaps between task lines and matched both status icon insets. WebKit and Chromium checked the title tooltip, single-line ellipsis, equal widths and icon gaps at desktop and narrow sizes. Playback was mocked for these layout checks.

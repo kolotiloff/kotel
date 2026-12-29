@@ -104,10 +104,11 @@ func coordinatorTools() []map[string]any {
 				"task_id": str("task id"),
 				"peer_id": str("optional: the shared card's source computer"),
 			}, "task_id")},
-		{"name": "note_task", "description": "Write to a worker while its task runs, on this computer or another computer in your own network, without stopping it: the worker can read and acknowledge it at a checkpoint in the same run. A running command may take time to reach a checkpoint. If a worker does not check or acknowledge it, a pending note is offered in a follow-up run before the report is published when the conversation can resume. For a worker that asked you, use answer instead. Repeating with the same op_id is safe.",
+		{"name": "note_task", "description": "Send a correction to a running worker in this network. Default now requests active-turn delivery without cancelling commands. Unsupported or busy workers queue it for a checkpoint or follow-up. Use delivery=queue to defer. Only delivered confirms receipt. Retry with identical op_id and text to check status without sending twice. For an open question use answer.",
 			"inputSchema": obj(map[string]any{
 				"task_id":           str("task id"),
 				"op_id":             str("unique id of this operation"),
+				"delivery":          map[string]any{"type": "string", "enum": []string{"now", "queue"}, "default": "now", "description": "now requests delivery in this turn. queue waits for a checkpoint."},
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
 				"coordinator_model": str("optional: your current model, only if known"),
 			}, "task_id", "op_id", "text")},

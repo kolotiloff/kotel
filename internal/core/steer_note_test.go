@@ -24,7 +24,9 @@ func TestSteerRemoteOwnerNoteOnce(t *testing.T) {
 		t.Run(map[bool]string{false: "normal", true: "late confirmation"}[late], func(t *testing.T) { checkRemoteSteer(t, late) })
 	}
 }
-func checkRemoteSteer(t *testing.T, late bool) {
+
+func pairedSteer(t *testing.T) (*netPair, string, TaskRun) {
+	t.Helper()
 	p := newNetPair(t)
 	if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Age: 1, Version: "1.0.18-preview.220", Agents: []NetAgent{{Agent: "codex"}}}}); err != nil {
 		t.Fatal(err)
@@ -45,6 +47,87 @@ func checkRemoteSteer(t *testing.T, late bool) {
 	mirror := p.mirror(t, task)
 	p.carry(t, false)
 	run := p.b.launch(t, mirror.ID, "019a0000-0000-7000-8000-0000000000b1")
+	return p, task, run
+}
+
+func TestCoordinatorNoteSteersPairedRunOnce(t *testing.T) {
+	p, task, run := pairedSteer(t)
+	send := func(op string, now bool, want string) {
+		t.Helper()
+		state, err := p.a.st.SendCoordinatorNote("Game", task, op, op, now)
+		if err != nil || state != want {
+			t.Fatalf("%s: %s, %v, want %s", op, state, err, want)
+		}
+	}
+	send("later", false, "sent")
+	send("correction", true, "sent")
+	send("correction", true, "sent")
+	wakes := 0
+	for _, m := range p.carry(t, true) {
+		if CommittedInboxWakes(m.Body).Steer {
+			wakes++
+		}
+	}
+	if wakes != 1 {
+		t.Fatalf("%d wakes", wakes)
+	}
+	p.carry(t, false)
+	send("correction", true, "steer_requested")
+	id, text, err := p.b.st.ClaimSteerNote(run.ID)
+	if err != nil || id == "" || text != "Correction from the project coordinator:\ncorrection" {
+		t.Fatalf("claim: %s %q %v", id, text, err)
+	}
+	if err := p.b.st.ConfirmSteerNote(run.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, false)
+	send("correction", true, "steered")
+	send("later", true, "sent")
+	if len(p.carry(t, true)) != 0 {
+		t.Fatal("retried note went back on wire")
+	}
+	if dup, _, err := p.b.st.ClaimSteerNote(run.ID); dup != "" || err != nil {
+		t.Fatalf("duplicate %q %v", dup, err)
+	}
+	if _, err := p.a.st.SendCoordinatorNote("Game", task, "later", "changed", true); !errors.Is(err, ErrRejected) {
+		t.Fatalf("conflicting retry: %v", err)
+	}
+	if !p.b.st.TaskNotesPending(run.ID) {
+		t.Fatal("deferred note missing")
+	}
+}
+
+func TestCoordinatorNoteSteerFallback(t *testing.T) {
+	p := newNetPair(t)
+	task, mirror := startRemoteLocalAgent(t, p)
+	p.carry(t, false)
+	run := p.b.launch(t, mirror.ID, "local-test-session")
+	send := func(op, want string) {
+		t.Helper()
+		state, err := p.a.st.SendCoordinatorNote("Game", task, op, op, true)
+		if err != nil || state != want {
+			t.Fatalf("%s: %s, %v, want %s", op, state, err, want)
+		}
+	}
+	send("first", "sent")
+	p.carry(t, true)
+	p.carry(t, false)
+	send("first", "steer_deferred")
+	if err := p.b.st.EnableLocalSteer(run.ID, run.Receipt); err != nil {
+		t.Fatal(err)
+	}
+	send("first", "steer_deferred")
+	send("second", "sent")
+	p.carry(t, true)
+	p.carry(t, false)
+	send("second", "steer_requested")
+	if id, text, err := p.b.st.ClaimSteerNote(run.ID); err != nil || id == "" || text != "Correction from the project coordinator:\nsecond" {
+		t.Fatalf("claim %q %v", text, err)
+	}
+}
+
+func checkRemoteSteer(t *testing.T, late bool) {
+	p, task, run := pairedSteer(t)
 	if err := p.a.st.AddOwnerNote(task, "redirect", "Use blue"); err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ How to use it:
 
 **T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. Resume after chat performance. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
 
-**T-577 — Let coordinators send a note immediately to a running worker** · D-674. Include in the update after 1.0.58. Expose both checkpoint delivery and explicitly requested active-turn delivery through MCP. Teach the coordinator skill when to use each mode and how to verify the result.
+**T-577 — Send coordinator corrections in the active turn** · D-684 · `feat/t-577-coordinator-delivery`. The MCP default requests active delivery. Explicit queue, fallback, confirmation and retries are covered by isolated tests.
 
 **T-579 — Text-only chat list and task conversation background** · D-675 and D-678. Implemented alongside T-580 on `feat/t-580-floating-chat` in [PR #470](https://github.com/kolotiloff/kotel/pull/470). Room names and headings align with the team title across rail widths in [PR #471](https://github.com/kolotiloff/kotel/pull/471). The message area uses the task background in both themes.
 

@@ -40,7 +40,7 @@ func (s *Store) AddOwnerMessageWithAttachments(task, question, opID, text string
 			if gone == nil {
 				gone = CheckWorkerGone
 			}
-			return addNoteTx(machine, tx, task, "", opID, text, AudienceOwner, false, gone)
+			return addNoteTx(machine, tx, task, "", opID, text, AudienceOwner, noteOptions{}, gone)
 		})
 	})
 }

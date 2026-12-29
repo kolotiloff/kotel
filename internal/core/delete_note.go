@@ -167,10 +167,9 @@ func originalNoteOp(op string) string {
 }
 
 func applyNoteState(tx *sql.Tx, task string, b netBody) error {
-	var state, text string
-	err := tx.QueryRow(`SELECT state,text FROM task_owner_notes
- WHERE task_id=? AND op_id=? AND (author=? OR (author=? AND ?='delivered' AND state='sent'))`,
-		task, b.OpID, AudienceOwner, AudienceCoordinator, b.State).Scan(&state, &text)
+	var state, text, author string
+	err := tx.QueryRow(`SELECT state,text,author FROM task_owner_notes WHERE task_id=? AND op_id=?`,
+		task, b.OpID).Scan(&state, &text, &author)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -178,6 +177,15 @@ func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 		return err
 	}
 	next := b.State
+	if author == AudienceCoordinator {
+		switch next {
+		case "steer_requested", "steer_deferred", "steer_unknown", "steered", "delivered", "undelivered":
+		default:
+			return nil
+		}
+	} else if author != AudienceOwner || next == "steer_requested" {
+		return nil
+	}
 	switch next {
 	case "queued_remote":
 		if state != "sent" {
@@ -187,8 +195,12 @@ func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 		if state != "sent" && state != "queued_remote" && state != "steer_requested" && state != "steer_deferred" && state != "steer_unknown" {
 			return nil
 		}
+	case "steer_requested":
+		if state != "sent" {
+			return nil
+		}
 	case "steer_deferred":
-		if state != "steer_requested" {
+		if state != "steer_requested" && !(author == AudienceCoordinator && state == "sent") {
 			return nil
 		}
 	case "steer_unknown", "steered":
@@ -211,13 +223,13 @@ func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 
 // Report when the worker's transaction takes or discards pending notes.
 // The caller changes their local state in the same transaction.
-func notifyPendingOwnerNotes(tx *sql.Tx, task, state, note string) error {
+func notifyPendingNotes(tx *sql.Tx, task, state, note string) error {
 	link, err := taskLink(tx, task)
 	if err != nil || link.origin == nil {
 		return err
 	}
-	rows, err := tx.Query(`SELECT op_id FROM task_owner_notes WHERE task_id=? AND author=? AND state='pending'
- AND (?='' OR id=?) AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)`, task, AudienceOwner, note, note)
+	rows, err := tx.Query(`SELECT op_id FROM task_owner_notes WHERE task_id=? AND author IN (?,?) AND state='pending'
+ AND (?='' OR id=?) AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)`, task, AudienceOwner, AudienceCoordinator, note, note)
 	if err != nil {
 		return err
 	}

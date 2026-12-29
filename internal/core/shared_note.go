@@ -100,7 +100,7 @@ func (s *Store) AcceptSharedNote(broker, from string, note SharedNote) (SharedNo
 			refused = "Задача сейчас не принимает сообщения."
 		default:
 			err = savepoint(tx, func() error {
-				return addNoteTx(machine, tx, note.Task, "", op, note.Text, AudienceOwner, false, s.gone,
+				return addNoteTx(machine, tx, note.Task, "", op, note.Text, AudienceOwner, noteOptions{}, s.gone,
 					MessageSender{Computer: peer.Name})
 			})
 			if errors.Is(err, ErrRejected) {

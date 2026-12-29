@@ -285,6 +285,10 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		if kind == "note" && strings.HasPrefix(storedOp, "note.shn-") {
 			return applySharedNoteStatus(tx, task, strings.TrimPrefix(storedOp, "note."), "undelivered")
 		}
+		if kind == "note" {
+			_, err := tx.Exec(`UPDATE task_owner_notes SET state='undelivered' WHERE task_id=? AND op_id=? AND state='sent' AND author=?`, task, strings.TrimPrefix(storedOp, "note."), AudienceCoordinator)
+			return err
+		}
 		var project, state string
 		if err := tx.QueryRow(`SELECT project,state FROM tasks WHERE id=?`, task).Scan(&project, &state); err != nil {
 			return err
