@@ -53,7 +53,7 @@ class Node:
         return self.call("server", action=action, text=json.dumps(body))["overview"]
 
 
-def run_bridge(work, old, new, channel, previous, version):
+def run_bridge(work, old, new, channel, previous, version, previous_build):
     with ExitStack() as stack:
         host = Node(work / "host", new, stack)
         worker = Node(work / "worker", old, stack)
@@ -96,7 +96,15 @@ def run_bridge(work, old, new, channel, previous, version):
         else:
             raise RuntimeError("no final reply to the remote request")
         if sys.platform == "darwin":
-            assert result["state"] == "refused" and "Mac" in result["text"], result
+            # Build 360 introduced remote GitHub downloads. The private pair
+            # has an unreachable HTTPS proxy, so a supported request must
+            # report the download failure and keep the installed version.
+            if previous_build >= 360:
+                assert result["state"] == "failed", result
+                assert result["text"] == "Не удалось скачать или проверить подписанное обновление с GitHub на этом Mac.", result
+                assert json.loads(subprocess.check_output([old, "version"], env=worker.env))["version"] == previous
+            else:
+                assert result["state"] == "refused" and "Mac" in result["text"], result
             expected = previous
         else:
             assert result["state"] == "done" and result["version"] == version, result
@@ -112,4 +120,4 @@ def run_bridge(work, old, new, channel, previous, version):
 
 
 if __name__ == "__main__":
-    run_bridge(*(Path(x) for x in sys.argv[1:5]), *sys.argv[5:])
+    run_bridge(*(Path(x) for x in sys.argv[1:5]), *sys.argv[5:7], int(sys.argv[7]))

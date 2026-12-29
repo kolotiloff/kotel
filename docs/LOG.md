@@ -1,5 +1,7 @@
 # Work log
 
+**T-595 signed update verification** · Verified the real 1.0.59 and signed 1.0.60 packages in isolated Mac profiles. Current and historical clients reopened the queue, the preferences and the coordinator. An unreachable download source produced the exact supported-client error on the paired Mac and preserved its installation and enrollment.
+
 ## 2026-12-29 — T-595 — Compact storage selection and notification timer
 
 The network roster alignment check now compares the title on the left and the Storage button on the right with the corresponding table cells.

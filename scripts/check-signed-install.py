@@ -382,5 +382,5 @@ elif system in ("linux", "darwin"):
     installed.mkdir()
     old_program = unpack(old_zip, installed)
     subprocess.run([sys.executable, repo / "scripts/check-remote-bridge.py", remote, old_program,
-                    exe, channel, previous, version], check=True, timeout=400)
+                    exe, channel, previous, version, str(old_meta["build"])], check=True, timeout=400)
     print(f"{target}: remote update reply and device identity verified")

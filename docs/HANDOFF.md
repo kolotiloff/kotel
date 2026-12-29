@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-595 signed update verification** · The signed 1.0.60 draft targets 2a12462ccc6c37927e4c17d125db70a1505953fd. Build 360 can download on a remote Mac. Its offline bridge must return the download error and keep 1.0.59. The corrected test passed with the signed draft on an isolated Mac pair. Resume the same draft after checks.
+
 **T-595 follow-up** · A compact scope picker sits above storage measurements. It shows the network or a device name. The latest measurement and its timestamp share one row. Toggles save immediately and numeric fields commit on blur or Enter.
 
 **T-595** · Automatic notifications fill a straight line clipped by the rounded lower corners. Settings card headings share the weight of chat sections. It pauses on pointer or keyboard focus. The storage and notification UI checks passed in WebKit and Chromium. Include with T-594 before publishing.
