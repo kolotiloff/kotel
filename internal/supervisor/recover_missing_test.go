@@ -63,6 +63,7 @@ func TestRecoverMissingRootsNeedsProvenReboot(t *testing.T) {
 func TestRecoverMissingRootsRefusesNextToLiveClient(t *testing.T) {
 	isolateUser(t)
 	root := t.TempDir()
+	seedClientQueue(t, root)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, root, AdapterLauncher{}) }()

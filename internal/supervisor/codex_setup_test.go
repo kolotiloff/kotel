@@ -50,11 +50,7 @@ func newCodexHarnessWith(t *testing.T, mode string, launcher Launcher, prepare f
 	if err := os.WriteFile(filepath.Join(h.profile, "fixture-mode"), []byte(mode), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// The mock client opens the queue itself. Do not retain a second
-	// connection while it owns the data directory.
-	if err := freshQueue(t, filepath.Join(root, dbName)).Close(); err != nil {
-		t.Fatal(err)
-	}
+	seedClientQueue(t, root)
 	if prepare != nil {
 		prepare(root)
 	}

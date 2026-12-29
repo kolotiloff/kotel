@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-576 — Isolate startup deadlines from parallel race tests
+
+The [first optimized run](https://github.com/kolotiloff/kotel/actions/runs/52368597358) finished stable Linux tests in 8m41s but missed socket readiness and background startup deadlines under load. Run the real cold client before splitting, use independent initialized queues for socket fixtures, and keep deadlines unchanged. WebKit now reloads the API fixture after its snapshot completes. Codex verified both engines (WebKit twice), four failure paths, package coverage and 22 local startup tests through scripts/check.sh. Recheck all hosted results before publishing.
+
 ## 2026-12-29 — T-576 — Optimize the combined checks before release
 
 Codex reviewed [the combined run](https://github.com/kolotiloff/kotel/actions/runs/52362882171) and the [previous head](https://github.com/kolotiloff/kotel/actions/runs/52361501436). WebKit and Chromium both passed the audience-change check after waiting for the new badge state and holding matching history requests. The same 28 local race tests took 57.13 s before and 18.58 s after fixture reuse. A dry run checked all 62 browser cases, the Windows package partition and failure propagation. The initial local full race suite found one existing queue passed to the fresh-file helper. Restored that test’s existing store open and reran scripts/check.sh with the affected selection (137 passed). Compare the complete hosted runs on #474 before T-584. No release was dispatched.

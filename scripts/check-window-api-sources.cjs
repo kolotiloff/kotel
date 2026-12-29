@@ -15,6 +15,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const contextSettings={revision:'first',network:true,limits:{'gpt-6.2-sol':872000,'gpt-6.3-astra':872000},choices:{'gpt-6.2-sol':0,'gpt-6.3-astra':-1}};
     const catalogs=JSON.parse(await fs.readFile(path.join(assets,'../../modelcatalog/catalog.json'),'utf8'));
     page.on('pageerror',e=>errors.push(e.message));
+    async function reloadFixture(){
+      // In WebKit, navigation during the periodic snapshot fetch can report
+      // an access-control error. Reload between polls, with errors still fatal.
+      if(engine==='webkit'){
+        const snapshot=await page.waitForResponse(r=>new URL(r.url()).pathname==='/api/window');
+        assert.equal(snapshot.status(),200);
+        assert.equal(await snapshot.finished(),null);
+      }
+      await page.reload();
+    }
     const settings={available:{local:['kotel','pi']}};
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
@@ -92,7 +102,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await dialog.locator('#agent-context-cancel').click();
       assert.equal(contextWrites.length,1);
       await page.click('#agent-setup-close');
-      await page.reload();
+      await reloadFixture();
       await page.locator('#boot-cover').waitFor({state:'hidden'});
     }
     const keys=page.locator('#api-endpoints-roster');
@@ -317,7 +327,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await page.locator('#task-draft-send').isDisabled(),true);
     await page.keyboard.press('Enter');
     assert.equal(apiCalls.length,0);
-    await page.reload();
+    await reloadFixture();
     await page.waitForSelector('#api-endpoints-roster [data-source=api-openai] [aria-checked=true]');
     await page.click('#settings-close');
     await page.click('#task-new');

@@ -164,6 +164,7 @@ func TestIdleAndPauseDoNotLaunch(t *testing.T) {
 func TestCommandsDoNotStartASecondSupervisor(t *testing.T) {
 	isolateUser(t)
 	root := t.TempDir()
+	seedClientQueue(t, root)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	errc := make(chan error, 1)
@@ -408,6 +409,15 @@ func prepare(t *testing.T, root, env, conversation string, ids ...string) {
 	}
 }
 
+// These tests time socket readiness or exercise the running client, not
+// first-time schema creation. Close the setup connection before starting it.
+func seedClientQueue(t *testing.T, root string) {
+	t.Helper()
+	if err := freshQueue(t, filepath.Join(root, dbName)).Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func mustStore(t *testing.T, root string) *core.Store {
 	t.Helper()
 	st, err := core.Open(filepath.Join(root, dbName))
@@ -469,6 +479,7 @@ func waitStatus(t *testing.T, root string, done func(control.Status) bool) {
 func TestDifferentDataRootsCannotRunTwoSupervisors(t *testing.T) {
 	isolateUser(t)
 	first := t.TempDir()
+	seedClientQueue(t, first)
 	second := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
@@ -612,6 +623,7 @@ func TestAdapterLauncherResumesExactID(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	seedClientQueue(t, root)
 	env := mkdir(t, filepath.Join(root, "cli"))
 	workspace := mkdir(t, filepath.Join(root, "workspace"))
 	argvPath := filepath.Join(root, "argv.txt")
@@ -685,6 +697,7 @@ func TestAdapterLauncherResumesExactID(t *testing.T) {
 func TestServeWithoutAuthorizationDoesNotStartCLI(t *testing.T) {
 	isolateUser(t)
 	root := t.TempDir()
+	seedClientQueue(t, root)
 	env := mkdir(t, filepath.Join(root, "cli"))
 	workspace := mkdir(t, filepath.Join(root, "workspace"))
 	argvPath := filepath.Join(root, "argv.txt")
@@ -728,6 +741,7 @@ func TestShutdownDoesNotWaitAndOtherRootSeesLiveCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	seedClientQueue(t, root)
 	other := t.TempDir()
 	env := mkdir(t, filepath.Join(root, "cli"))
 	workspace := mkdir(t, filepath.Join(root, "workspace"))

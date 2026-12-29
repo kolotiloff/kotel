@@ -37,6 +37,7 @@ func TestServerCommandRunsTheHostedBroker(t *testing.T) {
 	simulatePersonalProviders(t)
 	isolateUser(t)
 	root := t.TempDir()
+	seedClientQueue(t, root)
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() { errc <- Run(ctx, root, DisabledLauncher{}) }()

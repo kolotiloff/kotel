@@ -39,27 +39,28 @@ if [[ "${KOTEL_SPLIT_RACE:-}" == 1 ]]; then
   heavy=(./internal/core ./internal/supervisor)
   split='^Test([A-O]|Split)'
   "$go_bin" list ./... > "$ci_tmp/all"
-  "$go_bin" list "${heavy[@]}" > "$ci_tmp/heavy"
+  "$go_bin" list ./cmd/messenger "${heavy[@]}" > "$ci_tmp/heavy"
   grep -Fvx -f "$ci_tmp/heavy" "$ci_tmp/all" > "$ci_tmp/rest"
   other=()
   while IFS= read -r pkg; do other+=("$pkg"); done < "$ci_tmp/rest"
-  # Compile shared dependencies only once on cold hosted runners.
-  "$go_bin" build -race "${heavy[@]}"
   part() {
     local group=$1
     shift
     "$go_bin" test -json "${test_args[@]}" "$@" |
       python3 -u scripts/test-timings.py "$ci_tmp/$group.md"
   }
+  # Preserve real first-launch deadlines. This cold start also warms the
+  # shared race build cache before running concurrent SQLite suites.
+  result=0
+  part startup ./cmd/messenger || result=1
   part first -run="$split" "${heavy[@]}" &
   first=$!
   part second -skip="$split" "${heavy[@]}" &
   second=$!
-  result=0
-  part other -p=2 "${other[@]}" || result=1
+  part other -p=1 "${other[@]}" || result=1
   wait "$first" || result=1
   wait "$second" || result=1
-  for group in first second other; do
+  for group in startup first second other; do
     echo "## Race checks / $group" >> "$KOTEL_TEST_SUMMARY"
     cat "$ci_tmp/$group.md" >> "$KOTEL_TEST_SUMMARY"
   done
