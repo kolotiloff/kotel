@@ -11,6 +11,12 @@ How to use it:
 
 ## Now
 
+**T-589 — Archive on success and notify the owner** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Default both archive delays to immediate. Include successful owner-started tasks in the existing in-window outcome feed. Honor saved preferences.
+
+**T-587 — Preserve chat send times** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Keep the original sender timestamp across offline delivery and retries. The viewer formats it in the current time zone. Existing posts keep their recorded time.
+
+**T-588 — Resume a stopped task from the composer** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Play continues an eligible interrupted or cancelled session with an empty composer through the existing continuation action. A draft can still be sent as the next instruction.
+
 **T-586 — Show Chat below New task** · D-691 · `feat/t-586-chat-entry`. Reviewed light and dark screenshots. Keep the count next to the label, a divider above Projects and one compact fallback. WebKit, Chromium and focused Go checks passed. Include in a future update after 1.0.59.
 
 **T-585 — Audit token use across Kotel** · Preliminary measurements recorded. Continue the [audit](ROADMAP.md#token-usage-audit-t-585) after the combined release. Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery.
@@ -401,8 +407,6 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
   - Accept with an isolated project on a PC and an agent installed only on a Mac. Verify read, edit, test and report on the PC with an unchanged Mac workspace. Repeat with two agent sign-ins, a limited account, the built-in harness and a shared model. Cover peer loss, permission revocation, duplicate delivery and unsupported client versions. No live dispatch or credentials migration as part of planning.
 
 ## Next
-
-**T-587 — Investigate chat timestamps on Mac** · Next update after 1.0.59. Compare the same message's Unix timestamp with the local clock on two clients across time zones, including midnight and a delayed outbox delivery. Check clock skew and the timestamp assigned on acceptance before changing the display. The source of the reported discrepancy is unconfirmed.
 
 These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
 

@@ -12,6 +12,7 @@ import (
 // Chat has its own cursors and identity namespace. A team credential identifies
 // a network. Only its broker supplies Device, derived from the authenticated peer.
 type ChatRequest struct {
+	SentAt      int64       `json:"sentAt,omitempty"`
 	Mention     string      `json:"mention,omitempty"`
 	ReplyTo     int64       `json:"replyTo,omitempty"`
 	Images      []ChatImage `json:"images,omitempty"`
@@ -32,6 +33,14 @@ type ChatRequest struct {
 	FromUnread  bool        `json:"fromUnread,omitempty"`
 	Before      int64       `json:"before,omitempty"`
 	Read        int64       `json:"read,omitempty"`
+}
+
+// postTime is display metadata. Sequence numbers define order and read receipts.
+func (q ChatRequest) postTime(received int64) int64 {
+	if q.SentAt > 0 && q.SentAt <= 253402300799 {
+		return q.SentAt
+	}
+	return received
 }
 
 // CoordinatorIdentity is added only to the project coordinator's tool
@@ -765,7 +774,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			if worker {
 				name = q.Name + " («" + book.People[d.Person] + "»)"
 			}
-			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, name, q.Op, q.Audience, q.Text, now)
+			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, name, q.Op, q.Audience, q.Text, q.postTime(now))
 			if err != nil {
 				return nil, err
 			}

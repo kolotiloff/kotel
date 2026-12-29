@@ -43,6 +43,7 @@ func TestTeamChatOutbox(t *testing.T) {
 	var imageData bytes.Buffer
 	check(png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 2, 2))))
 	q.Images = []broker.ChatImage{{MIME: "image/png", Data: imageData.Bytes()}}
+	queuedAfter := time.Now().Unix()
 	a.server.Close()
 	enqueue()
 	enqueue()
@@ -56,7 +57,7 @@ func TestTeamChatOutbox(t *testing.T) {
 	}
 	pending, err := a.store.ChatOutbox()
 	check(err)
-	if len(pending) != 1 || pending[0].Problem != "" {
+	if len(pending) != 1 || pending[0].Request.SentAt < queuedAfter || pending[0].Request.SentAt > time.Now().Unix() || pending[0].Problem != "" {
 		t.Fatal("queue not idempotent")
 	}
 	a.server.Start()
@@ -81,7 +82,7 @@ func TestTeamChatOutbox(t *testing.T) {
 	result, err := a.TeamChat(ctx, read)
 	check(err)
 	history := result.(chatWindow)
-	if len(history.Posts) != 2 || history.Posts[0].ImageCount != 1 || history.Posts[0].Text != "offline" || history.Posts[1].Text != "lost response" || len(history.Outbox) != 1 || history.Outbox[0].Problem != "audience" {
+	if len(history.Posts) != 2 || history.Posts[0].At != pending[0].Request.SentAt || history.Posts[0].ImageCount != 1 || history.Posts[0].Text != "offline" || history.Posts[1].Text != "lost response" || len(history.Outbox) != 1 || history.Outbox[0].Problem != "audience" {
 		t.Fatal("delivery evidence")
 	}
 	q.Action = "dismiss"

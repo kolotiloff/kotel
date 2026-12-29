@@ -3063,3 +3063,11 @@ Reuse only the closed, checkpointed empty queue image in routine tests. Use an e
 ## D-691 — Keep one chat entry beside the main task action (T-586)
 
 Use one control for the sidebar and the compact toolbar fallback. Keep its unread-room selection, label, badge preference and focus behavior. The full row uses the same dimensions as New task and stays highlighted while open. Separate both actions from Projects with the normal theme divider. Ship separately from 1.0.59, which had already started signing preparation.
+
+## D-692 — Chat send times and stopped task continuation
+
+Use sender Unix time for newly posted messages, preserving the first enqueue time across retries. Sequence numbers govern ordering. Older clients fall back to receipt time. Offer Play on cancelled or interrupted tasks when the existing session can continue. Use the same task and continuation settings as a typed follow-up.
+
+## D-693 — Archive successful tasks immediately by default
+
+Both task origins default to immediate archiving. Keep the existing independent delay settings. The starting computer shows the completion card for either origin, with the same task link and sound preference.

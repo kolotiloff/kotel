@@ -57,8 +57,11 @@ func TestWindowPagesCompletedHistoryAndKeepsOlderActiveTasks(t *testing.T) {
 	}
 }
 
-func TestPersonalConversationStaysInSidebarUntilArchived(t *testing.T) {
+func TestPersonalConversationWithManualArchivingStaysInSidebar(t *testing.T) {
 	f := newTaskFixture(t)
+	if err := f.st.SetArchiveDelays("manual", "0"); err != nil {
+		t.Fatal(err)
+	}
 	id, _, err := f.st.StartTask(StartTaskRequest{Project: "Game", OpID: "personal", Provider: "codex", Text: "Personal chat", ByOwner: true})
 	if err != nil {
 		t.Fatal(err)
@@ -146,8 +149,9 @@ func TestArchiveDelaysForSuccessfulTasks(t *testing.T) {
 		mine, other string
 		want        int64
 	}{
-		{"default owner", true, "", "", 60},
-		{"default coordinator", false, "", "", 60},
+		{"default owner", true, "", "", 0},
+		{"default coordinator", false, "", "", 0},
+		{"explicit minute", true, "60", "60", 60},
 		{"manual owner", true, "manual", "10", -1},
 		{"manual coordinator", false, "5", "manual", -1},
 		{"immediate owner", true, "0", "30", 0},

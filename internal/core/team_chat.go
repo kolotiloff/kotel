@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 )
@@ -59,7 +60,7 @@ func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
 			if len(items) >= 64 {
 				return ErrRejected
 			}
-			items = append(items, ChatEnvelope{Request: broker.ChatRequest{Action: "send", Self: q.Self, Scope: q.Scope, Room: q.Room, Audience: q.Audience, Op: q.Op, Text: q.Text, Images: q.Images, Mention: q.Mention, ReplyTo: q.ReplyTo}})
+			items = append(items, ChatEnvelope{Request: broker.ChatRequest{Action: "send", SentAt: time.Now().Unix(), Self: q.Self, Scope: q.Scope, Room: q.Room, Audience: q.Audience, Op: q.Op, Text: q.Text, Images: q.Images, Mention: q.Mention, ReplyTo: q.ReplyTo}})
 		case "sent", "dismiss":
 			if idx < 0 {
 				return nil

@@ -4,7 +4,11 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**29 December 2026 · T-586, D-691.** The sidebar Chat entry on `feat/t-586-chat-entry` follows the signed 1.0.59 source. Review it for the next update. Dark and light WebKit captures, full chat scenarios on WebKit and Chromium and focused Go checks passed. Preserve the compact toolbar fallback. T-576 passed on [PR #474](https://github.com/kolotiloff/kotel/pull/474) after one macOS retry. Track the Mac chat time report separately as T-587 in the next update. Continue T-585 after review.
+**T-589** · The next update archives successful tasks immediately by default and shows completion cards for tasks from either source. Explicit delay and card preferences are preserved.
+
+**T-587 and T-588** · [PR #475](https://github.com/kolotiloff/kotel/pull/475) combines sender timestamps, the sidebar Chat entry and a Play action for stopped tasks. Review together for the update after 1.0.59.
+
+**29 December 2026 · T-586, D-691.** The sidebar Chat entry on `feat/t-586-chat-entry` follows the signed 1.0.59 source. Review it for the next update. Dark and light WebKit captures, full chat scenarios on WebKit and Chromium and focused Go checks passed. Preserve the compact toolbar fallback. T-576 passed on [PR #474](https://github.com/kolotiloff/kotel/pull/474) after one macOS retry. Continue T-585 after review.
 
 **29 December 2026 · T-584, D-689.** [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). [PR #474](https://github.com/kolotiloff/kotel/pull/474) integrated #469 through #473 and reviewed coordinator and worker guidance. Older receiving Macs need a local update or transfer to 1.0.59 first. Subsequent requests can download directly while Kotel is open. Live agent acceptance and upgrades on working computers remain deferred.
 

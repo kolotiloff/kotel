@@ -8457,6 +8457,9 @@ window.kotelWindowReady=(async () => {
     else if([dustPhotoLimit,dustPhotoOnly,dustPhotoType].includes(status.textContent)||status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
     composerDictation?.sync();
   }
+  function canResumeStoppedTask(task){
+    return task?.can_continue && ['cancelled','interrupted'].includes(task.state) && !task.owner_question && canSendTaskMessage(task);
+  }
   function renderAnswerAction(){
     const task=selectedTaskRow(),box=$('answer-text'),send=$('answer-send'),stop=$('task-stop');
     const dictation=composerDictation?.submissionState(box);
@@ -8467,8 +8470,11 @@ window.kotelWindowReady=(async () => {
     const hasText=!!replyContent(box).text;
     const showStop=!!task&&canStopTask(task)&&!stopProgress(task)&&
       (!taskSidebarPreview||settingsNeedStop(task)||!hasText&&!dictation&&!sending);
+    const resume=$('task-resume');
+    resume.hidden=!canResumeStoppedTask(task)||hasText||!!dictation||sending;
+    resume.disabled=dustPreparing.has(box)||hasRecallPreview(task?.id)||!!composerAttachmentProblem(box);
     stop.hidden=!showStop;
-    send.hidden=!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!sending);
+    send.hidden=!resume.hidden||!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!sending);
     const label=task?.state==='running'&&!task.owner_question?tr('В очередь'):tr('Отправить сообщение');
     send.title=box.title||label;
     send.setAttribute('aria-label',label);
@@ -8694,14 +8700,17 @@ window.kotelWindowReady=(async () => {
       renderAnswerQueue(feed.task,notes.filter(item=>inAnswerQueue(item)&&!recallInProgress(item)));
     }
   }
-  async function sendAnswer(){
+  async function sendAnswer(resume=false){
     const box=$('answer-text');
     const task=selectedTaskRow(),question=task?.owner_question?.id;
     const compose=$('compose');
     if(compose.hidden||compose.inert||compose.dataset.task!==task?.id||replySending()||hasRecallPreview(task?.id)||!canSendTaskMessage(task))return;
     if(dustPreparing.has(box)||composerAttachmentProblem(box))return;
     if(composerDictation?.finishFor(box,sendAnswer))return;
-    const {text,attachments}=replyContent(box);
+    const content=replyContent(box);
+    if(resume===true && (content.text||!canResumeStoppedTask(task)))return;
+    const text=resume===true?tr('Продолжить задачу'):content.text;
+    const attachments=content.attachments;
     if(!text)return;
     const settings=question?null:continuationSettings.get(task.id);
     const payload={task:task.id,text,...settings};
@@ -12172,7 +12181,8 @@ window.kotelWindowReady=(async () => {
     replies.errors.delete(task);
     sizeAnswer();answerControls();
   });
-  $('answer-send').addEventListener('click',sendAnswer);
+  $('task-resume').addEventListener('click',()=>sendAnswer(true));
+  $('answer-send').addEventListener('click',()=>sendAnswer());
   // Enter sends; Shift+Enter adds a line. An IME composition keeps its Enter.
   document.addEventListener('keydown',archiveSelectedByKey);
   $('task-stop').addEventListener('click',stopSelectedTask);
@@ -13409,7 +13419,7 @@ window.kotelWindowReady=(async () => {
         const match=scope=>scope==='all'||scope==='coordinator'&&isCoordinatorChat(t);
         if(match(preferences[kind])){
           send('notify',{id:fingerprint,project:snapshot.project,task:t.id,title:t.title,
-            caption,background:preferences.when!=='always',silent:!!(taskNotifications?.enabled&&(kind==='questions'?!t.remote?.from:t.coordinator_task))});
+            caption,background:preferences.when!=='always',silent:!!(taskNotifications?.enabled&&!t.remote?.from)});
         }
         if(!match(preferences.auto))return;
         if(text)play(fingerprint,text,true);

@@ -360,7 +360,7 @@ func TestCodexPersonalChatAcceptsFinalAppServerReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := feed.Items[len(feed.Items)-1]
-	if !feed.Task.CanContinue || !feed.Task.KeepOpen || last.Kind != "report" || !last.Verified || last.Text != "Что именно проверить?" {
+	if !feed.Task.CanContinue || feed.Task.KeepOpen || last.Kind != "report" || !last.Verified || last.Text != "Что именно проверить?" {
 		t.Fatalf("direct chat: %+v", feed)
 	}
 

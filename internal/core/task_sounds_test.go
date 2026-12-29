@@ -73,7 +73,7 @@ func TestTaskSoundsFollowLocalOwnershipAndNewEvents(t *testing.T) {
 			cancelled.Cancelled = true
 			finish(start("cancelled", false), "", cancelled)
 
-			through := checkTaskSounds(t, f.st, baseline, "report", "failed", "question", "question")
+			through := checkTaskSounds(t, f.st, baseline, "report", "failed", "report", "question", "question")
 			checkTaskSounds(t, f.st, through)
 			checkTaskSounds(t, f.st, nil)
 

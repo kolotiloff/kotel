@@ -50,6 +50,10 @@ func (s *Supervisor) openChat(ctx context.Context) (*broker.ChatView, error) {
 }
 
 func (s *Supervisor) chatExchange(ctx context.Context, q broker.ChatRequest) (*broker.ChatView, error) {
+	switch q.Action {
+	case "agent_send", "worker_send", "session_send":
+		q.SentAt = time.Now().Unix()
+	}
 	local := q.Scope == broker.LocalChatScope()
 	probe := q
 	if local {

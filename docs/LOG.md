@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-589 — Archive immediately and show completion cards
+
+Codex changed the initial archive delays and included owner-started reports in the existing outcome feed. The settings still distinguish owner and coordinator delays, and opening a completion card uses the same archived task. Focused race checks covered the two defaults, saved delays, local and remote reports, and restored conversations. The desktop notification scenario passed. WebKit and Chromium passed the chat timezone and task Play scenarios.
+
+## 2026-12-29 — T-587 and T-588 — Chat timestamps and Play
+
+Codex traced chat timestamps to gateway insertion and preserved send time across queued delivery. Added Play to the existing composer for resumable stopped tasks. Included in [PR #475](https://github.com/kolotiloff/kotel/pull/475) for the next update.
+
 ## 2026-12-29 — T-584 — Publish the combined update
 
 Codex confirmed [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). GitHub retried queued macOS jobs after hosted capacity cancellations. The public listing hit a rate limit on the first attempt. The final job passed on retry with the same signed assets. No working computer was upgraded. Older receiving Macs need a local update or transfer to 1.0.59 first. Subsequent requests can download directly while Kotel is open.

@@ -112,7 +112,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       return route.fulfill({path:path.join(assets,p)});
     };
     async function openFixture(){
-      const page=await browser.newPage({viewport:{width:1260,height:770}});
+      const page=await browser.newPage({viewport:{width:1260,height:770},timezoneId:engine==='webkit'?'America/Los_Angeles':'Asia/Tokyo'});
       page.setDefaultTimeout(13500);
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
       if(!entry)await page.addInitScript(()=>{
@@ -528,6 +528,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').hidden);
     assert.equal(read,2);
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
+    const localStamp=chat.locator('time[datetime="2023-11-14T22:13:20.000Z"]').first();
+    assert.equal(await localStamp.textContent(),engine==='webkit'?'14:13':'07:13');
     const bubbles=await chat.locator('article[data-seq]').evaluateAll(nodes=>nodes.map(n=>{
       const stamp=n.querySelector('time'),rect=n.getBoundingClientRect();
       return {x:rect.left,border:parseFloat(getComputedStyle(n).borderLeftWidth),

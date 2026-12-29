@@ -216,6 +216,7 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("idle chat watch returned before a change")
 	case <-time.After(75 * time.Millisecond):
 	}
+	q.SentAt = 1700000000
 	start := time.Now()
 	if !call(second, q).Recorded {
 		t.Fatal("post failed")
@@ -262,7 +263,7 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("cross-room notice")
 	}
 	x := call(b, hist)
-	if len(x.Posts) != 1 || x.Posts[0].Author != av.Self || x.Rooms[1].Unread != 1 {
+	if len(x.Posts) != 1 || x.Posts[0].At != q.SentAt || x.Posts[0].Author != av.Self || x.Rooms[1].Unread != 1 {
 		t.Fatal("incorrect delivery")
 	}
 	pic := ChatRequest{Action: "images", Room: g.ID, Seq: x.Posts[0].Seq}

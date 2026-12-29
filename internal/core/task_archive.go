@@ -39,7 +39,7 @@ func readArchiveDelays(db catalogReader) ArchiveDelays {
 	raw, err := metaValue(db, "task_archive_delays")
 	owner, coordinator, _ := strings.Cut(raw, ",")
 	if err != nil || !validArchiveDelay(owner) || !validArchiveDelay(coordinator) {
-		return ArchiveDelays{Owner: "60", Coordinator: "60"}
+		return ArchiveDelays{Owner: "0", Coordinator: "0"}
 	}
 	return ArchiveDelays{Owner: owner, Coordinator: coordinator}
 }

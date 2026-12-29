@@ -2,7 +2,11 @@
 
 ## Resume here
 
-**29 December 2026 · T-586.** Review [the new Chat entry](TEAM_CHAT.md#floating-chat-layout-t-580) on `feat/t-586-chat-entry` separately from 1.0.59. Keep the sidebar action and its compact fallback together. Investigate the Mac chat time discrepancy (T-587) in the next update. Continue T-585 after the UI review.
+**T-589** · The next update archives successful tasks immediately by default and shows completion cards for tasks from either source. Explicit delay and card preferences are preserved.
+
+**T-587 and T-588** · [PR #475](https://github.com/kolotiloff/kotel/pull/475) combines sender timestamps, the sidebar Chat entry and a Play action for stopped tasks. Review together for the update after 1.0.59.
+
+**29 December 2026 · T-586.** Review [the new Chat entry](TEAM_CHAT.md#floating-chat-layout-t-580) on `feat/t-586-chat-entry` separately from 1.0.59. Keep the sidebar action and its compact fallback together. Continue T-585 after the UI review.
 
 - [x] Review the coordinator skill and worker instructions against tool routing, addressed messages and actual waiting behavior.
 - [x] [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). Keep live agent acceptance deferred.

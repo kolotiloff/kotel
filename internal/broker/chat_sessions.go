@@ -198,7 +198,7 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 					return reject("reply")
 				}
 			}
-			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) SELECT ?,?,?,?,?,?,? WHERE (SELECT coalesce(max(seq),0) FROM chat_posts)<100000", q.Room, who, name, q.Op, hash(q.Room), q.Text, now)
+			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) SELECT ?,?,?,?,?,?,? WHERE (SELECT coalesce(max(seq),0) FROM chat_posts)<100000", q.Room, who, name, q.Op, hash(q.Room), q.Text, q.postTime(now))
 			if err != nil {
 				return nil, err
 			}

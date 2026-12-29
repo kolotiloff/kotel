@@ -65,7 +65,7 @@ func TestDirectChatReplyRoundTrip(t *testing.T) {
 				pair.carry(t, false)
 			}
 			feed, err := origin.st.TaskFeed(id)
-			if err != nil || feed.Task.State != "done" || !feed.Task.CanContinue || !feed.Task.KeepOpen {
+			if err != nil || feed.Task.State != "done" || !feed.Task.CanContinue || feed.Task.KeepOpen {
 				t.Fatalf("finished chat %+v, %v", feed, err)
 			}
 			replies := 0

@@ -575,7 +575,7 @@ window.kotelSettingsReady=(async()=>{
   'Карточки с результатами работы воркеров и вопросами к вам.':'Cards with worker results and questions for you.',
   'Завершено за {time}':'Completed in {time}',
   'Звуки задач':'Task sounds',
-  'Отчёты и ошибки задач координатора, вопросы к вам.':'Coordinator task reports and errors, and questions for you.',
+  'Завершение задач, ошибки задач координатора и вопросы к вам.':'Task completions, coordinator task errors, and questions for you.',
   'Карточки в правом верхнем углу окна Котла.':'Cards in the top right corner of the Kotel window.',
   'Закрывать вручную':'Dismiss manually',
   'Закрывать автоматически':'Dismiss automatically',

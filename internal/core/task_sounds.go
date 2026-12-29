@@ -50,7 +50,7 @@ func (s *Store) TaskSounds(after map[string]int64) (map[string]ProjectTaskSounds
  COALESCE(t.remote_peer,''),COALESCE(t.remote_name,''),`+taskActiveDurationSQL+` FROM task_events e
  JOIN tasks t ON t.id=e.task_id AND t.project=e.project
  WHERE e.project=? AND e.seq>? AND t.origin_peer IS NULL
- AND ((e.kind IN ('report','failed') AND COALESCE(t.sender_agent,'')<>?) OR (e.kind='question' AND (e.audience=? OR t.sender_agent=?) AND EXISTS (
+ AND (e.kind='report' OR (e.kind='failed' AND COALESCE(t.sender_agent,'')<>?) OR (e.kind='question' AND (e.audience=? OR t.sender_agent=?) AND EXISTS (
  SELECT 1 FROM task_questions q WHERE q.id=e.question_id AND q.task_id=e.task_id AND q.state='open')))
  ORDER BY e.seq LIMIT ?`, p.Name, cursor, AudienceOwner, AudienceOwner, AudienceOwner, limit)
 			if err != nil {
