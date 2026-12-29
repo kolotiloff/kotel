@@ -45,9 +45,9 @@ func roomSummary(tx *sql.Tx, g chatGroup, who string) (ChatRoom, error) {
 	r.People, r.Audience = chatAudience(g)
 	where := " WHERE room=? AND seq>? AND author<>?" + ordinaryPost
 	args := []any{g.ID, s.Read, who}
-	if boardRoom(who) {
+	if boardRoom(who) || workerChatID(who) {
 		where += agentDelivery
-		args = append(args, who)
+		args = append(args, who, who)
 	}
 	if err := tx.QueryRow("SELECT count(*) FROM chat_posts"+where, args...).Scan(&r.Unread); err != nil {
 		return r, err
@@ -58,6 +58,23 @@ func roomSummary(tx *sql.Tx, g chatGroup, who string) (ChatRoom, error) {
 			return r, err
 		}
 		r.Latest = p
+		// A later ambient post in the same batch must not hide a mention
+		// or a reply to this person. Never expose the quoted message here.
+		if !boardRoom(who) && !workerChatID(who) {
+			var direct ChatPost
+			direct.Room = g.ID
+			err := tx.QueryRow(`SELECT seq,name,author,text,at FROM chat_posts`+where+`
+                AND EXISTS (SELECT 1 FROM chat_refs ref WHERE ref.seq=chat_posts.seq
+                    AND (ref.mention=? OR (ref.mention='' AND EXISTS (
+                        SELECT 1 FROM chat_posts parent WHERE parent.seq=ref.reply_to
+                        AND parent.room=chat_posts.room AND parent.seq>? AND parent.author=?))))
+                ORDER BY seq DESC LIMIT 1`, g.ID, s.Read, who, who, s.Since, who).Scan(&direct.Seq, &direct.Name, &direct.Author, &direct.Text, &direct.At)
+			if err == nil {
+				r.Direct = &direct
+			} else if err != sql.ErrNoRows {
+				return r, err
+			}
+		}
 	}
 	return r, nil
 }

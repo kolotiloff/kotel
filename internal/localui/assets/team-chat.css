@@ -188,3 +188,20 @@
 #am-concept .am-team-tag{color:var(--am-check);font-size:var(--am-text-s);font-weight:600}
 #am-concept .am-team-feed .mine .am-team-tag{color:light-dark(var(--am-check),white)}
 #am-concept .am-team-feed :is(.am-team-quote,.am-team-tag){margin-block-end:var(--am-space-1)}
+
+#am-concept .am-team-feed button.am-worker-link{
+  display:block;max-inline-size:100%;padding:0;border:0;background:none;
+  text-align:start;white-space:normal;overflow-wrap:anywhere;cursor:pointer
+}
+#am-concept .am-team-feed button.am-worker-link:hover{text-decoration:underline}
+#am-concept .am-chat-options{
+  display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(4.5rem,15%)) max(3.5rem,calc(7.5% + var(--am-switch-width)/2));
+  align-items:center;justify-items:center;column-gap:var(--am-space-2);
+}
+#am-concept .am-chat-options>:first-child{justify-self:start;overflow-wrap:anywhere}
+#am-concept .am-chat-options>:last-child{justify-self:end;min-inline-size:var(--am-switch-width);text-align:center}
+#am-concept .am-chat-options+.am-chat-options,
+#am-concept .am-chat-direct{
+  padding-block-start:var(--am-gap-content);border-block-start:1px solid var(--am-line)
+}
+#am-concept .am-chat-direct{display:flex;align-items:center;justify-content:space-between;gap:var(--am-gap-section)}

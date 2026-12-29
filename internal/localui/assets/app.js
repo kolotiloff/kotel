@@ -12285,6 +12285,7 @@ window.kotelWindowReady=(async () => {
       views.append($(section+'-page'));
     }
     if(!paneHost)teamChat=window.initTeamChat?.({
+      openTaskNotification,
       syncDictation:input=>composerDictation?.sync(input),
       finishDictation:input=>composerDictation?.finishFor(input),
       activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});

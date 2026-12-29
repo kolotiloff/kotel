@@ -160,6 +160,69 @@ func TestProjectWorkerChat(t *testing.T) {
 	if v := admin(history); len(v.Posts) != 3 || !strings.Contains(v.Posts[2].Name, "Воркер") || v.Posts[2].Text != reply.Text {
 		t.Fatal("administrator did not see worker reply", v.Posts)
 	}
+	host.networkRound(ctx)
+	firstID, secondID := firstInbox["self"].(string), secondInbox["self"].(string)
+	for _, id := range []string{firstID, secondID} {
+		q := history
+		q.Action, q.Target = "worker_task", id
+		ref, err := host.TeamChat(ctx, encode(q))
+		check(err)
+		link := ref.(core.WorkerTaskLink)
+		task, err := host.store.TaskByID(link.ID)
+		check(err)
+		if link.Project != "Game" || task.Title != link.Title || (id == firstID) != (task.ID == first.TaskID) {
+			t.Fatal("wrong task", link)
+		}
+		q.Room = "w:" + strings.Repeat("a", 32)
+		if _, err := host.TeamChat(ctx, encode(q)); err == nil {
+			t.Fatal("wrong project allowed")
+		}
+	}
+	worker(host, first, core.CoordinationRequest{Action: "read", Read: received[2].Seq})
+	coord(core.CoordinationRequest{Action: "workers_read", Room: "workers", Read: received[2].Seq})
+	directed := core.CoordinationRequest{Action: "workers_send_directed", Room: "workers", Audience: room.Audience, Op: "hold", Text: "Hold check-ins", Mention: secondID}
+	coord(directed)
+	if v := worker(host, first, inbox).(map[string]any); v["unread"] != 0 || len(v["messages"].([]broker.ChatPost)) != 0 {
+		t.Fatal("unrelated worker woken", v)
+	}
+	target := worker(remote, second, inbox).(map[string]any)
+	directPosts := target["messages"].([]broker.ChatPost)
+	if target["unread"] != 1 || len(directPosts) != 1 || directPosts[0].Mention != secondID || directPosts[0].MentionName == "" {
+		t.Fatal("missing directed message", target)
+	}
+	if v := worker(host, first, core.CoordinationRequest{Action: "history"}).(map[string]any); len(v["messages"].([]broker.ChatPost)) != 4 {
+		t.Fatal("missing public history")
+	}
+	answer := core.CoordinationRequest{Action: "send", Text: "Done", Op: "answer", Reply: directPosts[0].Seq}
+	if _, err := host.WorkerConversation(ctx, first.ID, first.Receipt, encode(answer)); err == nil {
+		t.Fatal("another worker answered")
+	}
+	worker(remote, second, answer)
+	if v := coord(core.CoordinationRequest{Action: "workers_inbox", Room: "workers"}); v["unread"] != 1 {
+		t.Fatal("answer lost", v)
+	}
+	if v := worker(host, first, inbox).(map[string]any); v["unread"] != 0 {
+		t.Fatal("reply woke unrelated worker", v)
+	}
+	worker(remote, second, core.CoordinationRequest{Action: "send", Op: "need", Text: "Please review", Mention: view.Self})
+	worker(remote, second, core.CoordinationRequest{Action: "send", Op: "resume", Text: "Released"})
+	if r := admin(history).Rooms[1].Workers; r.Direct == nil || r.Direct.Text != "Please review" || r.Latest.Text != "Released" {
+		t.Fatal("direct notification lost", r)
+	}
+	last := admin(history).Rooms[1].Workers.Latest.Seq
+	worker(host, first, core.CoordinationRequest{Action: "read", Read: last})
+	coord(core.CoordinationRequest{Action: "workers_read", Room: "workers", Read: last})
+	send.Action, send.Op, send.Text, send.Mention = "send_linked", strings.Repeat("4", 32), "Please hold this change", firstID
+	if _, err := host.TeamChat(ctx, encode(send)); err != nil || host.flushTeamChat(ctx) {
+		t.Fatal("linked outbox", err)
+	}
+	directedInbox := worker(host, first, inbox).(map[string]any)
+	if directedInbox["unread"] != 1 || directedInbox["messages"].([]broker.ChatPost)[0].Mention != firstID || coord(observe)["unread"] != 0 {
+		t.Fatal("administrator mention did not reach just one worker", directedInbox)
+	}
+	if _, err := host.WorkerConversation(ctx, first.ID, first.Receipt, encode(core.CoordinationRequest{Action: "send", Op: "stale", Text: "Question", Mention: broker.WorkerChatAuthor("missing")})); err == nil {
+		t.Fatal("unknown recipient became a broadcast")
+	}
 	folder := filepath.Join(host.root, "other")
 	check(os.Mkdir(folder, 0o700))
 	check(host.store.CreateProject("Other", folder))

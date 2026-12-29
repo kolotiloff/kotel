@@ -29,7 +29,7 @@ func coordinatorTools() []map[string]any {
 				"op_id":    str("Unique operation ID for send. Reuse only with identical content."),
 				"audience": str("Exact audience returned by inbox or history, required for send."),
 				"before":   map[string]any{"type": "integer", "minimum": 1, "description": "Older history before this seq."},
-				"mention":  str("Optional for send. Use the exact ID of one other coordinator from people. All participants can see it, only the recipient gets an inbox signal."),
+				"mention":  str("Optional for send. Use the exact ID of one other coordinator from people, or in room workers one worker, administrator or coordinator from that room. All participants can see it, only the recipient gets an inbox signal."),
 				"reply_to": map[string]any{"type": "integer", "minimum": 1, "description": "For an answer, the message seq in this room. Omit for a new topic."},
 				"through":  map[string]any{"type": "integer", "minimum": 1, "description": "Last handled seq for read."},
 			}, "action")},

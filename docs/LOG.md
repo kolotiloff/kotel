@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-583 — Directed worker conversation and room notification controls
+
+Codex implemented worker addressing, linked replies, task lookup and per-category desktop controls on `feat/t-583-worker-chat` above [PR #472](https://github.com/kolotiloff/kotel/pull/472). Audited coordinator and worker guidance against MCP and waiting modes. Verified with isolated paired and CLI fixtures, Chromium and WebKit chat scenarios, plus scripts/check.sh with the focused Go race selection (67.6 s). Hosted checks and live model acceptance remain separate. No install or release.
+
 ## 2026-12-29 — T-582 — Download on the target Mac before updating the sender
 
 Implemented the GitHub request path for a signed Mac receiver and documented the one-time transition. Three paired runs and both browser checks passed. The local HTTPS release fixture exercised the production downloader. Swift typechecking, an isolated readiness probe and the focused scripts/check.sh run with vet and race detection passed. The tests simulated the installation outcome without replacing an app.

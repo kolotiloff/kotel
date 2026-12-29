@@ -150,6 +150,9 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 			return nil, core.ErrRejected
 		}
 	}
+	if a.Room == "workers" {
+		a.Action = strings.TrimPrefix(a.Action, "workers_")
+	}
 	if a.Action == "send_directed" {
 		if a.Mention == "" {
 			return nil, core.ErrRejected
@@ -161,10 +164,9 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	}
 	q := broker.ChatRequest{Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
 	if a.Room != "" {
-		if a.Room != "workers" || a.Thread != "" || a.Mention != "" {
+		if a.Room != "workers" || a.Thread != "" {
 			return nil, core.ErrRejected
 		}
-		a.Action = strings.TrimPrefix(a.Action, "workers_")
 		q.Room = "w:" + route.Room
 	}
 	if a.Thread != "" {

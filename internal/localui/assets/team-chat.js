@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({openTaskNotification,syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -13,7 +13,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     // A badge may refer to a different project than the last open tab.
     let newest;
     for(const r of view?.rooms||[]){
-      if(!r.invited&&r.unread&&r.latest&&r.latest.seq>(newest?.latest.seq||0))newest=r;
+      if(!r.invited&&unreadCount(r)&&r.latest&&r.latest.seq>(newest?.latest.seq||0))newest=r;
     }
     open(newest?.id,newest?.unread===1?newest.latest.seq:0);
   });
@@ -227,8 +227,18 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   page.dataset.screen='teamchat';page.hidden=true;
   const panel=el('div',undefined,'am-settings'),card=el('div',undefined,'am-card');
   const devices=el('div',undefined,'am-card');devices.hidden=true;
-  panel.append(el('h2',label),card,devices);page.append(panel);views.append(page);
-  const pref=key=>recall('kotel-chat-'+key)!=='off';
+  const channels=el('div',undefined,'am-card am-chat-channels');
+  panel.append(el('h2',label),card,channels,devices);page.append(panel);views.append(page);
+  function pref(key){
+    const value=recall('kotel-chat-'+key);
+    if(value)return value!=='off';
+    if(key==='workers-alerts'||key==='workers-sound')return false;
+    if(key==='coordinators-alerts'||key==='coordinators-sound')return pref('coordinators');
+    return true;
+  }
+  const roomType=r=>r.workerRoom?'workers':r.parent||r.session?'coordinators':r.id==='all'?'general':'admins';
+  const enabled=(r,key)=>pref(roomType(r)+'-'+key);
+  const unreadCount=r=>r&&enabled(r,'badge')?r.unread||0:0;
   const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
   let view=null,room='all',timer,generation=0,signature='',listSignature='',scrollSignature='',busy=false,focusSeq=0;
   size();
@@ -239,23 +249,44 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     if(noticeKeys.has(id))closeNotice(noticeKeys.get(id));
     noticeKeys.delete(id);
   }
-  for(const [key,text] of [['badge',tr('Показывать число непрочитанных сообщений')],['alerts',tr('Показывать уведомления вверху окна')],['coordinators',tr('Уведомления чата координаторов')],['preview',tr('Показывать текст сообщений')],['sound',tr('Звук новых сообщений')]]){
-    const row=el('div',undefined,'am-setting-row');
+  function chatSwitch(key,text){
     const toggle=button('',()=>{
       const next=!pref(key);
       remember('kotel-chat-'+key,next?'on':'off');
       toggle.setAttribute('aria-checked',String(next));
-      if(key!=='badge'&&key!=='sound')for(const id of noticeKeys.keys())clearNotice(id);
+      if(!key.endsWith('badge')&&!key.endsWith('sound'))for(const id of noticeKeys.keys())clearNotice(id);
       counts();
+      if(key.endsWith('-badge')&&view?.state==='active'){
+        listSignature='';
+        if(!drawer.hidden){renderProjects();showMembers(!roster.hidden,false);}
+      }
     },'am-switch');
     toggle.id='team-chat-'+key;
     toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',text);
     toggle.setAttribute('aria-checked',String(pref(key)));
+    return toggle;
+  }
+  for(const [key,text] of [['badge',tr('Показывать число непрочитанных сообщений')],['alerts',tr('Показывать уведомления вверху окна')],['preview',tr('Показывать текст сообщений')],['sound',tr('Звук новых сообщений')]]){
+    const row=el('div',undefined,'am-setting-row');
+    const toggle=chatSwitch(key,text);
     const caption=el('label',text,'am-access-text');caption.htmlFor=toggle.id;
     row.append(caption);
     if(key==='sound')row.append(iconButton(tr('Прослушать звук сообщения'),['M4 9h4l5-4v14l-5-4H4z','M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14'],false,playChatSound));
     row.append(toggle);card.append(row);
   }
+  const columns=[['badge',tr('Счётчик')],['alerts',tr('Баннер')],['sound',tr('Звук')]];
+  const headings=el('div',undefined,'am-chat-options am-small am-muted');
+  headings.append(el('span',tr('Чат')),...columns.map(([,text])=>el('span',text)));
+  channels.append(headings);
+  for(const [key,name] of [['general',tr('Общий чат')],['admins',tr('Администраторы')],['coordinators',tr('Координаторы')],['workers',tr('Воркеры')]]){
+    const row=el('div',undefined,'am-chat-options');
+    row.append(el('span',name),...columns.map(([option,text])=>chatSwitch(key+'-'+option,name+', '+text)));
+    channels.append(row);
+  }
+  const exception=tr('Сообщать об упоминаниях и ответах мне даже в тихих чатах');
+  const personal=el('div',undefined,'am-chat-direct'),directLabel=el('label',exception,'am-access-text');
+  directLabel.htmlFor='team-chat-direct';
+  personal.append(directLabel,chatSwitch('direct',exception));channels.append(personal);
   let lastMenuCount,soundScope,soundReadyAt=0,player;
   async function playChatSound(){
     const native=window.webkit?.messageHandlers?.chatSound;
@@ -275,13 +306,15 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const scope=view?.state==='active'?view.scope+'/'+view.self:null;
     for(const id of noticeKeys.keys())if(!view?.rooms?.some(r=>r.id===id&&r.unread))clearNotice(id);
     for(const r of view?.rooms||[]){
-      total+=r.unread;
-      const p=r.latest;
-      if(!p||p.seq<=(seen.get(r.id)||0))continue;
-      seen.set(r.id,p.seq);
-      if((r.parent&&!r.workerRoom&&!pref('coordinators'))||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
-      if(scope&&scope===soundScope&&p.author!==view.self)ring=true;
-      if(!pref('alerts'))continue;
+      total+=unreadCount(r);
+      const prior=seen.get(r.id)||0;
+      if(!r.latest||r.latest.seq<=prior)continue;
+      seen.set(r.id,r.latest.seq);
+      if(!drawer.hidden&&r.id===room&&visible()&&atBottom())continue;
+      const direct=r.direct?.seq>prior&&pref('direct');
+      const p=direct?r.direct:r.latest;
+      if(scope&&scope===soundScope&&p.author!==view.self&&(direct||enabled(r,'sound')))ring=true;
+      if(!pref('alerts')||(!direct&&!enabled(r,'alerts')))continue;
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
@@ -484,7 +517,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   input.setAttribute('aria-controls',menu.id);
   input.setAttribute('aria-autocomplete','list');
   function mentionToken(){
-    if(!current()?.parent||current().workerRoom||current().session||input.selectionStart!==input.selectionEnd)return null;
+    if(!current()?.parent||current().session||input.selectionStart!==input.selectionEnd)return null;
     const end=input.selectionStart,part=input.value.slice(0,end).match(/(?:^|\s)@([^\s@]*)$/u);
     return part?{start:end-part[1].length-1,end,query:part[1].toLowerCase()}:null;
   }
@@ -504,19 +537,23 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   function suggest(){
     hideSuggestions();
     match=mentionToken();
-    if(!match||busy||dictating||view.local)return;
-    options=current().people.filter(id=>id.startsWith('c:')&&person(id.slice(2)).toLowerCase().includes(match.query));
+    const workers=current()?.workerRoom;
+    if(!match||busy||dictating||(view.local&&!workers))return;
+    menu.setAttribute('aria-label',workers?tr('Выберите участника'):tr('Выберите координатора'));
+    options=current().people.filter(id=>id!==view.self&&(workers||id.startsWith('c:'))&&
+      person(id)&&recipient(id).toLowerCase().includes(match.query));
+    if(workers)options.sort((a,b)=>Number(b.startsWith('w:'))-Number(a.startsWith('w:')));
     menu.replaceChildren(...options.map((id,i)=>{
-      const item=button(person(id),()=>pickCoordinator(id),'am-select-option');
+      const item=button(workers?recipient(id):person(id),()=>pickRecipient(id),'am-select-option');
       if(current().offline?.includes(id))item.append(el('span',tr('Не в сети'),'am-small am-muted'));
       item.id=menu.id+'-'+i;item.setAttribute('role','option');item.tabIndex=-1;
       item.onmousedown=e=>e.preventDefault();
       return item;
     }));
-    if(!options.length)menu.append(hint(tr('Нет подходящих координаторов')));
+    if(!options.length)menu.append(hint(workers?tr('Нет подходящих участников'):tr('Нет подходящих координаторов')));
     menu.hidden=false;input.setAttribute('aria-expanded','true');highlight(0);
   }
-  function pickCoordinator(id){
+  function pickRecipient(id){
     if(!match||!current()?.people.includes(id))return;
     input.setRangeText('',match.start,match.end,'end');
     mention=id;
@@ -529,7 +566,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     if(menu.hidden||e.isComposing)return false;
     if(e.key==='ArrowDown'||e.key==='ArrowUp')highlight(active+(e.key==='ArrowDown'?1:-1));
     else if(e.key==='Enter'||(e.key==='Tab'&&options.length)){
-      if(options.length)pickCoordinator(options[active]);
+      if(options.length)pickRecipient(options[active]);
     }else if(e.key==='Escape'){
       input.setRangeText('',match.start,match.end,'end');
       hideSuggestions();saveDraft();updateSend();
@@ -542,7 +579,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   input.addEventListener('keyup',e=>{
     if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))suggest();
   });
-  const network=id=>person(id.slice(2));
+  const recipient=id=>current()?.workerRoom?(person(id)?sender(id,current(),''):''):person(id.slice(2));
+  const disconnected=()=>current()?.workerRoom?tr('Участник больше не подключён'):tr('Координатор больше не подключён');
   function quoteButton(p,seq){
     const quote=button('',()=>{
       if(posts.some(post=>post.seq===seq)){focusSeq=seq;paint();}
@@ -568,8 +606,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     });
     if(mention){
       const valid=current()?.people.includes(mention);
-      const tag=el('strong',valid?'@'+network(mention):tr('Координатор больше не подключён'),'am-team-tag');
-      tag.title=tr('Видят все, отвечает выбранный координатор');
+      const tag=el('strong',valid?'@'+recipient(mention):disconnected(),'am-team-tag');
+      tag.title=current()?.workerRoom?tr('Видят все, отвечает адресат'):tr('Видят все, отвечает выбранный координатор');
       row(tag,tr('Убрать адресата'),()=>{mention='';});
     }
   }
@@ -578,7 +616,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const quote=p.quote||posts.find(x=>x.seq===p.replyTo);
       article.append(quote?quoteButton(quote,p.replyTo):hint(tr('Исходное сообщение недоступно')));
     }
-    if(p.mention)article.append(el('div','@'+(network(p.mention)||p.mentionName||tr('Координатор больше не подключён')),'am-team-tag'));
+    if(p.mention)article.append(el('div','@'+(recipient(p.mention)||p.mentionName||disconnected()),'am-team-tag'));
   }
   function replyMenu(e,p,article){
     // WebKit can select the word under a secondary click before contextmenu.
@@ -591,7 +629,9 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     popMenu(e.clientX||box.left,e.clientY||box.top,[{text:tr('Ответить'),pick:()=>{
       if(busy||id!==room||!posts.some(x=>x.seq===p.seq)||drawer.hidden)return;
       reply=p;
-      mention=!view.local&&p.author.startsWith('c:')?p.author:'';
+      const target=current().workerRoom?p.author!==view.self&&current().people.includes(p.author):
+        !view.local&&p.author.startsWith('c:');
+      mention=target?p.author:'';
       changeLinks();
     }}],null,'',article);
   }
@@ -853,7 +893,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     if(subtitle.textContent!==topic){subtitle.textContent=topic;subtitle.hidden=!topic;}
     const context=topic?heading+', '+topic:heading;
     if(feed.getAttribute('aria-label')!==context)feed.setAttribute('aria-label',context);
-    const n=(view?.rooms||[]).reduce((n,r)=>n+(r.id===room?0:r.unread||0),0);
+    const n=(view?.rooms||[]).reduce((n,r)=>n+(r.id===room?0:unreadCount(r)),0);
     otherUnread.hidden=!n||back.hidden||on||listing;
     if(!otherUnread.hidden)otherUnread.textContent=n>99?'99+':'+'+n;
     if(on&&focus)renderRoster();
@@ -936,7 +976,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
         const openThread=button(tr('Переписка'),()=>choose(session.id));
         openThread.setAttribute('aria-label',tr('Переписка')+' '+session.name);
         row.append(avatar(session.id,session.name),info);
-        if(session.unread)row.append(unreadBadge(session.unread));
+        if(unreadCount(session))row.append(unreadBadge(session.unread));
         row.append(openThread);roster.append(row);
       }
       const copy=button(tr('Скопировать настройки MCP'),async()=>{
@@ -1130,11 +1170,12 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const row=button('',()=>choose(r.id),'am-team-project-row am-team-channel');
       row.dataset.room=r.id;
       if(r.id===room)row.setAttribute('aria-current','true');
-      if(project)row.setAttribute('aria-label',project+', '+name+(r.unread?', +'+r.unread:''));
+      const count=unreadCount(r);
+      if(project)row.setAttribute('aria-label',project+', '+name+(count?', +'+count:''));
       const label=el('span',name);
       label.addEventListener('pointerenter',showClippedName);
       row.append(label);
-      if(r.unread)row.append(unreadBadge(r.unread));
+      if(count)row.append(unreadBadge(count));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
     }
@@ -1165,7 +1206,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       info.append(el('strong',name));
       if(!view.local)info.append(el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):participants(r.people?.length||0),'am-small am-muted'));
       row.append(info);
-      const unread=(r.unread||0)+(r.board?.unread||0)+sessionUnread;
+      const unread=unreadCount(r)+unreadCount(r.board)+(pref('coordinators-badge')?sessionUnread:0);
       if(unread)row.append(unreadBadge(unread));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
@@ -1218,7 +1259,25 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const mine=p.author===view.self,article=el('article');
       article.dataset.seq=p.seq;article.classList.toggle('mine',mine);
       if(p.author.startsWith('c:'))article.classList.add('am-coordinator-post');
-      if(!mine)article.append(el('div',sender(p.author,current(),p.name),'am-meta-author'));
+      if(!mine){
+        const name=sender(p.author,current(),p.name);
+        if(current()?.workerRoom&&p.author.startsWith('w:')){
+          const link=button(name,async()=>{
+            const id=room,owner=identity();
+            const active=()=>!drawer.hidden&&room===id&&view?.scope===owner.scope&&view?.self===owner.self&&article.isConnected;
+            link.disabled=true;
+            try{
+              const task=await request({...owner,action:'worker_task',room:id,target:p.author});
+              if(!active())return;
+              if(!task?.id||!task.project)throw Error();
+              close();openTaskNotification(task.project,task.id,task.title);
+            }catch{
+              if(active())message(tr('Задача недоступна на этом компьютере.'));
+            }finally{link.disabled=false;}
+          },'am-meta-author am-worker-link');
+          link.title=tr('Открыть задачу');article.append(link);
+        }else article.append(el('div',name,'am-meta-author'));
+      }
       article.tabIndex=0;
       article.onpointerdown=()=>{
         const selection=window.getSelection();
@@ -1383,7 +1442,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     attach.disabled=busy||!!preparation||pictures.length>=4;
     send.disabled=dictating||(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
-  function unresolved(){return !view.local&&current()?.parent&&!current().workerRoom&&!current().session&&/(?:^|\s)@/u.test(input.value);}
+  function unresolved(){return current()?.parent&&(!view.local||current().workerRoom)&&!current().session&&/(?:^|\s)@/u.test(input.value);}
   input.oninput=()=>{
     typingUntil=input.value.trim()?Date.now()+4500:0;
     saveDraft();suggest();updateSend();

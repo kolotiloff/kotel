@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-583 — Address project workers and tune chat alerts** · D-688 · `feat/t-583-worker-chat`. Ready for review with the next update. Workers post actionable coordination only. A directed post remains visible in history, worker names link to matching tasks, and each chat category has badge, banner and sound switches. Keep live model checks deferred.
+
 **T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676, D-677, D-679, D-680 and D-681. First priority for review. Recent rooms open from memory. The desktop and active coordinator waits follow authenticated change events. Queued posts resume on confirmed contact. The offline indicator stays inside the conversation. Both clients restarted during a 48-second outage without losing or duplicating messages. The narrower list keeps unread badges visible. Verify native reconnects before release. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
 
 **T-576 — Speed up and clean up automated checks** · D-673 and D-686. CI timing summaries, parallel browser engines and shorter supervisor fixture exits are implemented on `feat/t-577-coordinator-delivery`. Compare full hosted runs next. Windows coverage remains unchanged.

@@ -423,6 +423,31 @@ func TestWorkerPromptKeepsAFailedCommitOpen(t *testing.T) {
 	}
 }
 
+func TestWorkerProjectChatGuidance(t *testing.T) {
+	worker := taskSpec("codex", ProfileWorker, testUUID, false)
+	if strings.Contains(taskPrompt(worker), ProjectChatTool) {
+		t.Fatal("unavailable project chat advertised")
+	}
+	worker.WorkerRoot = "paired"
+	prompt := taskPrompt(worker)
+	for _, hint := range []string{"project_chat(action=inbox)", "mention", "reply_to", "through", "op_id", "No progress diary", "no blocking wait", "ask_owner", "check_task_notes"} {
+		if !strings.Contains(prompt, hint) {
+			t.Errorf("missing worker instruction %q", hint)
+		}
+	}
+	var schema struct {
+		Properties map[string]any `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(ProjectChatSchema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"mention", "reply_to", "through", "op_id"} {
+		if schema.Properties[field] == nil {
+			t.Errorf("missing project chat argument %s", field)
+		}
+	}
+}
+
 func TestWorkerPromptIncludesUniversalRules(t *testing.T) {
 	for _, want := range []string{
 		"AGENTS.md",

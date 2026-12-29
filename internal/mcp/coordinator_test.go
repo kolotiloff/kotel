@@ -331,6 +331,26 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	}
 }
 
+// Keep the checked-in coordinator guide aligned with the advertised workflow.
+func TestCoordinatorSkillCoverage(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "skills", "messenger-coordinator", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := string(data)
+	for _, tool := range coordinatorTools() {
+		name := tool["name"].(string)
+		if !strings.Contains(skill, "`"+name+"`") {
+			t.Errorf("coordinator skill omits %s", name)
+		}
+	}
+	for _, hint := range []string{"workers_unread", "reply_to", "mention", "through", "chat_seq", "sessions"} {
+		if !strings.Contains(skill, hint) || !strings.Contains(conversationGuide, hint) {
+			t.Errorf("chat guidance omits %s", hint)
+		}
+	}
+}
+
 func TestCoordinatorArchivesItsFinishedTasks(t *testing.T) {
 	st := newCoordinatorStore(t)
 	c := startCoordinator(t, st, "Game")

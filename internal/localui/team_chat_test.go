@@ -93,7 +93,7 @@ func TestTeamChatDesktopOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-sound", "kotel-chat-preview", "kotel-chat-badge"} {
+	for _, key := range []string{"kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-sound", "kotel-chat-preview", "kotel-chat-badge", "kotel-chat-direct", "kotel-chat-workers-sound", "kotel-chat-coordinators-badge", "kotel-chat-admins-alerts", "kotel-chat-general-sound"} {
 		if !validWindowSetting(key, "off") || !validWindowSetting(key, "on") || validWindowSetting(key, "no") {
 			t.Fatal(key)
 		}

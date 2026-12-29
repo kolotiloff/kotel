@@ -102,11 +102,18 @@ const preferencesRoute = "/api/window-preferences"
 var preferencesMu sync.Mutex
 
 func validWindowSetting(key, value string) bool {
+	if suffix, ok := strings.CutPrefix(key, "kotel-chat-"); ok && key != "kotel-chat-coordinators" {
+		group, option, _ := strings.Cut(suffix, "-")
+		switch group {
+		case "general", "admins", "coordinators", "workers":
+			return (option == "alerts" || option == "sound" || option == "badge") && (value == "on" || value == "off")
+		}
+	}
 	if len(value) > 256<<10 || (len(value) > 8192 && key != "kotel-task-panes" && key != "kotel-pane-layout") {
 		return false
 	}
 	switch key {
-	case "kotel-task-notices", "kotel-task-sounds", "kotel-chat-badge", "kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-sound", "kotel-chat-preview":
+	case "kotel-task-notices", "kotel-task-sounds", "kotel-chat-badge", "kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-sound", "kotel-chat-preview", "kotel-chat-direct":
 		return value == "on" || value == "off"
 	case "messenger-theme":
 		return value == "dark" || value == "light" || value == "system"

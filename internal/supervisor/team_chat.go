@@ -83,6 +83,9 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if s.server == nil || json.Unmarshal(payload, &q) != nil {
 		return nil, core.ErrRejected
 	}
+	if q.Action == "worker_task" {
+		return s.store.WorkerTaskLink(ctx, q)
+	}
 	if strings.HasPrefix(q.Action, "agent_") || strings.HasPrefix(q.Action, "session_") || strings.HasPrefix(q.Action, "worker_") {
 		if q.Action == "session_config" {
 			return s.administratorSessionConfig(q.Room)

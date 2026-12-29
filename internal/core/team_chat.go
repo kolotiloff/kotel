@@ -210,6 +210,58 @@ type CoordinationRequest struct {
 	Reply    int64  `json:"reply_to,omitempty"`
 }
 
+type WorkerTaskLink struct {
+	Project string `json:"project"`
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+}
+
+// Resolve on click only. A worker on another computer uses the mirror ID.
+// Never match a short display suffix or trust a task ID supplied by chat.
+func (s *Store) WorkerTaskLink(ctx context.Context, q broker.ChatRequest) (WorkerTaskLink, error) {
+	if !broker.WorkerChatRoom(q.Room) || !broker.WorkerChatRoom(q.Target) || q.Scope == "" || q.Self == "" {
+		return WorkerTaskLink{}, ErrRejected
+	}
+	projects, err := s.ChatProjects()
+	if err != nil {
+		return WorkerTaskLink{}, err
+	}
+	for _, p := range projects {
+		route := p.Route
+		if route.Scope != q.Scope || route.Self != q.Self || "w:"+route.Room != q.Room {
+			continue
+		}
+		store, err := s.projectStore(p.Local)
+		if err != nil {
+			return WorkerTaskLink{}, err
+		}
+		rows, err := store.db.QueryContext(ctx, `SELECT id,coalesce(remote_task,'') FROM tasks WHERE project=? ORDER BY rowid DESC`, p.Local)
+		if err != nil {
+			return WorkerTaskLink{}, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, mirror string
+			if err := rows.Scan(&id, &mirror); err != nil {
+				return WorkerTaskLink{}, err
+			}
+			if broker.WorkerChatAuthor(id) != q.Target && (mirror == "" || broker.WorkerChatAuthor(mirror) != q.Target) {
+				continue
+			}
+			rows.Close()
+			task, err := store.TaskByID(id)
+			if err != nil {
+				return WorkerTaskLink{}, err
+			}
+			return WorkerTaskLink{Project: p.Local, ID: id, Title: task.Title}, nil
+		}
+		if err := rows.Err(); err != nil {
+			return WorkerTaskLink{}, err
+		}
+	}
+	return WorkerTaskLink{}, ErrRejected
+}
+
 type WorkerChatAssignment struct {
 	Task, Project, Provider, Origin, Broker string
 }

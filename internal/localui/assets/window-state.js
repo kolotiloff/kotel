@@ -8,6 +8,10 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
     'kotel-sidebar-group','messenger-stats-sort','messenger-stats-agent','messenger-stats-period',
     'messenger-width-nav','messenger-width-nav-split','messenger-width-queue','voice-mode','voice-language',
     'voice-silence','messenger-project','messenger-second-project','messenger-welcome-done']);
+  for(const group of ['general','admins','coordinators','workers']){
+    for(const option of ['badge','alerts','sound'])profileKeys.add('kotel-chat-'+group+'-'+option);
+  }
+  profileKeys.add('kotel-chat-direct');
   let preferenceWrite=Promise.resolve(),batch=null;
   // Combine synchronous changes such as the initial import. A newer write
   // cannot overtake a previous request, even if the network response is slow.

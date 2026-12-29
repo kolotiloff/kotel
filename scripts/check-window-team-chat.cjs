@@ -42,7 +42,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             return send({ok:true,result:{scope,networkName,team,device:selected?'1234567890':undefined,state:selected?'pending':data.action==='open'?'link':'join'}});
           }
           if(data.action==='open_project')selected=true;
-          if(data.action==='send'){sent.push(data);return send({ok:true,result:{queued:true}});}
+          if(data.action==='worker_task')return send({ok:true,result:{project:'Mock',id:'worker-task',title:'Worker task'}});
+          if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
           if(data.action==='session_config')return send({ok:true,result:{mcpServers:{kotel_project:{command:'kotel',args:['administrator-session','--room','work']}}}});
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
@@ -563,9 +564,26 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await preferences.getByRole('heading').count(),0);
     assert.deepEqual(await preferences.locator('label').allTextContents(),[
       'Показывать число непрочитанных сообщений','Показывать уведомления вверху окна',
-      'Уведомления чата координаторов','Показывать текст сообщений','Звук новых сообщений'
+      'Показывать текст сообщений','Звук новых сообщений'
     ]);
-    assert.equal(await preferences.getByRole('switch').count(),5);
+    assert.equal(await preferences.getByRole('switch').count(),4);
+    for(const group of ['general','admins','coordinators','workers']){
+      for(const option of ['badge','alerts','sound']){
+        const field=page.locator('#team-chat-'+group+'-'+option);
+        const initial=group!=='workers'||option==='badge';
+        assert.equal(await field.getAttribute('aria-checked'),String(initial));
+        await field.click();
+        assert.equal(await field.getAttribute('aria-checked'),String(!initial));
+        await field.click();
+      }
+    }
+    assert.equal(await page.locator('#team-chat-direct').getAttribute('aria-checked'),'true');
+    const alignment=await page.evaluate(()=>{
+      const right=id=>document.getElementById('team-chat-'+id).getBoundingClientRect().right;
+      const line=getComputedStyle(document.querySelector('.am-chat-direct'));
+      return {delta:Math.abs(right('workers-sound')-right('direct')),divider:parseFloat(line.borderTopWidth),gap:parseFloat(line.paddingTop)};
+    });
+    assert.ok(alignment.delta<1&&alignment.divider>0&&alignment.gap>0,JSON.stringify(alignment));
     const prior=await sounds();
     await preferences.getByRole('button',{name:'Прослушать звук сообщения'}).click();
     assert.equal(await sounds(),prior+1);
@@ -910,6 +928,41 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       for(const finish of waiters)finish('timeout');
       events=null;
     }
+    // A worker broadcast only updates the counter. A direct reply in a
+    // batch gets the banner and sound even if another post follows it.
+    {
+      let revision=0,wake;
+      const workerPost=seq=>({room:'w:work',seq,text:'Worker '+seq,author:'w:editor',name:'Codex',at:1700000000});
+      events=async(q,send)=>{
+        if(q.action==='watch'){
+          const state=await new Promise(resolve=>{wake=resolve;});
+          return send({ok:true,result:{state}});
+        }
+        const workers={id:'w:work',people:['a','w:editor'],audience:'workers',unread:revision,
+          latest:revision?workerPost(revision):undefined,direct:revision>=3?workerPost(2):undefined};
+        return send({ok:true,result:{state:'active',self:'a',scope:'fixture',team:'Студия',device:'device-a',
+          people:[{id:'a',name:'Алексей'},{id:'w:editor',name:'Codex'}],eventCursor:'cursor-'+revision,
+          rooms:[{id:'all',people:['a'],unread:0},{id:'work',name:'Проект',people:['a'],unread:0,
+            board:{id:'c:work',people:['a'],unread:0},workers}]}});
+      };
+      const live=await openFixture();
+      const push=async n=>{
+        for(let i=0;i<100&&!wake;i++)await live.waitForTimeout(20);
+        assert.ok(wake);revision=n;wake('changed');wake=null;
+        await live.waitForFunction(count=>window.menuCounts.at(-1)===count,n);
+      };
+      await push(1);
+      const banner=live.locator('[data-key^="team-chat-"] .am-notice-body');
+      assert.equal(await banner.count(),0);
+      assert.equal(await live.evaluate(()=>window.chatSounds.length),0);
+      await push(3);
+      await banner.waitFor();
+      assert.match(await banner.innerText(),/Worker 2/);
+      assert.equal(await live.evaluate(()=>window.chatSounds.length),1);
+      await push(4);
+      assert.equal(await live.evaluate(()=>window.chatSounds.length),1);
+      await live.close();wake?.('timeout');events=null;
+    }
     for(entry of ['team','empty','solo','paired','archive','linked']){
       opened=selected=false;actions.length=0;
       const page=await openFixture();
@@ -997,11 +1050,19 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             await chat.locator('[data-room="w:work"]').click();
             await chat.getByText('Проверяю сборку.').waitFor();
             await chat.getByText('Воркер Codex #a12b34',{exact:true}).waitFor();
-            await input.fill('Спасибо за проверку!');
+            await input.fill('@Cod');
+            await chat.locator('#team-chat-mentions [role=option]',{hasText:'Воркер Codex #a12b34'}).click();
+            await input.fill('Кто меняет настройки сборки?');
             await input.press('Enter');
             await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
             assert.equal(sent.at(-1).room,'w:work');
+            assert.equal(sent.at(-1).mention,'w:editor');
             await capture('workers');
+            const clicked=page.waitForRequest(r=>r.url().endsWith('/api/team-chat')&&r.postDataJSON().action==='worker_task');
+            await chat.locator('button.am-worker-link').click();
+            const link=(await clicked).postDataJSON();
+            assert.equal(link.room,'w:work');assert.equal(link.target,'w:editor');
+            await chat.waitFor({state:'hidden'});
           }else{
             await row.waitFor();
           }

@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**Next update · T-583.** Worker mentions, task links and separate notification controls for each chat category are ready for review on `feat/t-583-worker-chat`. See [Project workers](TEAM_CHAT.md#project-workers). Review with T-580–582 and check the combined build before release. Live agent acceptance remains deferred.
+
 **Next update · T-582.** Remote Macs with Kotel open download signed releases directly, including batch requests from an older computer. Isolated tests cover a queued request, an empty cache, a signed release and an invalid signature. The next step is hosted review for T-577, T-578, T-576 and T-582. Keep live upgrades deferred.
 
 **28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). After the chat and notification changes, handle coordinator corrections (T-577), manual Mac update retries (T-578), then [automated check performance](#priority-1-speed-up-automated-checks).
@@ -427,6 +429,7 @@ The split-store audit reproduced a provider conversation ID accepted in two proj
 
 **Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. See [current evidence and remaining checks](reports/T-549-team-chat.md).
 
+- [x] **11.3 worker coordination in isolation (T-583)** Address one participant in Workers and link its author to the matching task. Verify shared history, selective agent inboxes and notification defaults. Keep live clients separate from the fixtures.
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show Projects under the network name. Share history and read positions across paired computers. Keep team history subject to device approval.

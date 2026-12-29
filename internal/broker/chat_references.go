@@ -5,12 +5,14 @@ import (
 	"errors"
 )
 
-// The room remains public to its members. Only the addressed coordinator
-// receives a work signal. Its answer is context for peers, not a new request.
+// Everyone can read history. Only the addressee sees a directed request
+// in the inbox. In the workers room its reply also returns to the asker.
 const agentDelivery = ` AND NOT EXISTS (
  SELECT 1 FROM chat_refs r LEFT JOIN chat_refs parent ON parent.seq=r.reply_to
  WHERE r.seq=chat_posts.seq AND ((r.mention<>'' AND r.mention<>?) OR
- (r.mention='' AND parent.mention<>'' AND chat_posts.author=parent.mention)))`
+ (r.mention='' AND parent.mention<>'' AND chat_posts.author=parent.mention
+ AND NOT (chat_posts.room LIKE 'w:%' AND EXISTS (
+ SELECT 1 FROM chat_posts original WHERE original.seq=r.reply_to AND original.author=?)))))`
 
 type ChatQuote struct {
 	Author     string `json:"author"`
@@ -21,11 +23,15 @@ type ChatQuote struct {
 
 const chatReferenceFields = `,coalesce(r.mention,''),coalesce(r.label,''),coalesce(r.reply_to,0) FROM chat_posts LEFT JOIN chat_refs r USING(seq) `
 
+func chatRecipient(id string) bool {
+	return boardRoom(id) || workerChatID(id) || (len(id) == 32 && hexKey.MatchString(id+id))
+}
+
 func storeChatReference(tx *sql.Tx, seq int64, mention, label string, reply int64) error {
 	if mention == "" && reply == 0 {
 		return nil
 	}
-	if reply < 0 || reply >= seq || (mention != "" && !boardRoom(mention)) {
+	if reply < 0 || reply >= seq || (mention != "" && !chatRecipient(mention)) {
 		return errTeam
 	}
 	_, err := tx.Exec("INSERT INTO chat_refs(seq,mention,label,reply_to) VALUES(?,?,?,?)", seq, mention, label, reply)

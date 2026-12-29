@@ -91,6 +91,7 @@ type ChatRoom struct {
 	Unread      int       `json:"unread"`
 	Read        int64     `json:"read"`
 	Latest      *ChatPost `json:"latest,omitempty"`
+	Direct      *ChatPost `json:"direct,omitempty"`
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
@@ -211,7 +212,8 @@ func (q ChatRequest) ValidPost() bool {
 			q.Audience == hash(q.Room) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && q.Mention == "" && q.ReplyTo >= 0 &&
 			len(q.Images) == 0 && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
 	}
-	if q.ReplyTo < 0 || q.Mention != "" && (!boardRoom(q.Room) || !boardRoom(q.Mention)) {
+	if q.ReplyTo < 0 || q.Mention != "" && !(boardRoom(q.Room) && boardRoom(q.Mention) ||
+		workerChatID(q.Room) && chatRecipient(q.Mention)) {
 		return false
 	}
 	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room) || WorkerChatRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
@@ -728,12 +730,16 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				if _, ok := selected.Seats[q.Mention]; !ok || q.Mention == who {
 					return reject("recipient")
 				}
-				label = book.People[q.Mention[2:]]
+				if workers {
+					label = projectChatName(book, parent, q.Mention)
+				} else {
+					label = book.People[q.Mention[2:]]
+				}
 			}
 			if q.ReplyTo != 0 {
 				var to string
 				err = tx.QueryRow("SELECT coalesce(r.mention,'') FROM chat_posts LEFT JOIN chat_refs r USING(seq) WHERE room=? AND seq=? AND seq>?"+ordinaryPost, q.Room, q.ReplyTo, seat.Since).Scan(&to)
-				if errors.Is(err, sql.ErrNoRows) || agent && to != "" && to != who {
+				if errors.Is(err, sql.ErrNoRows) || (agent || worker) && to != "" && to != who {
 					return reject("reply")
 				}
 				if err != nil {
@@ -987,7 +993,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			forward = q.After > 0 || anchor > 0
 		}
 		if inbox {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND author<>?"+filter+agentDelivery+" ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who, who)
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND author<>?"+filter+agentDelivery+" ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who, who, who)
 		} else if forward {
 			v.More = q.After > seat.Since
 			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? ORDER BY seq LIMIT 41", q.Room, max(seat.Since, q.After))
