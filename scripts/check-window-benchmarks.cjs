@@ -1308,6 +1308,9 @@ const errors = [];
     });
     await page.click('#bench-create-cancel');
     assert.equal(started,3);
+    // The upper-right toast can cover the New button in the underlying window.
+    await page.locator('#toasts [data-toast="notice"] .am-close-x').click();
+    await page.locator('#toasts [data-toast="notice"]').waitFor({state:'hidden'});
     await page.setViewportSize({width:1120,height:800});
     await page.click('#bench-new-btn');
     assert.equal(await preset.innerText(),'Все');
