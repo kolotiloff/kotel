@@ -2,7 +2,7 @@
 
 **T-595 follow-up** · A compact scope picker sits above storage measurements. It shows the network or a device name. The latest measurement and its timestamp share one row. Toggles save immediately and numeric fields commit on blur or Enter.
 
-**T-595** · Automatic notifications fill a thin line along the rounded lower edge until dismissal. It pauses on pointer or keyboard focus. The storage and notification UI checks passed in WebKit and Chromium. Include with T-594 before publishing.
+**T-595** · Automatic notifications fill a straight line clipped by the rounded lower corners. Settings card headings share the weight of chat sections. It pauses on pointer or keyboard focus. The storage and notification UI checks passed in WebKit and Chromium. Include with T-594 before publishing.
 
 **T-594** · Settings → Storage shows dated measurements for each paired computer and the gateway. Network defaults and per-device overrides persist on the gateway. Remote cleanup rechecks the preview on the selected device. Include this with T-586–593 in the next signed release.
 

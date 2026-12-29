@@ -69,7 +69,7 @@
 }
 #am-concept .am-team-project-name:first-child{padding-block-start:var(--am-space-1)}
 #am-concept .am-team-project-name{
-  margin:0;padding:var(--am-gap-section) var(--am-space-2) var(--am-space-1);font:inherit;font-weight:600;overflow-wrap:anywhere
+  margin:0;padding:var(--am-gap-section) var(--am-space-2) var(--am-space-1);font:inherit;font-weight:var(--am-section-weight);overflow-wrap:anywhere
 }
 #am-concept .am-team-chat .am-team-project-row.am-team-channel{
   gap:var(--am-gap-control);padding-block:var(--am-space-2);min-height:var(--am-control)

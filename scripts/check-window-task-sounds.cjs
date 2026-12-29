@@ -294,7 +294,8 @@ async function run(browser, native) {
       await page.clock.pauseAt(new Date(Date.now()+5000));
       await page.evaluate(()=>window.__kotelLocalAPI.showNotice('Проверка таймера'));
       assert.equal(await expiry.textContent(),'');
-      assert.equal(await expiry.evaluate(edge=>getComputedStyle(edge).borderBottomWidth),'2px');
+      assert.deepEqual(await expiry.evaluate(edge=>[getComputedStyle(edge,'::after').height,
+        getComputedStyle(edge,'::after').borderRadius,getComputedStyle(edge).overflow]),['2px','0px','hidden']);
       await page.clock.runFor(2000);
       const toast=page.locator('#toasts [data-toast="notice"]');
       await toast.locator('.am-close-x').hover();

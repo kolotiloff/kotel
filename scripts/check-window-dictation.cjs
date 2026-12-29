@@ -76,7 +76,7 @@ const shots = process.env.SCREENSHOT_DIR;
       return [style.fontSize,style.fontWeight];
     });
     const voiceRowType=await settingType('#voice-enabled-label');
-    assert.deepEqual(await settingType('#voice-models-title'),voiceRowType);
+    assert.deepEqual(await settingType('#voice-models-title'),[voiceRowType[0],'600']);
     assert.deepEqual(await page.locator('#voice-models-title').evaluate(title=>[
       title.parentElement.classList.contains('am-settings-roster'),getComputedStyle(title).borderBottomWidth,
       Math.round(title.getBoundingClientRect().height),

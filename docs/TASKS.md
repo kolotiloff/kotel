@@ -1,6 +1,6 @@
 # Tasks
 
-**T-595 acceptance** · Network and selected-device controls autosave. Original attachment removal retains explicit confirmation. WebKit and Chromium passed scope selection and the lower-edge notification timer, including pause and dismissal.
+**T-595 acceptance** · Network and selected-device controls autosave. Original attachment removal retains explicit confirmation. WebKit and Chromium passed scope selection and the lower-edge notification timer, including pause and dismissal. Use a straight clipped strip and shared section typography in settings.
 
 **T-595 — Show when transient notifications close.** Use a separate countdown on timed window notifications and pause it during reading. Match storage controls to the shared settings widgets.
 

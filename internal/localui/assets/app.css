@@ -88,6 +88,7 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
   --am-space-4:16px;
   --am-space-6:24px;
   --am-gap-line:2px;
+  --am-section-weight:600;
   --am-computer-update-size:18px;
   --am-computer-meta-gap:6px;
   --am-computer-icon-size:14px;
@@ -876,7 +877,8 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 #am-concept .am-task-notice .am-task-agent { font-size:var(--am-text-s); }
 #am-concept .am-task-notice .am-task-agent > :first-child { max-width:42%; flex-shrink:0; }
 #am-concept .am-notice-count { margin-inline-start:var(--am-gap-control); font-variant-numeric:tabular-nums; white-space:nowrap; }
-#am-concept .am-notice-expiry { position:absolute; inset:0; pointer-events:none; border:2px solid transparent; border-bottom-color:var(--am-run); border-radius:inherit; }
+#am-concept .am-notice-expiry { position:absolute; inset:0; pointer-events:none; border-radius:inherit; overflow:hidden; }
+#am-concept .am-notice-expiry::after { content:""; position:absolute; inset:auto 0 0; height:2px; background:var(--am-run); }
 #am-concept .am-notice-working .am-notice-text { white-space:pre-line; }
 #am-concept .am-notice-action { flex:none; }
 #am-concept .am-notice-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
@@ -1212,9 +1214,11 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 
 /* Cards share the same surface; compact cards use the content inset. */
 #am-concept .am-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:var(--am-gap-content); align-items:stretch; }
-#am-concept .am-card { display:flex; flex-direction:column; gap:var(--am-gap-content); min-width:0; padding:var(--am-gap-section); border:1px solid var(--am-line); border-radius:var(--am-radius-m); background:var(--am-panel); }
+#am-concept .am-card { --am-card-gap:var(--am-gap-content); display:flex; flex-direction:column; gap:var(--am-card-gap); min-width:0; padding:var(--am-gap-section); border:1px solid var(--am-line); border-radius:var(--am-radius-m); background:var(--am-panel); }
 #am-concept .am-card-compact { padding:var(--am-gap-content); }
 #am-concept .am-settings-card-title { margin:0; font-size:var(--am-text-m); font-weight:400; }
+#am-concept .am-settings-views :is(.am-settings-card-title,.am-team-card-title) { font-weight:var(--am-section-weight); }
+#am-concept .am-settings-views .am-card > :is(.am-settings-card-title,.am-team-card-title,.am-card-head:has(> .am-settings-card-title)) { margin-block-end:calc(var(--am-gap-section) - var(--am-card-gap)); }
 #am-concept .am-card-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-content); }
 #am-concept .am-card h3, #am-concept .am-card button { overflow-wrap:anywhere; }
 #am-concept .am-card > .am-actions-stack:last-child { margin-top:auto; }
@@ -2021,7 +2025,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-team-card-title { margin:0; font-size:var(--am-text-m); }
 #am-concept .am-network-roster-card {
   padding-block:var(--am-gap-content);
-  gap:var(--am-gap-control);
+  --am-card-gap:var(--am-gap-control);
 }
 #am-concept .am-network-roster-card:has(> table:not([hidden])):not(:has(> #network-updates:not([hidden]))) {
   padding-block-end:calc(var(--am-gap-content) - var(--am-row-pad-block));
@@ -2267,7 +2271,6 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept #storage-scope-row { padding-block:0; }
 #am-concept .am-storage-device .am-storage-name { background:transparent; color:inherit; padding:0; min-height:var(--am-control-compact); max-inline-size:100%; overflow-wrap:anywhere; }
 #am-concept .am-storage-rules .am-setting-row { justify-content:space-between; }
-#am-concept .am-storage-rules { gap:var(--am-gap-section); }
 #am-concept .am-storage-rules .am-local-settings-rows .am-setting-row > input { flex:0 1 7em; max-width:42%; text-align:end; font-variant-numeric:tabular-nums; }
 #am-concept .am-storage-rules .am-setting-row { padding-block:var(--am-gap-content); }
 #am-concept .am-storage-rules .am-setting-row:first-child { border-block-start:0; padding-block-start:0; }

@@ -70,9 +70,11 @@ async function run(){
   assert.equal(await page.locator('#storage-scope').inputValue(),host.id);
   assert.equal(await page.locator('#storage-scope option:checked').innerText(),host.name);
   const lastMeasure=page.locator('#storage-details .am-card-head').first();
+  assert.equal(await lastMeasure.getByRole('heading').evaluate(h=>getComputedStyle(h).fontWeight),'600');
   assert.equal(await lastMeasure.getByRole('heading').innerText(),'Последний замер');
   assert.equal(await lastMeasure.locator('time').getAttribute('datetime'),host.report.measured);
   const settings=page.locator('#storage-details .am-storage-rules');
+  assert.equal(await settings.evaluate(card=>card.children[1].getBoundingClientRect().top-card.firstElementChild.getBoundingClientRect().bottom),16);
   await capture('storage-usage');
   await settings.scrollIntoViewIfNeeded();
   await capture('storage-device');
