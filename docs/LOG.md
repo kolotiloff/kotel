@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-28 — T-580 — Plan floating chat and measure a slow history response
+
+Recorded the default floating layout, independent list and panel sizing, and closing to the toolbar icon. In a WebKit fixture with 650 ms added per history response, the first message appeared after 1,433 ms on open, 1,455 ms on reopen, and 1,436 ms on the first coordinator room switch. All three showed loading with zero posts before the response. The fixture observed two project history reads around first open, one on reopen and one on room switch. These timings describe the fixture.
+
 ## 2026-12-28 — T-580 — Prioritize chat opening performance
 
 Recorded the owner's report of slow chat opening and promoted it to a first priority for the next update. Added the expected loading behavior and the cases to measure.

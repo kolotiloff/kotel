@@ -48,6 +48,13 @@ The header shares the task caption row. The compact team drawer opens the chat l
 
 **Typing (T-559).** An updated desktop can signal recent typing to people in its team room through an updated gateway. A normal foreground history request carries an optional operation marker and the expected audience. The gateway derives the author from current membership. Hints expire after six seconds without renewal and never enter history, notifications, counters, coordinator watches or transfers. Clients send no draft text or keystrokes with the marker. Very short bursts may fall between polls. Reading a post or being online does not indicate that a coordinator is composing a reply.
 
+## Planned floating chat layout (T-580)
+
+- The toolbar icon opens chat as a floating panel inside Kotel. Drag its header to move it. Close (×) hides it and restores the toolbar icon with its unread count.
+- Resize the outer panel in width and height. Drag the internal divider to resize the left chat list independently.
+- On reopening, restore the selected room, draft, panel position and sizes when they are still usable. Keep the header and close control reachable when Kotel shrinks, and keep both columns usable.
+- Verify dragging, both kinds of resizing and reopening in wide and narrow main windows. Include a slow history response to check that available messages stay visible through reopening.
+
 ## Chat opening performance
 
 The chat header, room list and composer should stay in place while the conversation loads. Show available messages immediately when the current identity, scope, room and audience match. Refresh new messages in the background and load older history in bounded pages on demand. Use a loading indicator in the history area when no authorized page is available. Drop cached pages if access changes.

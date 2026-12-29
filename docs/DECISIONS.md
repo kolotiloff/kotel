@@ -3000,6 +3000,6 @@ Keep queued notes and checkpoint delivery as the default. Add explicit immediate
 
 In the next update, identify General chat, Discussion, Coordinators and Workers by their names in the left list. Retain the selected row treatment and trailing unread count.
 
-## D-676 — Prioritize fast opening and switching in chat (T-580)
+## D-676 — Prioritize fast opening and the floating chat layout (T-580)
 
-Start the next update with chat opening performance alongside automated check performance. Keep the conversation usable with authorized available history and bounded background refresh. Measure first open, reopening and room switching before choosing the fix.
+Start the next update with chat opening performance alongside automated check performance. Keep the conversation usable with authorized available history and bounded background refresh. Measure first open, reopening and room switching before choosing the fix. In the next update, open chat over the main Kotel window as a movable panel by default. Give the panel width and height controls and the chat list its own width control. Closing returns chat to the toolbar icon.
