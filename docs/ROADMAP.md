@@ -1,5 +1,7 @@
 # Kotel roadmap
 
+**T-595 review** · Storage scope and immediate saves verified. Select the final notification timeout indicator before releasing.
+
 **T-595** · Include the reviewed storage layout and separate notification countdown in the combined release.
 
 **T-594** · Network storage and matching chat/notification margins are part of the 1.0.60 candidate. Complete hosted checks before publishing the combined update.

@@ -2268,6 +2268,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-storage-device td:first-child small { margin-inline-start:var(--am-gap-control); }
 #am-concept .am-storage-device .am-storage-name { background:transparent; color:inherit; padding:0; min-height:var(--am-control-compact); max-inline-size:100%; overflow-wrap:anywhere; }
 #am-concept .am-storage-rules .am-setting-row { justify-content:space-between; }
-#am-concept .am-storage-rules input[type=number] { width:7em; max-width:42%; text-align:end; font-variant-numeric:tabular-nums; }
+#am-concept .am-storage-rules { gap:var(--am-gap-section); }
+#am-concept .am-storage-rules .am-local-settings-rows .am-setting-row > input { flex:0 1 7em; max-width:42%; text-align:end; font-variant-numeric:tabular-nums; }
+#am-concept .am-storage-rules .am-setting-row { padding-block:var(--am-gap-content); }
+#am-concept .am-storage-rules .am-setting-row:first-child { border-block-start:0; padding-block-start:0; }
+#am-concept .am-storage-rules .am-actions:has(> button:only-child[hidden]) { display:none; }
 #am-concept #storage-details .am-actions { justify-content:flex-end; }
 #am-concept #storage-details .am-card-head > span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }

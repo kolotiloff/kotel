@@ -23,6 +23,11 @@ window.kotelSettingsReady=(async()=>{
   try{if((window.kotelSettings?.['messenger-lang']??localStorage.getItem('messenger-lang'))==='en')lang='en';}catch(_){}
   const EN={
   'Хранилище':'Storage',
+  'Область настроек':'Settings scope',
+  'Данные изменились. Обновите хранилище.':'Storage has changed. Refresh the storage view.',
+  'Применить':'Apply',
+  'Использование диска':'Disk usage',
+  'Защищать вложения последних задач':'Protect attachments from recent tasks',
   'Правила сети':'Network policy',
   'Правила компьютера':'Computer policy',
   'Автоочистка при нехватке места':'Clean automatically under storage pressure',

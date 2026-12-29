@@ -9733,7 +9733,7 @@ window.kotelWindowReady=(async () => {
       renderAgents();autoCheck();
     }catch(_){}
   }
-  const loadStorage=window.createStoragePage?.({el,tr,postAPI,askConfirm});
+  const loadStorage=window.createStoragePage?.({el,tr,postAPI,askConfirm,enhanceSelect,syncSelects});
   let storageTarget='';
   for(const [id,target] of [['network-storage-open','network'],['computer-storage-open','local']]){
     $(id).onclick=()=>{storageTarget=target;show('storage');};

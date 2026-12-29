@@ -1,11 +1,18 @@
 // The same page manages a standalone computer, the gateway and paired members.
-window.createStoragePage=function({el,tr,postAPI,askConfirm}){
+window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSelects}){
   const list=document.getElementById('storage-overview'),details=document.getElementById('storage-details');
   const status=document.getElementById('storage-status'),refresh=document.getElementById('storage-refresh');
+  const scope=document.getElementById('storage-scope');
   const language=document.documentElement.lang||'ru';
   const unit=new Intl.NumberFormat(language,{maximumFractionDigits:1});
   const size=n=>n>=1e9?unit.format(n/1e9)+' '+tr('ГБ'):unit.format(n/1e6)+' '+tr('МБ');
-  let view,selected='',generation=0,pendingTimer;
+  let view,selected='',generation=0,pendingTimer,picker;
+  let saving=Promise.resolve();
+  async function selectScope(id){
+    await saving;
+    selected=id;render();document.getElementById('storage-page').scrollTop=0;
+  }
+  scope.onchange=()=>selectScope(scope.value);
   function watchCleanup(){
     clearTimeout(pendingTimer);
     if(!view.devices.some(d=>d.pending))return;
@@ -39,6 +46,8 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm}){
     }catch(error){if(ticket===generation)status.textContent=error.message;throw error;}
   }
   async function load(target){
+    await saving;
+    if(!picker)picker=enhanceSelect(scope);
     if(target==='local')selected='local';
     if(target==='network')selected='';
     try{await request('storage-list','');}catch(_){}
@@ -50,37 +59,69 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm}){
     label.htmlFor=control.id;line.append(label,control);parent.append(line);
   }
   function toggle(parent,key,name,on){
-    const control=button('',()=>control.setAttribute('aria-checked',String(control.getAttribute('aria-checked')!=='true')));
+    const control=el('button');control.type='button';
     control.id='storage-'+key;control.className='am-switch';control.setAttribute('role','switch');
     control.setAttribute('aria-checked',String(on));row(parent,name,control);return control;
   }
   function rules(device){
     const local=!!device, id=device?.id||'', override=view.rules.overrides[id];
     const current=override||view.rules.default;
-    const revision=view.revision,network=view.network;
+    const network=view.network;
     const box=el('section',undefined,'am-card am-storage-rules');
-    box.append(el('h3',local?tr('Правила компьютера')+' — '+device.name:tr('Правила сети'),'am-settings-card-title'));
-    const automatic=toggle(box,'auto',tr('Автоочистка при нехватке места'),current.auto);
-    const trim=toggle(box,'trim',tr('Разрешить удалять старые изображения задач'),current.trim_pictures);
-    const limits={};
-    for(const [key,name,min,max] of [['limit_mib',tr('Лимит Котла, МиБ'),128,1048576],['reserve_mib',tr('Оставлять свободно, МиБ'),128,1048576],['keep',tr('Сохранять последние завершённые задачи'),1,10000]]){
-      const n=el('input');n.id='storage-'+key;n.type='number';n.required=true;n.min=min;n.max=max;n.value=current[key];limits[key]=n;row(box,name,n);
-    }
-    if(!local||id===view.host){
-      const n=el('input');n.id='storage-chat_mib';n.type='number';n.required=true;n.min=1;n.max=512;n.value=current.chat_mib;limits.chat_mib=n;
-      row(box,tr('Лимит вложений общего чата, МиБ'),n);
-    }
-    const save=button(tr('Сохранить'),async()=>{
-      const policy={...current,auto:automatic.getAttribute('aria-checked')==='true',trim_pictures:trim.getAttribute('aria-checked')==='true'};
-      for(const [key,n] of Object.entries(limits)){if(!n.reportValidity())return;policy[key]=n.valueAsNumber;}
-      const apply=()=>request('storage-rules',id,{policy,revision,network});
-      if(policy.auto&&policy.trim_pictures&&(!current.trim_pictures||!current.auto||policy.keep<current.keep||policy.limit_mib<current.limit_mib||policy.reserve_mib>current.reserve_mib)){
-        askConfirm(tr('Изменить автоочистку?'),tr('При достижении лимита старые изображения будут удалены, в том числе единственные копии. Тексты отчётов сохранятся.'),tr('Сохранить'),apply);
-      }else try{await apply();}catch(_){}
+    box.append(el('h3',local?tr('Правила компьютера'):tr('Правила сети'),'am-settings-card-title'));
+    const rows=el('div',undefined,'am-local-settings-rows');box.append(rows);
+    const reset=button(tr('Использовать правила сети'),()=>{
+      const revision=view.revision;
+      const apply=()=>request('storage-rules',id,{network,revision});
+      if(risk(values(),view.rules.default))confirmRetention(apply);
+      else apply().catch(()=>{});
     });
-    const actions=el('div',undefined,'am-actions');
-    if(local&&override)actions.append(button(tr('Использовать правила сети'),()=>request('storage-rules',id,{revision,network}).catch(()=>{})));
-    actions.append(save);box.append(actions);
+    const values=()=>view.rules.overrides[id]||view.rules.default;
+    function risk(from,to){
+      return to.auto&&to.trim_pictures&&(!from.auto||!from.trim_pictures||to.keep<from.keep||to.limit_mib<from.limit_mib||to.reserve_mib>from.reserve_mib);
+    }
+    function confirmRetention(apply){
+      askConfirm(tr('Изменить автоочистку?'),tr('При достижении лимита старые изображения будут удалены, в том числе единственные копии. Тексты отчётов сохранятся.'),tr('Применить'),apply);
+    }
+    function edit(control,key,value){
+      const before=values()[key];
+      if(value===before)return;
+      const display=v=>{if(control.type==='number')control.value=v;else control.setAttribute('aria-checked',String(v));};
+      const confirmed=risk(values(),{...values(),[key]:value});
+      const apply=()=>{
+        const run=async()=>{
+          if(view.network!==network||values()[key]!==before)throw Error(tr('Данные изменились. Обновите хранилище.'));
+          const revision=view.revision,policy={...values(),[key]:value};
+          if(!confirmed&&risk(values(),policy))throw Error(tr('Данные изменились. Обновите хранилище.'));
+          const res=await postAPI('/api/server-action',{action:'storage-rules',device:id,storage:{network,revision,policy}},28000);
+          if(view.network===network){
+            view=res.result;reset.hidden=!view.rules.overrides[id];display(value);status.textContent='';
+          }
+        };
+        const operation=saving.then(run);
+        control.disabled=true;
+        saving=operation.catch(error=>{display(before);status.textContent=error.message;}).finally(()=>{control.disabled=false;});
+        return operation;
+      };
+      if(confirmed){display(before);confirmRetention(apply);}
+      else{display(value);apply();}
+    }
+    for(const [key,name] of [['auto',tr('Автоочистка при нехватке места')],['trim_pictures',tr('Разрешить удалять старые изображения задач')]]){
+      const control=toggle(rows,key,name,current[key]);
+      control.onclick=()=>edit(control,key,control.getAttribute('aria-checked')!=='true');
+    }
+    const fields=[['limit_mib',tr('Лимит Котла, МиБ'),128,1048576],['reserve_mib',tr('Оставлять свободно, МиБ'),128,1048576],['keep',tr('Защищать вложения последних задач'),1,10000]];
+    if(!local||id===view.host)fields.push(['chat_mib',tr('Лимит вложений общего чата, МиБ'),1,512]);
+    for(const [key,name,min,max] of fields){
+      const input=el('input');input.type='number';input.inputMode='numeric';input.step=1;input.min=min;input.max=max;input.required=true;
+      input.id='storage-'+key;input.value=current[key];row(rows,name,input);
+      input.onchange=()=>{if(input.reportValidity())edit(input,key,input.valueAsNumber);};
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.reportValidity())input.blur();}};
+    }
+    if(local){
+      reset.hidden=!override;
+      const actions=el('div',undefined,'am-actions');actions.append(reset);box.append(actions);
+    }
     return box;
   }
   function cleanup(device,kind){
@@ -94,12 +135,20 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm}){
   function render(){
     list.replaceChildren();details.replaceChildren();
     if(selected==='local')selected=view.self;
-    const screen=document.getElementById('storage-page'),roster=document.getElementById('storage-roster');
+    const roster=document.getElementById('storage-roster');
+    if(!view.network)selected=view.self;
     const d=view.devices.find(device=>device.id===selected);
+    scope.closest('.am-card').hidden=!view.network;
+    scope.replaceChildren(new Option(tr('Моя сеть'),''));
+    for(const device of view.devices){
+      const role=device.id===view.host&&view.network?tr('Шлюз'):device.id===view.self&&view.network?tr('Этот компьютер'):'';
+      scope.add(new Option(device.name+(role?' — '+role:''),device.id));
+    }
+    scope.disabled=false;scope.value=d?.id||'';syncSelects();
     roster.hidden=!!d;
     for(const d of view.devices){
       const entry=el('tr',undefined,'am-stats-task am-storage-device');
-      const open=()=>{selected=d.id;render();screen.scrollTop=0;details.querySelector('button').focus({preventScroll:true});};
+      const open=async()=>{await selectScope(d.id);picker.focus({preventScroll:true});};
       const name=button(d.name,open);name.className='am-storage-name';
       const first=el('td');first.append(name);
       if(view.network&&d.id===view.host)first.append(el('small',tr('Шлюз'),'am-small am-muted'));
@@ -114,7 +163,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm}){
     if(!d){selected='';details.append(rules());return;}
     const summary=el('section',undefined,'am-card');
     const head=el('div',undefined,'am-card-head');
-    head.append(el('h3',d.name,'am-settings-card-title'),button(tr('Все компьютеры'),()=>{selected='';render();screen.scrollTop=0;refresh.focus({preventScroll:true});}));
+    head.append(el('h3',view.network?tr('Использование диска'):tr('Этот компьютер'),'am-settings-card-title'));
     summary.append(head);details.append(summary);
     if(d.report){
       const r=d.report;

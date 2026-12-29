@@ -23,7 +23,13 @@ async function run(){
    if(p==='/api/server-action'&&route.request().method()==='POST'){
     const q=route.request().postDataJSON();
     if(q.action.startsWith('storage-')){
-     commands.push(q);return route.fulfill({json:{ok:true,result:snapshot}});
+     commands.push(q);
+     if(q.action==='storage-rules'){
+       if(q.device)snapshot.rules.overrides[q.device]=q.storage.policy;
+       else snapshot.rules.default=q.storage.policy;
+       snapshot.revision=String(commands.length).padStart(64,'0');
+     }
+     return route.fulfill({json:{ok:true,result:snapshot}});
     }
    }
    if(p.startsWith('/api/'))return route.fulfill({json:reply(url,url.searchParams.get('project')||'game',projects)});
@@ -50,8 +56,16 @@ async function run(){
   await automatic.click();
   const limit=page.locator('#storage-limit_mib');
   assert.equal(await limit.evaluate(n=>getComputedStyle(n).textAlign),'end');
+  await limit.fill('5120');await limit.press('Enter');
+  await page.waitForFunction(()=>!document.getElementById('storage-limit_mib').disabled);
+  assert.equal(snapshot.rules.default.limit_mib,5120);
+  await limit.fill('4096');await limit.press('Tab');
+  await page.waitForFunction(()=>!document.getElementById('storage-limit_mib').disabled);
+  assert.equal(snapshot.rules.default.limit_mib,4096);
+  assert.equal(await page.locator('#storage-details').getByRole('button',{name:'Сохранить',exact:true}).count(),0);
   await capture('storage-network');
   await device.click();
+  assert.equal(await page.locator('#storage-scope').inputValue(),host.id);
   const settings=page.locator('#storage-details .am-storage-rules');
   await capture('storage-usage');
   await settings.scrollIntoViewIfNeeded();
@@ -64,6 +78,9 @@ async function run(){
   await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open);
   assert.equal(commands.at(-1).action,'storage-clean');assert.equal(commands.at(-1).device,host.id);
   assert.equal(commands.at(-1).storage.preview,host.report.preview);
+  await page.getByRole('button',{name:'Область настроек'}).click();
+  await page.getByRole('option',{name:'Моя сеть',exact:true}).click();
+  await table.waitFor();
   assert.deepEqual(errors,[]);
   console.log('Network settings, selected gateway and confirmed remote cleanup passed.');
  }finally{await browser.close();}

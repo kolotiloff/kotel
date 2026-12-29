@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-595 — Storage scope and immediate changes
+
+Verified the scope picker inside the Settings dialog in both browser engines. Toggles persist on click and numeric fields persist on blur or Enter. Show the gateway role beside the device name. Corrected the transfer roster layout and the notification inset assertion. Local benchmark and server transfer checks passed in both engines.
+
 ## 2026-12-29 — T-595 — Storage layout and notification countdown
 
 Replaced storage checkboxes with the standard settings switches. Separated network measurements, policy and device cleanup. Numeric controls align to the right. Timed notifications now display remaining seconds and pause on hover or keyboard focus. Manual and action-required cards have no deadline. The network recovery toast replaces the preceding outage without clearing unrelated action errors.

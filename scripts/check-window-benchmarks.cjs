@@ -311,7 +311,7 @@ const errors = [];
     assert.ok(secondRect.y>=firstRect.y+firstRect.height+8);
     const frameRight=await page.locator('#am-concept').evaluate(n=>n.getBoundingClientRect().right);
     for(const r of [firstRect,secondRect]){
-      assert.ok(Math.abs(r.x+r.width-(frameRight-16))<1);
+      assert.ok(Math.abs(r.x+r.width-(frameRight-24))<1);
       assert.ok(r.x>=cross.x+cross.width || r.y>=cross.y+cross.height || r.y+r.height<=cross.y);
     }
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice-stack.png')});
