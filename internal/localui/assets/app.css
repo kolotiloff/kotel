@@ -64,6 +64,7 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
   --am-composer:light-dark(#fff,#303030);
   --am-bubble:light-dark(#f3f3f3,#252525);
   --am-check:light-dark(#287bd7,#67aaf9);
+  --am-message-blue:light-dark(color-mix(in srgb,var(--am-check) 12%,var(--am-panel)),color-mix(in srgb,var(--am-check) 49%,var(--am-panel)));
   --am-data-amber:light-dark(#995100,#efa854);
   --am-data-blue:light-dark(#1f63ac,#67aaf9);
   --am-data-teal:light-dark(#08715c,#42b99b);
@@ -124,7 +125,7 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
   --am-control:32px;
   --am-control-compact:28px;
   --am-notice-icon:18px;
-  --am-notice-padding:var(--am-space-1) calc(var(--am-gap-control) + (var(--am-notice-icon) - var(--am-control-compact)) / 2) var(--am-space-1) var(--am-gap-control);
+  --am-notice-padding:var(--am-row-pad-block) var(--am-row-pad-inline);
   --am-action-icon-size:var(--am-space-4);
   --am-composer-icon-size:18px;
   --am-chat-activity-icon-size:var(--am-action-icon-size);
@@ -856,7 +857,7 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 
 /* Composer and the error chips above it */
 #am-concept .am-chat-footer { position:absolute; bottom:0; left:var(--am-pane-inset); right:var(--am-pane-inset); background:var(--am-bg); }
-#am-concept .am-notices { position:fixed; z-index:30; inset-block-start:calc(max(var(--am-navigation-bottom,0px),var(--am-window-inset) + var(--am-caption-height)) + var(--am-gap-content)); inset-inline:0; margin-inline:auto; display:flex; flex-direction:column; gap:var(--am-gap-control); inline-size:min(27em,calc(100% - 2 * var(--am-pane-inset))); pointer-events:none; }
+#am-concept .am-notices { position:fixed; z-index:30; inset-block-start:calc(max(var(--am-navigation-bottom,0px),var(--am-window-inset) + var(--am-caption-height)) + var(--am-gap-content)); --am-notice-inset:calc(var(--am-frame-end,0px) + var(--am-gap-region)); inset-inline-end:var(--am-notice-inset); display:flex; flex-direction:column; gap:var(--am-gap-control); inline-size:min(34em,calc(100% - 2 * var(--am-notice-inset))); pointer-events:none; }
 #am-concept .am-notice-cards { display:flex; flex-direction:column; gap:var(--am-gap-control); min-inline-size:0; max-inline-size:100%; }
 #am-concept #restart-wait-status { max-inline-size:100%; }
 #am-concept .am-notice { position:relative; display:flex; align-items:center; flex-shrink:0; gap:var(--am-gap-control); border:1px solid var(--am-line); border-radius:var(--am-radius-m); background:var(--am-composer); color:var(--am-text); line-height:1.35; box-shadow:var(--am-shadow-s); overflow:hidden; overflow-wrap:anywhere; }
@@ -885,15 +886,13 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 #am-concept .am-notices .am-toast-text { flex:1; }
 #am-concept .am-notices .am-toast { inline-size:100%; max-width:100%; position:relative; pointer-events:auto; }
 #am-concept .am-toast { display:inline-flex; align-items:center; gap:var(--am-gap-control); max-width:min(560px,100%); padding:var(--am-notice-padding); border:1px solid var(--am-line); border-radius:var(--am-radius-m); background:var(--am-composer); color:var(--am-text); line-height:1.35; box-shadow:var(--am-shadow-s); }
-/* Top-center notifications pair outcome text with a colored outline. */
 #am-concept .am-notices :is(.am-notice,.am-toast) {
-  --am-notice-tint:var(--am-check);
-  background:var(--am-composer);
-  border-color:var(--am-notice-tint);
+  background:var(--am-message-blue); color:light-dark(var(--am-text),white);
+  border-color:transparent; --am-muted:light-dark(#45536a,#eef4fb);
 }
-#am-concept .am-notices .am-notice-warning { --am-notice-tint:var(--am-wait); }
-#am-concept .am-notices .am-notice-bad { --am-notice-tint:var(--am-bad); }
-#am-concept .am-notices :is(.am-notice,.am-toast) > .am-notice-icon:not(.am-update-progress-glyph) { display:none; }
+#am-concept .am-task-notice { flex-flow:row wrap; align-items:center; column-gap:var(--am-gap-control); }
+#am-concept .am-task-notice .am-notice-title { flex:0 0 100%; }
+#am-concept .am-task-notice .am-task-agent { max-inline-size:100%; min-inline-size:0; }
 #am-concept .am-toast-text { min-width:0; overflow-wrap:anywhere; }
 #am-concept .am-toast button:not(.am-close-x) { flex:none; min-height:var(--am-control-chip); padding:var(--am-text-nudge) var(--am-space-2) 0; font-size:var(--am-text-s); white-space:nowrap; }
 #am-concept .am-compose { padding-top:var(--am-space-3); flex-shrink:0; }

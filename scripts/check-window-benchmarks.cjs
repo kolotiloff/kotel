@@ -309,15 +309,16 @@ const errors = [];
     assert.deepEqual(await failedInstall.boundingBox(),firstRect);
     const secondRect=await otherInstall.boundingBox(),cross=await page.locator('#settings-close').boundingBox();
     assert.ok(secondRect.y>=firstRect.y+firstRect.height+8);
+    const frameRight=await page.locator('#am-concept').evaluate(n=>n.getBoundingClientRect().right);
     for(const r of [firstRect,secondRect]){
-      assert.ok(Math.abs(r.x+r.width/2-1512/2)<1);
+      assert.ok(Math.abs(r.x+r.width-(frameRight-24))<1);
       assert.ok(r.x>=cross.x+cross.width || r.y>=cross.y+cross.height || r.y+r.height<=cross.y);
     }
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice-stack.png')});
     await otherInstall.locator('.am-close-x').click();
     await page.mouse.move(2,2);
     await page.setViewportSize(desktopSize);
-    assert.equal(await failedInstall.locator('.am-notice-icon').isVisible(),false);
+    assert.equal(await failedInstall.locator('.am-notice-icon').isVisible(),true);
     assert.ok(await failedInstall.locator('.am-close-x').isVisible());
     if(process.env.SCREENSHOT_DIR)await failedInstall.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice.png')});
     await failedInstall.waitFor({state:'detached',timeout:10500});

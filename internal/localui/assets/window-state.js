@@ -181,7 +181,7 @@ window.createPaneWorkspace=function({recall,remember}){
 // and dismissal policy without joining the global stack.
 window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateProgressIcon,
   noticeDuration,getTab,getMode,closeIcon}){
-  // Keep global notifications strictly in the top-center floating layer (#notices),
+  // Keep global notifications strictly in the upper-right floating layer (#notices),
   // never relocating or duplicating them into .am-chat-footer.
   function placeNoticesLayer(){
     const box=$('notices');if(!box)return;
@@ -214,11 +214,16 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
   // The classic layout places a wrapping navigation row below the title bar.
   const navigation=document.querySelector('#am-concept .am-tabs');
   if(navigation){
+    const frame=navigation.closest('#am-concept');
     const alignBelowNavigation=()=>{
+      $('notices').style.setProperty('--am-frame-end',Math.max(0,innerWidth-frame.getBoundingClientRect().right)+'px');
       const rect=navigation.getBoundingClientRect();
       $('notices').style.setProperty('--am-navigation-bottom',rect.top<innerHeight/3?rect.bottom+'px':'0px');
     };
-    new ResizeObserver(alignBelowNavigation).observe(navigation);
+    const observer=new ResizeObserver(alignBelowNavigation);
+    observer.observe(navigation);
+    observer.observe(frame);
+    alignBelowNavigation();
     window.addEventListener('resize',alignBelowNavigation);
   }
   new ResizeObserver(()=>{protectDialogClose();updateNoticeTooltips();}).observe($('notices'));

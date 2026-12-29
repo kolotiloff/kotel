@@ -130,7 +130,7 @@ async function run(browser, native) {
       const style=getComputedStyle(item.parentElement);
       return {outline:style.borderTopColor,background:style.backgroundColor};
     }));
-    assert.equal(new Set(colors.map(color=>color.outline)).size,3);
+    assert.equal(new Set(colors.map(color=>color.outline)).size,1);
     assert.equal(new Set(colors.map(color=>color.background)).size,1);
     if(native==='mac'&&process.env.NOTICE_CAPTURE){
       await page.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-window.png')});
@@ -142,9 +142,9 @@ async function run(browser, native) {
       const boxes=await page.locator('.am-notices :is(.am-notice,.am-toast):visible').evaluateAll(nodes=>nodes.map(node=>{
         const {left,right,width}=node.getBoundingClientRect();
         const icon=node.querySelector('.am-notice-icon');
-        const before=icon.nextElementSibling.getBoundingClientRect().left-left-node.clientLeft;
+        const before=icon.getBoundingClientRect().left-left-node.clientLeft;
         const after=parseFloat(getComputedStyle(node).paddingLeft);
-        if(icon.getClientRects().length)throw Error('unexpected status icon');
+        if(!icon.getClientRects().length)throw Error('missing status icon');
         return {left,right,width,before,after,overflow:node.scrollWidth>node.clientWidth};
       }));
       assert.equal(boxes.length,4);
@@ -152,10 +152,24 @@ async function run(browser, native) {
       assert.ok(boxes.every(b=>b.before>0&&b.before===b.after),JSON.stringify(boxes));
       const expectedWidth=await page.locator('#notices').evaluate(n=>{
         const style=getComputedStyle(n);
-        return Math.min(27*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.getPropertyValue('--am-space-4')));
+        return Math.min(34*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.insetInlineEnd));
       });
       assert.equal(boxes[0].width,expectedWidth);
-      assert.ok(Math.abs(boxes[0].left+boxes[0].right-width)<1);
+      const frame=await page.locator('#am-concept').boundingBox();
+      assert.equal(frame.x+frame.width-boxes[0].right,24);
+      const spacing=await page.locator('#notice-cards .am-notice').first().evaluate(n=>{
+        const row=document.querySelector('.am-sidebar-task');
+        const style=getComputedStyle(n), expected=getComputedStyle(row);
+        return [style.paddingInlineStart,style.paddingInlineEnd,expected.paddingInlineStart];
+      });
+      assert.deepEqual(spacing,[spacing[2],spacing[2],spacing[2]]);
+      const bar=page.locator('.am-task-toolbar:visible').first();
+      if(width===viewport.width && await bar.count()){
+        const toolbar=await bar.boundingBox(), notice=await page.locator('#notices').boundingBox();
+        assert.ok(notice.y>=toolbar.y+toolbar.height+11,JSON.stringify({toolbar,notice}));
+        const card=await success.boundingBox();
+        assert.ok(card.height<45,'desktop task outcome fits in two lines');
+      }
       const title=cards.nth(1).locator('.am-notice-title');
       assert.equal(await title.getAttribute('title'),'Игра, '+longTitle);
       assert.ok(await title.evaluate(n=>n.scrollWidth>n.clientWidth&&n.clientWidth===n.parentElement.clientWidth&&

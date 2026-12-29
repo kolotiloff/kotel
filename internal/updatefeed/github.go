@@ -346,7 +346,7 @@ func (c Channel) syncTarget(ctx context.Context, minimumBuild int, client *http.
 		if hex.EncodeToString(digest[:]) != m.SHA256 {
 			return result, errors.New("download checksum mismatch")
 		}
-		if err = c.publishDownloaded(m, manifest, signature, data); err != nil {
+		if err = c.publishDownloaded(m, current.SHA256, manifest, signature, data); err != nil {
 			return result, err
 		}
 		return SyncResult{Updated: true, Version: m.Version, Build: m.Build, State: "downloaded"}, nil
@@ -356,7 +356,7 @@ func (c Channel) syncTarget(ctx context.Context, minimumBuild int, client *http.
 
 // Archive is immutable; a single atomic envelope replaces the active metadata.
 // Network/signature/size failures leave the previous update completely intact.
-func (c Channel) publishDownloaded(m Manifest, manifest, signature, archive []byte) error {
+func (c Channel) publishDownloaded(m Manifest, previous string, manifest, signature, archive []byte) error {
 	staging, err := os.MkdirTemp(c.Directory, ".download-")
 	if err != nil {
 		return err
@@ -388,7 +388,38 @@ func (c Channel) publishDownloaded(m Manifest, manifest, signature, archive []by
 	if err = platform.ReplaceFile(metadata, filepath.Join(c.Directory, "current.json")); err != nil {
 		return err
 	}
-	return platform.SyncDir(c.Directory)
+	if err := platform.SyncDir(c.Directory); err != nil {
+		return err
+	}
+	if previous != m.SHA256 {
+		c.pruneArchives(m.SHA256, previous)
+	}
+	return nil
+}
+
+// The publisher still holds download.lock. Only prune this platform's store,
+// after the signed replacement is durable. A busy file can wait until the next update.
+func (c Channel) pruneArchives(current, previous string) {
+	var legacy Manifest
+	raw, err := regularRead(filepath.Join(c.Directory, "manifest.json"), 32768)
+	if err == nil {
+		if json.Unmarshal(raw, &legacy) != nil || !digestPattern.MatchString(legacy.SHA256) {
+			return
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	entries, err := os.ReadDir(c.Directory)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		digest, ok := strings.CutSuffix(entry.Name(), ".zip")
+		if ok && entry.Type().IsRegular() && digestPattern.MatchString(digest) &&
+			digest != current && digest != previous && digest != legacy.SHA256 {
+			_ = os.Remove(filepath.Join(c.Directory, entry.Name()))
+		}
+	}
 }
 func writeSynced(name string, data []byte) error {
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

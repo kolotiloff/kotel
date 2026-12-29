@@ -1,5 +1,7 @@
 # Tasks
 
+**T-592 — Bound the signed update archive cache** · Prune superseded packages after the replacement manifest is durable, in the local channel and each platform shelf.
+
 The task list shared by all tools. Use the [current roadmap](ROADMAP.md) to start any stage independently. The [release plan](RELEASE_PLAN.md) covers the overall delivery process.
 
 How to use it:
@@ -11,7 +13,7 @@ How to use it:
 
 ## Now
 
-**T-591 — Center outcome notices below the title bar** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Use colored outlines and short outcome labels in the global stack.
+**T-591 — Align outcome notices to the right below the title bar** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Use blue cards and outcome icons with task-row insets and short outcome labels in the global stack.
 
 **T-590 — Let coordinators update their own Mac** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Queue a signed self-update through the same supervisor that downloads for a remote Mac. Keep the desktop app open for installation.
 

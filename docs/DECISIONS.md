@@ -3076,6 +3076,10 @@ Both task origins default to immediate archiving. Keep the existing independent 
 
 The MCP queues a local Mac through the existing supervisor update path. The app verifies the signed release and installs after active tasks finish. Request peers first and the coordinator computer last when updating the fleet.
 
-## D-695 — Center floating notices below the title bar
+## D-695 — Right-align floating notices below the title bar
 
-Center the stack in the window. Leave a content gap below the caption. Distinguish success, warning and failure using blue, amber and red outlines on the neutral composer background and the existing status text.
+Anchor the stack at the upper right with a content gap below the caption. Use the outgoing chat bubble surface, task-row padding, outcome icons and explicit status text. Leave 24 px from the right window edge.
+
+## D-696 — Retain update packages per platform
+
+After durable publication under the download lock, keep the current package, the previous package and any archive still named by legacy metadata. Only content-addressed ZIP files in the channel being published are eligible.

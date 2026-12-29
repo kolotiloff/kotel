@@ -96,7 +96,7 @@ func (c Channel) accept(m Manifest, e signedEnvelope, data []byte) error {
 	if cur.Build > m.Build || cur.Build == m.Build && cur.SHA256 != m.SHA256 {
 		return errors.New("уже сохранена более новая или другая сборка")
 	}
-	return c.publishDownloaded(m, e.Manifest, e.Signature, data)
+	return c.publishDownloaded(m, cur.SHA256, e.Manifest, e.Signature, data)
 }
 
 // Offer contains signed metadata only. A receiver always selects its own

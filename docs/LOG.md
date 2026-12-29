@@ -1,6 +1,14 @@
 # Work log
 
+## 2026-12-29 — T-592 — Prune superseded update archives
+
+The active and previous packages survive publication, along with a package referenced by legacy metadata. A failed transfer preserves the existing cache. Verified with the updatefeed tests.
+
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+
+## 2026-12-29 — T-591 — Align notifications to the upper right
+
+Restored the upper-right position. The stack clears the title bar and shares its horizontal text insets with task rows.
 
 ## 2026-12-29 — T-591 — Center and outline notification cards
 

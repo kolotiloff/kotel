@@ -1,8 +1,10 @@
 # Kotel roadmap
 
+**T-592** · Ship update archive retention with the window notification changes.
+
 ## Resume here
 
-**T-591** · Verify centered notification cards together with the other 1.0.60 changes.
+**T-591** · Verify upper-right notification cards together with the other 1.0.60 changes.
 
 **T-590** · Include coordinator self-updates on macOS with T-586–589 in 1.0.60 (361). Verify the PR revision and signed installations on all five targets.
 

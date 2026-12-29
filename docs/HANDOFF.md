@@ -1,10 +1,12 @@
 # Handoff: current state
 
+**T-592** · Verified package retention for successful and failed publication. Existing archives are swept when the next package replaces the current one.
+
 This file is the shared memory between tools (Claude Code, Grok Build, Codex). Whoever stops working updates the **Current state** section; whoever starts reads it first. Tasks live in [TASKS.md](TASKS.md), decisions in [DECISIONS.md](DECISIONS.md), open questions in [QUESTIONS.md](QUESTIONS.md), the work history in [LOG.md](LOG.md).
 
 ## Current state
 
-**T-591** · The release candidate includes centered notification cards with colored outlines with the existing task links.
+**T-591** · The release candidate includes upper-right notification cards with a gap below the title bar and links to the originating task.
 
 **T-590** · Include coordinator self-updates on macOS with T-586–589 in 1.0.60 (361). Verify the PR revision and signed installations on all five targets.
 

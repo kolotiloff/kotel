@@ -42,7 +42,7 @@ func TestGitHubDownloadCommitAndFailurePreservePreviousPackage(t *testing.T) {
 			pub, key, _ := ed25519.GenerateKey(rand.Reader)
 			c := Channel{Directory: t.TempDir(), PublicKey: base64.StdEncoding.EncodeToString(pub)}
 			old, oldRaw, oldSig, oldZip := fixturePackage(t, key, 6)
-			if err := c.publishDownloaded(old, oldRaw, oldSig, oldZip); err != nil {
+			if err := c.publishDownloaded(old, "", oldRaw, oldSig, oldZip); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := os.ReadFile(filepath.Join(c.Directory, "current.json"))
@@ -361,5 +361,46 @@ func TestDownloadEndsOnlyWhenStalled(t *testing.T) {
 		if stop && (err == nil || !strings.Contains(err.Error(), "stalled")) {
 			t.Fatalf("stalled download: %q %v", data, err)
 		}
+	}
+}
+
+func TestArchiveRetentionAfterVerifiedPublication(t *testing.T) {
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	c := Channel{Directory: t.TempDir(), PublicKey: base64.StdEncoding.EncodeToString(pub)}
+	legacy, raw, sig, _ := fixturePackage(t, key, 1)
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(c.Directory, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("manifest.json", raw)
+	write("manifest.sig", sig)
+	write(legacy.SHA256+".zip", []byte("legacy"))
+	write("owner.zip", []byte("unrelated"))
+	var packages []string
+	for build := 2; build <= 5; build++ {
+		m, raw, sig, archive := fixturePackage(t, key, build)
+		if build == 5 {
+			if err := c.accept(m, signedEnvelope{raw, sig}, []byte("incomplete")); err == nil {
+				t.Fatal("accepted incomplete package")
+			}
+			break
+		}
+		if err := c.accept(m, signedEnvelope{raw, sig}, archive); err != nil {
+			t.Fatal(err)
+		}
+		packages = append(packages, m.SHA256+".zip")
+		if err := c.accept(m, signedEnvelope{raw, sig}, archive); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{legacy.SHA256 + ".zip", "owner.zip", packages[1], packages[2]} {
+		if _, err := os.Stat(filepath.Join(c.Directory, name)); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(c.Directory, packages[0])); !os.IsNotExist(err) {
+		t.Fatal("obsolete package remains", err)
 	}
 }
