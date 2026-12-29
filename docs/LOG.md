@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-581 — Compact the notification stack
+
+Codex narrowed [PR #471](https://github.com/kolotiloff/kotel/pull/471) cards to 27em, removed the extra gaps between task lines and matched both status icon insets. WebKit and Chromium checked the title tooltip, single-line ellipsis, equal widths and icon gaps at desktop and narrow sizes. Playback was mocked for these layout checks.
+
 ## 2026-12-29 — T-581 and T-579 — Align window notices and chat labels
 
 Codex updated [PR #471](https://github.com/kolotiloff/kotel/pull/471). WebKit and Chromium checked narrow and regular layouts. An instrumented macOS build with two isolated local clients, a loopback broker and simulated worker outcomes confirmed three 434 px cards, three successful sound completions and three matching task conversations after clicks. The successful run was archived before the click. No executor duplicates. Packaged release checks remain open.

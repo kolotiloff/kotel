@@ -103,8 +103,9 @@ async function run(browser, native) {
 
     const report={kind:'report',task_id:'game-3',state:'done',title:'Звуки меню',agent:'codex',
       remote_peer:'pc2',remote_name:'ПК-2',ran_model:'gpt-6.2-sol[effort=high]',active_duration_ms:125000};
+    const longTitle='Подготовка сборки и проверка совместимости с предыдущей версией приложения';
     history.push({...report,seq:6},
-      {seq:7,kind:'failed',task_id:'game-4',agent:'claude',state:'failed',title:'Подготовка сборки и проверка совместимости с предыдущей версией приложения'},
+      {seq:7,kind:'failed',task_id:'game-4',agent:'claude',state:'failed',title:longTitle},
       {seq:8,kind:'question',task_id:'game-2',agent:'codex',title:'Проверка навигации',remote_peer:'pc1'});
     unavailable = true;
     await poll();
@@ -131,11 +132,24 @@ async function run(browser, native) {
       await page.setViewportSize({...viewport,width});
       const boxes=await page.locator('.am-notices :is(.am-notice,.am-toast):visible').evaluateAll(nodes=>nodes.map(node=>{
         const {left,right,width}=node.getBoundingClientRect();
-        return {left,right,width,overflow:node.scrollWidth>node.clientWidth};
+        const icon=node.querySelector('.am-notice-icon');
+        const before=icon.getBoundingClientRect().left-left-node.clientLeft;
+        const after=icon.nextElementSibling.getBoundingClientRect().left-icon.getBoundingClientRect().right;
+        return {left,right,width,before,after,overflow:node.scrollWidth>node.clientWidth};
       }));
       assert.equal(boxes.length,4);
       assert.ok(boxes.every(b=>b.left>0&&b.right<width&&b.width===boxes[0].width&&!b.overflow),JSON.stringify(boxes));
-      if(width===viewport.width)assert.ok(boxes[0].width>=400);
+      assert.ok(boxes.every(b=>b.before>0&&b.before===b.after),JSON.stringify(boxes));
+      const expectedWidth=await page.locator('#notices').evaluate(n=>{
+        const style=getComputedStyle(n);
+        return Math.min(27*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.insetInlineEnd));
+      });
+      assert.equal(boxes[0].width,expectedWidth);
+      const title=cards.nth(1).locator('.am-notice-title');
+      assert.equal(await title.getAttribute('title'),'Игра, '+longTitle);
+      assert.ok(await title.evaluate(n=>n.scrollWidth>n.clientWidth&&n.clientWidth===n.parentElement.clientWidth&&
+        getComputedStyle(n).textOverflow==='ellipsis'&&n.scrollHeight===n.clientHeight),'long titles use the full row');
+      assert.equal((await title.boundingBox()).height,(await success.locator('.am-notice-title').boundingBox()).height);
     }
     await page.setViewportSize(viewport);
     await page.evaluate(()=>window.__kotelLocalAPI.showNotice(null));

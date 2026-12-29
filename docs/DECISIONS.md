@@ -3030,4 +3030,4 @@ Render cards from the same project cursor as the three task sounds. Include task
 
 ## D-683 — Align right-side notices and chat navigation (T-581, T-579)
 
-Size the notification stack once so mixed cards keep both edges stable as they arrive and disappear. Limit the width to the available window space and allow a second line for task titles. In the floating chat, keep a shared text inset from the title through every room. Extend row backgrounds into the side padding to preserve space for unread counts.
+Size the notification stack once so mixed cards keep both edges stable as they arrive and disappear. Cap the width at 27em and respect the window insets. Use a single full-width line for the task title to keep the cards at the same height. Preserve the full name on hover and leave equal gaps on each side of the status icon. In the floating chat, keep a shared text inset from the title through every room. Extend row backgrounds into the side padding to preserve space for unread counts.
