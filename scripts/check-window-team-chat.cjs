@@ -868,6 +868,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         Math.abs(r.right-panel.getBoundingClientRect().right+panel.clientLeft)<1 &&
         document.elementFromPoint(r.right-2,r.y+r.height/2)===n;
     }),'long history exposes its scrollbar at the panel edge');
+    const latestButton=chat.getByRole('button',{name:'К последним сообщениям'});
+    assert.ok(await latestButton.evaluate(b=>{
+      const rect=b.getBoundingClientRect(),thread=b.parentElement;
+      return b.querySelector('svg').outerHTML===document.querySelector('#to-bottom svg').outerHTML &&
+        rect.width===rect.height && rect.top>=thread.querySelector('.am-team-feed').getBoundingClientRect().bottom &&
+        rect.bottom<=thread.querySelector('.am-team-composer').getBoundingClientRect().top;
+    }),'the compact task arrow sits between the conversation and composer');
     if(process.env.CHAT_CAPTURE)await chat.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-scrollbar.png')});
     const edge=async down=>feed.evaluate((n,down)=>{
       n.scrollTop=down?n.scrollHeight:0;
@@ -899,6 +906,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     // history must stay unavailable until the new page arrives.
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+0');
     assert.equal(cursor,10000);
+    await latestButton.waitFor({state:'hidden'});
+    const fetchedPages=pages.length;
+    await feed.evaluate(n=>{n.scrollTop-=180;});
+    await latestButton.click();
+    await latestButton.waitFor({state:'hidden'});
+    assert.equal(pages.length,fetchedPages,'returning to loaded messages requires no fetch');
     extra.at(-1).audience='changed';
     let releaseChanged;
     changedHistory=new Promise(resolve=>{releaseChanged=resolve;});

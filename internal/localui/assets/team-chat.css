@@ -117,7 +117,7 @@
 #am-concept .am-team-page{display:grid;place-items:center}
 #am-concept .am-team-page > *{grid-area:1/1}
 #am-concept .am-team-page button:disabled{visibility:hidden}
-#am-concept .am-team-jump{align-self:center;flex:none}
+#am-concept .am-team-jump{position:static;transform:none;align-self:center;justify-content:center;flex:none;width:var(--am-control);padding:0}
 #am-concept .am-team-feed article{
   overflow-wrap:anywhere;white-space:pre-wrap;border:1px solid var(--am-line);border-radius:var(--am-radius-l);
   width:fit-content;max-width:90%;padding:var(--am-space-3);background:var(--am-panel)

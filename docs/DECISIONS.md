@@ -3094,4 +3094,4 @@ Use the same eight-second policy for timed cards, including server connection tr
 
 ## D-699 · 2026-12-29 · Floating chat bounds (T-596)
 
-Center the chat until the user positions it. Use the full workspace as its movement boundary. Reserve the rightmost scroll track for messages and place the width handle immediately beside it. Keep the keyboard focus indicator on each resize handle.
+Center the chat until the user positions it. Use the full workspace as its movement boundary. Reserve the rightmost scroll track for messages and place the width handle immediately beside it. Keep the keyboard focus indicator on each resize handle. Use the task conversation’s down-arrow control in its own space between the chat history and composer so it cannot cover message text.

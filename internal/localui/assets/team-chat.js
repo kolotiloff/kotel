@@ -114,7 +114,13 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   const divider=separator(tr('Ширина списка чатов'),'am-team-divider');
   const rightEdge=el('div',undefined,'am-team-resize am-team-right');
   const corner=el('div',undefined,'am-team-resize am-team-corner');
-  const jump=button(tr('К последним сообщениям'),()=>pageHistory('latest'),'am-team-jump am-quiet-button');
+  const jump=button('',()=>{
+    if(newer)pageHistory('latest');
+    else feed.scrollTo({top:feed.scrollHeight,behavior:'smooth'});
+  },'am-to-bottom am-team-jump');
+  jump.title=tr('К последним сообщениям');
+  jump.setAttribute('aria-label',jump.title);
+  jump.append($('to-bottom').querySelector('svg').cloneNode(true));
   jump.hidden=true;
   const typing=el('div',undefined,'am-team-typing am-small am-muted');
   typing.setAttribute('role','status');typing.hidden=true;
@@ -377,6 +383,9 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   }
   function visible(){return !thread.inert&&!drawer.hidden&&!document.hidden&&document.hasFocus()&&!root.querySelector('dialog[open]');}
   function atBottom(){return !newer&&feed.scrollTop+feed.clientHeight>=feed.scrollHeight-8;}
+  function updateJump(){
+    jump.hidden=!newer&&(!feed.clientHeight||atBottom());
+  }
   const request=async q=>(await postAPI('/api/team-chat',q,10000)).result;
   const current=()=>view?.rooms?.find(r=>r.id===room&&!r.invited);
   let typingUntil=0,typingReset;
@@ -1141,10 +1150,10 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         if(cached.nodes){
           feed.replaceChildren(...cached.nodes);
           scrollSignature=cached.scrollSignature;
-          jump.hidden=!newer;
         }
         paint();
         feed.scrollTop=cached.top??feed.scrollHeight;
+        updateJump();
         if(!opening&&!offline&&!target.unread&&!cached.outbox?.length){
           // Supersede any previous room response without pushing back the
           // periodic sync deadline on each switch.
@@ -1270,7 +1279,6 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=items===posts?key:'';
     watch.disconnect();feed.replaceChildren();
-    jump.hidden=!newer;
     if(more)feed.append(pageButton('older',tr('Ранее')));
     if(!items.length&&!out.length)feed.append(hint(!view.local&&current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
     let day='';
@@ -1351,6 +1359,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         setTimeout(()=>target.classList.remove('highlight'),2400);
       }else focusSeq=0;
     }else if(bottom)feed.scrollTop=feed.scrollHeight;
+    updateJump();
   }
   function pageButton(direction,label){
     const row=el('div',undefined,'am-team-page');
@@ -1456,7 +1465,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     }).catch(()=>{if(id===room)lastRead=0;});
   }
   feed.addEventListener('scroll',()=>{
-    checkEdge();clearTimeout(readTimer);readTimer=setTimeout(markRead,200);
+    updateJump();checkEdge();clearTimeout(readTimer);readTimer=setTimeout(markRead,200);
   },{passive:true});
   window.addEventListener('focus',markRead);
   document.addEventListener('visibilitychange',()=>{

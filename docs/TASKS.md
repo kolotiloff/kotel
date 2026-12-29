@@ -1,6 +1,6 @@
 # Tasks
 
-**T-596 — Floating chat placement and scrolling.** Implemented initial centering, full-window movement, local position persistence, transparent resize handles and an edge-aligned message scrollbar.
+**T-596 — Floating chat placement and scrolling.** Implemented initial centering, full-window movement, local position persistence, transparent resize handles, an edge-aligned message scrollbar and the task chat’s down-arrow button.
 
 **T-595 signed update verification** · Verify the existing 1.0.60 draft using the build-specific macOS offline expectation. The queue, preferences and enrolled device survived the isolated signed 1.0.59 to 1.0.60 check.
 
