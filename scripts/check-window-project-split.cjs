@@ -1932,7 +1932,7 @@ if (require.main === module) (async()=>{
       const [screenX,screenY]=await topLeft(general);
       assert.deepEqual(firstContent,[screenX+16,screenY+16]);
       const sectionHeadings=settingsDialog.locator('.am-settings-views h2');
-      assert.equal(await sectionHeadings.count(),10);
+      assert.equal(await sectionHeadings.count(),11);
       assert(await sectionHeadings.evaluateAll(nodes=>nodes.every(node=>
         getComputedStyle(node).position==='absolute'&&getComputedStyle(node).clipPath==='inset(50%)')));
       for(const tab of ['voice','speech','notifications','permissions','datasets','settings']){
