@@ -5627,7 +5627,9 @@ window.kotelWindowReady=(async () => {
     const shared=sameProject?sharedSelection():null;
     const pending=(!sameProject&&!task)||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
     const failed=chatOpenFailure?.scope===windowWatchScope()?chatOpenFailure:null;
-    thread.classList.toggle('am-archive-thread',!pending&&isArchiveTask(task||shared?.t));
+    // A completed task can stay in the sidebar while showing a short final history page.
+    const completedConversation=task && finishedStates.includes(feed.task.state);
+    thread.classList.toggle('am-archive-thread',!pending&&(completedConversation||isArchiveTask(task||shared?.t)));
     thread.setAttribute('aria-busy',String(pending&&!failed));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     composerDictation?.sync();
@@ -13656,6 +13658,19 @@ window.kotelWindowReady=(async () => {
     layoutChatFooter(true);
     chat.scrollTop=chat.thread.scrollTop;
   }
+  // Image decoding can grow the transcript without resizing its scroll container.
+  // Follow that change only when the reader was already at the latest message.
+  let pictureLayoutFrame=0;
+  function pictureLayoutChanged(event){
+    if(!event.target.matches('img')||pictureLayoutFrame||!feedPinned)return;
+    const route=historyScrollRoute();
+    pictureLayoutFrame=requestAnimationFrame(()=>{
+      pictureLayoutFrame=0;
+      if(feedPinned && route===historyScrollRoute() && chatHasLayout())layoutChatFooter(true);
+    });
+  }
+  taskThread.addEventListener('load',pictureLayoutChanged,true);
+  taskThread.addEventListener('error',pictureLayoutChanged,true);
   const chatSizeObserver=new ResizeObserver(()=>requestAnimationFrame(()=>{
     updateNoticeTooltips();
     layoutMissingFilePaths();

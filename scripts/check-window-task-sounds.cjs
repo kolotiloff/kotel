@@ -11,7 +11,9 @@ async function run(browser, native) {
   page.setDefaultTimeout(12000);
   const origin = 'http://127.0.0.1:17840';
   const errors = [], reads = [], history = [{seq:5,kind:'report'}], preferences = {};
-  let unavailable = false;
+  const shortReport=native==='windows';
+  let unavailable = false, releasePictures;
+  const pictureGate=new Promise(resolve=>{releasePictures=resolve;});
   page.on('pageerror', error => errors.push(error.message));
   await context.addInitScript(native => {
     window.played = [];
@@ -55,6 +57,10 @@ async function run(browser, native) {
       Object.assign(preferences,route.request().postDataJSON());
       return route.fulfill({json:{ok:true}});
     }
+    if(p==='/api/task-image'){
+      await pictureGate;
+      return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160"><rect width="100%" height="100%" fill="gray"/></svg>'});
+    }
     if (p.startsWith('/api/')) {
       const value = reply(url, url.searchParams.get('project') || 'game', projects);
       if (p === '/api/window') {
@@ -62,9 +68,11 @@ async function run(browser, native) {
         value.tasks = value.tasks.filter(t => t.id !== 'game-3');
       }
       if (p === '/api/task' && value.task.id === 'game-3') {
-        value.task = {...value.task, archived:true};
-        for(let i=0;i<60;i++)value.items.push({kind:'note',author:'owner',text:'Подробности шага '+i,at:value.task.finished_at});
-        value.items.push({kind:'report',author:'worker',verified:true,at:value.task.finished_at,text:'Архивный отчёт воркера'});
+        value.task = {...value.task, archived:!shortReport,keep_open:shortReport};
+        if(shortReport){value.items=[];value.history_before='older';}
+        value.history_version="archive-page";value.owner_thread=false;
+        for(let i=0;i<(shortReport?0:60);i++)value.items.push({kind:'note',author:'owner',text:'Подробности шага '+i,at:value.task.finished_at});
+        value.items.push({kind:'report',author:'worker',verified:true,at:value.task.finished_at,text:'Архивный отчёт воркера',images:[1,2,3].map(i=>({id:'screenshot-'+i,name:'Снимок '+i}))});
       }
       return route.fulfill({json:value});
     }
@@ -197,10 +205,32 @@ async function run(browser, native) {
       const n=document.querySelector('#thread');
       return n.scrollHeight>n.clientHeight && Math.abs(n.scrollHeight-n.clientHeight-n.scrollTop)<2;
     });
-    await atEnd();
+    if(!shortReport)await atEnd();
+    const status=thread.getByText('Отчёт отправлен координатору',{exact:true}).last();
+    await status.waitFor();
+    if(!native){
+      await thread.evaluate(n=>{n.scrollTop=100;});
+      await page.locator('#to-bottom').waitFor();
+    }
+    releasePictures();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#thread .am-picture')].filter(n=>n.naturalWidth===3840).length===3);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    if(!native){
+      assert.equal(await thread.evaluate(n=>n.scrollTop),100,'late screenshots preserve the reading position');
+      await page.evaluate(()=>window.kotelOpenNotification('game','game-3'));
+      await atEnd();
+    }
+    const statusBottom=await status.evaluate(n=>n.getBoundingClientRect().bottom);
+    const inputTop=await page.locator('#compose .am-compose-field').evaluate(n=>n.getBoundingClientRect().top);
+    assert.ok(inputTop-statusBottom>=0&&inputTop-statusBottom<80,JSON.stringify({inputTop,statusBottom}));
+    if(!shortReport)await atEnd();
+    if(shortReport&&process.env.NOTICE_CAPTURE){
+      console.log('Completed report gap: '+(inputTop-statusBottom)+' CSS pixels');
+      await page.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-opened-report.png')});
+    }
     await thread.evaluate(n=>{n.scrollTop=100;});
     await page.evaluate(()=>window.kotelOpenNotification('game','game-3'));
-    await atEnd();
+    if(!shortReport)await atEnd();
     assert.equal(await success.count(),0);
     await page.locator('#settings-open').click();
     await page.locator('#settings-dialog .am-settings-nav [data-tab=notifications]').click();

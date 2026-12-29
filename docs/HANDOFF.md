@@ -8,7 +8,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**T-591** · The release candidate includes upper-right notification cards with equal top and right gaps. Opening a task outcome explicitly reveals the latest report even in an existing tab.
+**T-591** · The release candidate includes upper-right notification cards with equal top and right gaps. Opening a task outcome explicitly reveals the latest report even in an existing tab. Short completed reports align above the composer. Loading pictures keeps a pinned transcript at its end.
 
 **T-590** · Include coordinator self-updates on macOS with T-586–589 in 1.0.60 (361). Verify the PR revision and signed installations on all five targets.
 

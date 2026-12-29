@@ -15,7 +15,7 @@ How to use it:
 
 ## Now
 
-**T-591 — Align outcome notices to the right below the title bar** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Use compact neutral cards with outcome icons with task-row insets and short outcome labels in the global stack.
+**T-591 — Align outcome notices to the right below the title bar** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Use compact neutral cards with outcome icons, task-row insets and short outcome labels. A notification opens the final report above the composer, including delayed screenshots.
 
 **T-590 — Let coordinators update their own Mac** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Queue a signed self-update through the same supervisor that downloads for a remote Mac. Keep the desktop app open for installation.
 

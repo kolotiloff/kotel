@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-591 — Align short reports after a notification click
+
+Reproduced the empty space below a completed report with three delayed screenshots. Verified short retained and long archived histories in WebKit and Chromium, including the distance from the final status to the composer after all three images decoded.
+
 ## 2026-12-29 — T-593 — Cursor audit
 
 Checked the desktop task and file tabs, task rows, computer and model sort handles, floating chat header, image viewer and resize grips. Clickable rows and tabs use pointer. Explicit drag sources release their grabbing state on drop or dragend.
