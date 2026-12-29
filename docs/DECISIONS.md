@@ -3090,4 +3090,4 @@ Every member measures its own disk. The gateway holds the shared policy, optiona
 
 ## D-698 · 2026-12-29 · Show the notification dismissal deadline (T-595)
 
-Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Show time until dismissal beside the close control. Pause dismissal for pointer hover and keyboard focus. Show a countdown only for notices that have a deadline.
+Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Fill a two-pixel strip along the rounded bottom edge until dismissal. Pause dismissal for pointer hover and keyboard focus. Show the strip only for notices that have a deadline.

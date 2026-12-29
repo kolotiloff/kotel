@@ -138,12 +138,9 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     const roster=document.getElementById('storage-roster');
     if(!view.network)selected=view.self;
     const d=view.devices.find(device=>device.id===selected);
-    scope.closest('.am-card').hidden=!view.network;
+    document.getElementById('storage-scope-row').hidden=!view.network;
     scope.replaceChildren(new Option(tr('Моя сеть'),''));
-    for(const device of view.devices){
-      const role=device.id===view.host&&view.network?tr('Шлюз'):device.id===view.self&&view.network?tr('Этот компьютер'):'';
-      scope.add(new Option(device.name+(role?' — '+role:''),device.id));
-    }
+    for(const device of view.devices)scope.add(new Option(device.name,device.id));
     scope.disabled=false;scope.value=d?.id||'';syncSelects();
     roster.hidden=!!d;
     for(const d of view.devices){
@@ -151,7 +148,6 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       const open=async()=>{await selectScope(d.id);picker.focus({preventScroll:true});};
       const name=button(d.name,open);name.className='am-storage-name';
       const first=el('td');first.append(name);
-      if(view.network&&d.id===view.host)first.append(el('small',tr('Шлюз'),'am-small am-muted'));
       entry.append(first);entry.onclick=event=>{if(!event.target.closest('button'))open();};
       if(d.report){
         entry.append(el('td',size(d.report.total)),el('td',size(d.report.free)));
@@ -163,11 +159,13 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     if(!d){selected='';details.append(rules());return;}
     const summary=el('section',undefined,'am-card');
     const head=el('div',undefined,'am-card-head');
-    head.append(el('h3',view.network?tr('Использование диска'):tr('Этот компьютер'),'am-settings-card-title'));
+    head.append(el('h3',tr('Последний замер'),'am-settings-card-title'));
     summary.append(head);details.append(summary);
     if(d.report){
       const r=d.report;
-      summary.append(el('p',tr('Последний замер')+' '+new Date(r.measured).toLocaleString(language),'am-small am-muted'));
+      const measured=new Date(r.measured);
+      const stamp=el('time',measured.toLocaleString(language,{dateStyle:'short',timeStyle:'short'}),'am-small am-muted');
+      stamp.dateTime=r.measured;stamp.title=measured.toLocaleString(language);head.append(stamp);
       const p=view.rules.overrides[d.id]||view.rules.default;
       if(r.free<p.reserve_mib*1048576||r.total>p.limit_mib*1048576)summary.append(el('p',tr('Достигнут лимит хранения или резерв свободного места.'),'am-warn-text'));
       for(const [label,n] of [[tr('Занято Котлом'),r.total],[tr('Свободно на диске'),r.free],[tr('Базы данных'),r.databases],[tr('Из них база шлюза'),r.gateway_bytes],[tr('Изображения задач в базах'),r.images],[tr('Изображения общего чата на шлюзе'),r.chat_bytes],[tr('Пакеты обновлений'),r.packages]]){

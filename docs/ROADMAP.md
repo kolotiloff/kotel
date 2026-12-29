@@ -1,6 +1,6 @@
 # Kotel roadmap
 
-**T-595 review** · Storage scope and immediate saves verified. Select the final notification timeout indicator before releasing.
+**T-595 review** · Verified the compact storage scope, immediate saves and the approved lower-edge notification timer. Proceed to combined release checks.
 
 **T-595** · Include the reviewed storage layout and separate notification countdown in the combined release.
 

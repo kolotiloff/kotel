@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-595 — Compact storage selection and notification timer
+
+Moved storage scope selection above the measurement card. The selector shows plain device names. The device card places the measurement timestamp next to its heading. Replaced the seconds below the notification close control with a thin strip that fills along the curved bottom border. Both browser engines passed scope selection, autosave, the cleanup confirmation and timed notification checks.
+
 ## 2026-12-29 — T-595 — Storage scope and immediate changes
 
 Verified the scope picker inside the Settings dialog in both browser engines. Toggles persist on click and numeric fields persist on blur or Enter. Show the gateway role beside the device name. Corrected the transfer roster layout and the notification inset assertion. Local benchmark and server transfer checks passed in both engines.

@@ -42,6 +42,8 @@ async function run(){
   await page.locator('.am-settings-nav [data-tab=storage]').click();
   const device=page.locator('.am-storage-device').filter({hasText:host.name}).first();
   await device.waitFor();
+  const scopeRow=page.locator('#storage-scope-row');
+  assert.equal(await scopeRow.evaluate(row=>row.closest('.am-card')===null),true);
   const capture=async name=>{
    if(process.env.SCREENSHOT_DIR){
     await page.mouse.move(1,1);
@@ -66,6 +68,10 @@ async function run(){
   await capture('storage-network');
   await device.click();
   assert.equal(await page.locator('#storage-scope').inputValue(),host.id);
+  assert.equal(await page.locator('#storage-scope option:checked').innerText(),host.name);
+  const lastMeasure=page.locator('#storage-details .am-card-head').first();
+  assert.equal(await lastMeasure.getByRole('heading').innerText(),'Последний замер');
+  assert.equal(await lastMeasure.locator('time').getAttribute('datetime'),host.report.measured);
   const settings=page.locator('#storage-details .am-storage-rules');
   await capture('storage-usage');
   await settings.scrollIntoViewIfNeeded();

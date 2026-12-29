@@ -250,14 +250,18 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     tickCountdowns();
   }
   function appendDismiss(card,item,close){
+    card.append(close);
     const expiry=expiries.get(item);
-    if(!expiry){card.append(close);return;}
-    const seconds=Math.max(1,Math.ceil((expiry.until===null?expiry.remaining:expiry.until-performance.now())/1000));
-    const label=el('span',seconds+tr(' с'),'am-small am-muted am-notice-expiry');
-    label.title=tr('До закрытия уведомления');
-    label.setAttribute('aria-hidden','true');
-    const controls=el('div',undefined,'am-notice-dismiss');
-    controls.append(close,label);card.append(controls);
+    if(!expiry)return;
+    const edge=el('span',undefined,'am-notice-expiry');
+    edge.setAttribute('aria-hidden','true');
+    card.append(edge);
+    expiry.animation=edge.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}],{
+      duration:noticeDuration,fill:'both',easing:matchMedia('(prefers-reduced-motion: reduce)').matches?'steps(8)':'linear',
+    });
+    const remaining=expiry.until===null?expiry.remaining:expiry.until-performance.now();
+    if(expiry.until===null)expiry.animation.pause();
+    expiry.animation.currentTime=noticeDuration-Math.max(0,remaining);
   }
   function tickCountdowns(){
     clearTimeout(nextTick);
@@ -268,17 +272,22 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
       const card=$('notices').querySelector(expiry.selector);
       const paused=card?.matches(':hover,:focus-within');
       if(expiry.until!==null)expiry.remaining=Math.max(0,expiry.until-now);
-      if(paused)expiry.until=null;
-      else if(expiry.until===null)expiry.until=now+expiry.remaining;
+      if(paused&&expiry.until!==null){
+        expiry.until=null;
+        if(expiry.animation){
+          expiry.animation.pause();
+          expiry.animation.currentTime=noticeDuration-expiry.remaining;
+        }
+      }else if(!paused&&expiry.until===null){
+        expiry.until=now+expiry.remaining;
+        expiry.animation?.play();
+      }
       if(!paused&&expiry.remaining<=0){
         expiries.delete(item);
         due.push(expiry.dismiss);
         continue;
       }
-      const label=card?.querySelector('.am-notice-expiry');
-      const text=Math.max(1,Math.ceil(expiry.remaining/1000))+tr(' с');
-      if(label&&label.textContent!==text)label.textContent=text;
-      if(!paused)delay=Math.min(delay,expiry.remaining%1000||1000);
+      if(!paused)delay=Math.min(delay,expiry.remaining);
     }
     if(Number.isFinite(delay))nextTick=setTimeout(tickCountdowns,Math.max(1,Math.ceil(delay)));
     due.forEach(dismiss=>dismiss());
