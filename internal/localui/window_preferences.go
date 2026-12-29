@@ -127,7 +127,7 @@ func validWindowSetting(key, value string) bool {
 			return true
 		}
 		fallthrough
-	case "kotel-task-panes", "kotel-conversation-audio":
+	case "kotel-task-panes", "kotel-conversation-audio", "kotel-chat-position":
 		return value == "" || json.Valid([]byte(value))
 	case "kotel-active-pane", "kotel-limits-computer", "kotel-sidebar-group", "messenger-notice-dismissal",
 		"messenger-stats-sort", "messenger-stats-agent", "messenger-stats-period",

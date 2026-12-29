@@ -135,34 +135,46 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   const workspace=root.querySelector('.am-window');
   workspace.append(drawer);
   // Keep the same room, draft, scroll position and single notification loop.
-  const overlayInset=parseFloat(getComputedStyle(root).getPropertyValue('--am-overlay-inset'));
-  let right=overlayInset,down=overlayInset,drag;
+  const positionKey='kotel-chat-position';
+  let origin,left=0,down=0,drag;
   const minListWidth=152;
   let floatWidth,floatHeight,listWidth=184;
-  function place(x=right,y=down){
+  function place(x=origin?.x,y=origin?.y){
     if(drawer.hidden)return;
-    const maxX=workspace.clientWidth-drawer.offsetWidth;
-    const maxY=workspace.clientHeight-drawer.offsetHeight-drawer.offsetTop;
-    right=Math.max(0,Math.min(x,maxX));
-    down=Math.max(0,Math.min(y,maxY));
-    drawer.style.transform='translate('+-right+'px,'+down+'px)';
+    const maxX=Math.max(0,workspace.clientWidth-drawer.offsetWidth);
+    const maxY=Math.max(0,workspace.clientHeight-drawer.offsetHeight);
+    left=Math.max(0,Math.min(x??maxX/2,maxX));
+    down=Math.max(0,Math.min(y??maxY/2,maxY));
+    drawer.style.transform='translate('+left+'px,'+down+'px)';
+  }
+  function moveTo(x,y){
+    place(x,y);
+    origin={x:left,y:down};
+  }
+  function savePosition(){
+    if(origin)remember(positionKey,JSON.stringify({x:left,y:down}));
+    drawer.dispatchEvent(new Event('chatmove'));
   }
   head.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary||e.target.closest('button'))return;
-    drag={x:right+e.clientX,y:down-e.clientY};
+    drag={x:e.clientX-left,y:e.clientY-down};
     head.setPointerCapture(e.pointerId);
     head.classList.add('am-dragging');
     e.preventDefault();
   };
   head.onpointermove=e=>{
-    if(drag&&head.hasPointerCapture(e.pointerId))place(drag.x-e.clientX,drag.y+e.clientY);
+    if(!drag||!head.hasPointerCapture(e.pointerId))return;
+    moveTo(e.clientX-drag.x,e.clientY-drag.y);
   };
-  const moved=()=>drawer.dispatchEvent(new Event('chatmove'));
-  head.onlostpointercapture=()=>{drag=null;head.classList.remove('am-dragging');moved();};
+  head.onlostpointercapture=()=>{drag=null;head.classList.remove('am-dragging');savePosition();};
   head.onkeydown=e=>{
     if(e.target!==head)return;
-    const delta={ArrowLeft:[16,0],ArrowRight:[-16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
-    if(delta){e.preventDefault();place(right+delta[0],down+delta[1]);moved();}
+    const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
+    if(delta){
+      e.preventDefault();
+      moveTo(left+delta[0],down+delta[1]);
+      savePosition();
+    }
   };
   function range(grip,value,min,max){
     const actual=Math.min(max,Math.max(min,value));
@@ -177,7 +189,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     const w=range(handle,floatWidth??defaultWidth,300,max);
     drawer.style.width=w+'px';
     if(!drawer.hidden){
-      const available=workspace.clientHeight-drawer.offsetTop;
+      const available=workspace.clientHeight;
       const height=range(bottomEdge,floatHeight??Math.min(600,available-48),320,available);
       drawer.style.setProperty('--am-chat-height',height+'px');
     }
@@ -198,21 +210,22 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   function resizeFrom(grip){
     const width=drawer.offsetWidth,height=drawer.offsetHeight;
     const rail=Number(divider.getAttribute('aria-valuenow'));
-    const x=right,y=down;
+    const x=left,y=down;
     return (dx,dy)=>{
       const bottom=atBottom();
       if(grip===divider){
         listWidth=Math.max(minListWidth,Math.min(width-340,rail+dx));
       }else{
+        origin={x,y};
         if(grip===handle){
-          floatWidth=Math.max(300,Math.min(workspace.clientWidth-x,width-dx));
+          floatWidth=Math.max(300,Math.min(x+width,width-dx));
+          origin.x=x+width-floatWidth;
         }
         if(grip===rightEdge||grip===corner){
-          floatWidth=Math.max(300,Math.min(width+x,width+dx));
-          right=x+width-floatWidth;
+          floatWidth=Math.max(300,Math.min(workspace.clientWidth-x,width+dx));
         }
         if(grip===bottomEdge||grip===corner){
-          floatHeight=Math.max(320,Math.min(workspace.clientHeight-drawer.offsetTop-y,height+dy));
+          floatHeight=Math.max(320,Math.min(workspace.clientHeight-y,height+dy));
         }
       }
       size();
@@ -227,7 +240,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       grip.onpointermove=move=>{
         if(move.pointerId===e.pointerId)resize(move.clientX-e.clientX,move.clientY-e.clientY);
       };
-      grip.onlostpointercapture=()=>{grip.onpointermove=null;moved();};
+      grip.onlostpointercapture=()=>{grip.onpointermove=null;savePosition();};
       e.preventDefault();
     };
     grip.onkeydown=e=>{
@@ -235,7 +248,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       const dy=e.key==='ArrowDown'?16:e.key==='ArrowUp'?-16:0;
       if(!(grip===bottomEdge?dy:dx))return;
       e.preventDefault();
-      resizeFrom(grip)(dx,dy);
+      resizeFrom(grip)(dx,dy);savePosition();
     };
   }
   const nav=button(label,()=>show('teamchat'),'am-tab');
@@ -703,6 +716,11 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   }
   function open(id=room,seq=0){
     show('tasks');
+    if(origin===undefined){
+      let saved;
+      try{saved=JSON.parse(recall(positionKey)||'null');}catch(_){}
+      origin=Number.isFinite(saved?.x)&&Number.isFinite(saved?.y)?saved:null;
+    }
     drawer.hidden=false;
     trigger.hidden=triggerLabel.hidden;trigger.setAttribute('aria-expanded','true');
     size();

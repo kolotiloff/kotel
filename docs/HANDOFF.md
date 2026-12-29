@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-596** · Chat opens centered on first use and remembers its moved position. The scroll track reaches the right border and resizing has no filled hover strip. Include in the next functional release.
+
 **T-595 signed update verification** · The signed 1.0.60 draft targets 2a12462ccc6c37927e4c17d125db70a1505953fd. Build 360 can download on a remote Mac. Its offline bridge must return the download error and keep 1.0.59. The corrected test passed with the signed draft on an isolated Mac pair. Resume the same draft after checks.
 
 **T-595 follow-up** · A compact scope picker sits above storage measurements. It shows the network or a device name. The latest measurement and its timestamp share one row. Toggles save immediately and numeric fields commit on blur or Enter.

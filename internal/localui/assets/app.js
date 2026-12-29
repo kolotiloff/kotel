@@ -13557,7 +13557,7 @@ window.kotelWindowReady=(async () => {
       if(target.style.getPropertyValue('--am-gutter')!==value)target.style.setProperty('--am-gutter',value);
     }
   });});
-  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-bench-scroll,.am-bench-participants,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
+  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-team-feed,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-bench-scroll,.am-bench-participants,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
   function saveFeedPosition(){
     const recent=recentTaskFeeds.get(feedShown);
     if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&

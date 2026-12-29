@@ -3091,3 +3091,7 @@ Every member measures its own disk. The gateway holds the shared policy, optiona
 ## D-698 · 2026-12-29 · Show the notification dismissal deadline (T-595)
 
 Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Fill a straight two-pixel strip at the bottom until dismissal. The rounded card clips its ends. Pause dismissal for pointer hover and keyboard focus. Show the strip only for notices that have a deadline.
+
+## D-699 · 2026-12-29 · Floating chat bounds (T-596)
+
+Center the chat until the user positions it. Use the full workspace as its movement boundary. Reserve the rightmost scroll track for messages and place the width handle immediately beside it. Keep the keyboard focus indicator on each resize handle.

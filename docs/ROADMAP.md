@@ -1,5 +1,7 @@
 # Kotel roadmap
 
+**T-596** · Include the floating chat placement, resize and scrollbar fixes in the next functional update.
+
 **T-595 signed update verification** · Resume the existing signed 1.0.60 draft after the release test correction. The application revision stays at 2a12462c.
 
 **T-595 review** · Verified the compact storage scope, immediate saves and settings card headings and the straight lower-edge notification timer. Proceed to combined release checks.
