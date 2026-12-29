@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({openTaskNotification,syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotification,syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -10,6 +10,7 @@ window.initTeamChat=function({openTaskNotification,syncDictation,finishDictation
   const hint=text=>el('p',text,'am-small am-muted');
   const label=tr('Чат');
   const trigger=iconButton(label,paths,false,()=>{
+    if(!drawer.hidden){close();return;}
     // A badge may refer to a different project than the last open tab.
     let newest;
     for(const r of view?.rooms||[]){
@@ -17,14 +18,29 @@ window.initTeamChat=function({openTaskNotification,syncDictation,finishDictation
     }
     open(newest?.id,newest?.unread===1?newest.latest.seq:0);
   });
-  trigger.id='team-chat-open';trigger.classList.add('am-chrome-icon');
+  trigger.id='team-chat-open';
   trigger.setAttribute('aria-controls','team-chat');
   trigger.setAttribute('aria-expanded','false');
-  $('list-toggle').before(trigger);
+  const triggerLabel=el('span',label);trigger.append(triggerLabel);
   const badge=el('span',undefined,'am-team-badge');
   badge.hidden=true;trigger.append(badge);
   const drawer=el('aside',undefined,'am-team-chat');
   drawer.id='team-chat';drawer.hidden=true;drawer.setAttribute('aria-label',label);
+  // Move one control so the badge, focus target and unread-room choice
+  // stay consistent when the sidebar disappears or the window narrows.
+  function placeTrigger(){
+    const side=taskSidebarPreview&&!narrowSidebar.matches&&!root.classList.contains('am-nav-collapsed');
+    trigger.classList.toggle('am-chat-side-entry',side);
+    trigger.classList.toggle('am-quiet-button',side);
+    trigger.classList.toggle('am-icon-btn',!side);
+    trigger.classList.toggle('am-chrome-icon',!side);
+    triggerLabel.hidden=!side;
+    trigger.hidden=!side&&!drawer.hidden;
+    if(side)$('task-new').after(trigger);
+    else $('list-toggle').before(trigger);
+  }
+  placeTrigger();
+  narrowSidebar.addEventListener('change',placeTrigger);
   const head=el('header'),title=el('h3',label),subtitle=el('span',undefined,'am-small am-muted');
   const caption=el('div',undefined,'am-team-caption'),railTitle=el('span',tr('Чаты'),'am-team-rail-title');
   caption.append(title,subtitle);subtitle.hidden=railTitle.hidden=true;
@@ -686,7 +702,7 @@ window.initTeamChat=function({openTaskNotification,syncDictation,finishDictation
   function open(id=room,seq=0){
     show('tasks');
     drawer.hidden=false;
-    trigger.hidden=true;trigger.setAttribute('aria-expanded','true');
+    trigger.hidden=triggerLabel.hidden;trigger.setAttribute('aria-expanded','true');
     size();
     enterRoom(id,seq,true);
     dismiss.focus({preventScroll:true});
@@ -1483,7 +1499,7 @@ window.initTeamChat=function({openTaskNotification,syncDictation,finishDictation
   }
   refresh();
   return {
-    input,
+    input,placeTrigger,
     dictationKey(){
       const r=current();
       if(view?.state!=='active'||!r?.audience||(view.local&&!r.bound))return '';

@@ -2,7 +2,7 @@
 
 [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [T-549](TASKS.md#now) · D-624 · 25 December 2026
 
-**Desktop prototype, T-549 · D-628.** The top-right chat icon opens the human room and shows the unread total. If several rooms with badges enabled have unread posts, the icon opens the room with the most recent activity among them and seeks its first unread post, even when banners are off. Use Settings → Chat for independent badge, banner and message preview switches. The existing notification dismissal preference still applies. Select a banner or its Open button to jump to the message. Opening a conversation does not open a worker task. The read cursor advances through the messages shown in the focused window. Choosing the latest messages advances the cursor to the end. Switching rooms keeps unsent drafts in this window until membership changes or the window closes.
+**Desktop prototype, T-549 · D-628.** The chat entry opens the human room and shows the unread total. If several rooms with badges enabled have unread posts, the icon opens the room with the most recent activity among them and seeks its first unread post, even when banners are off. Use Settings → Chat for independent badge, banner and message preview switches. The existing notification dismissal preference still applies. Select a banner or its Open button to jump to the message. Opening a conversation does not open a worker task. The read cursor advances through the messages shown in the focused window. Choosing the latest messages advances the cursor to the end. Switching rooms keeps unsent drafts in this window until membership changes or the window closes.
 
 **First open (T-556, D-644).** With a team, open Chat to enter the team conversation under the personal network name. Background badge checks do not enroll devices. The first computer can recover an unanswered link request from 1.0.54 when the updated gateway finds no approved profile on that network. If another computer already has the profile, request access in Settings → Chat → My devices. Compare the code on the approved computer before sharing its history. Update the network host and gateway for profile detection. A 1.0.54 gateway only supports fresh enrollment or manual approval.
 
@@ -54,9 +54,11 @@ The room list starts at 184 px and can shrink to 152 px. Only the name truncates
 
 A short connection status appears above cached messages or in the center of the empty conversation. Hover for queue details. Retries keep the list visible and suppress the loading animation until contact returns.
 
-The toolbar icon opens a floating chat over the main window. Drag the header or focus it and use the arrow keys to move the panel. Native task drop zones exclude the visible chat rectangle. Drag either side for width, the bottom edge for height or the bottom right corner for both. In a split view, drag the divider to adjust the left chat list independently. Focus a separator and use the arrow keys for 16-pixel steps.
+**Sidebar entry (T-586, after 1.0.59).** Chat appears directly below New task. The unread count follows its label with a four-pixel gap. A thin divider separates both actions from Projects. A collapsed or narrow sidebar moves the same control to the toolbar beside Archive. The active sidebar row stays in place and can close the panel. In compact mode the toolbar icon hides while the panel is open.
 
-Close (×) returns chat to its toolbar icon with the current unread count. The panel position, sizes and drafts belong to the current desktop window. Reopening restores the last room unless a notification or unread badge selects another one. The panel stays within the available space when the main window shrinks.
+The entry opens a floating chat over the main window. Drag the header or focus it and use the arrow keys to move the panel. Native task drop zones exclude the visible chat rectangle. Drag either side for width, the bottom edge for height or the bottom right corner for both. In a split view, drag the divider to adjust the left chat list independently. Focus a separator and use the arrow keys for 16-pixel steps.
+
+Close (×) returns focus to the chat entry with the current unread count. The panel position, sizes and drafts belong to the current desktop window. Reopening restores the last room unless a notification or unread badge selects another one. The panel stays within the available space when the main window shrinks.
 
 ## Chat opening performance
 

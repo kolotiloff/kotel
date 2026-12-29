@@ -136,6 +136,23 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await badge.innerText(),'+1');
     assert.equal(await menuCount(),1);
     assert.equal(await badge.evaluate(b=>b.parentElement.id),'team-chat-open');
+    const entryButton=page.locator('#team-chat-open');
+    const checkSidebar=async()=>{
+      assert.equal(await entryButton.count(),1);
+      const positions=await entryButton.evaluate(b=>{
+        const plus=document.querySelector('#task-new'),rect=n=>n.getBoundingClientRect();
+        const item=rect(b),task=rect(plus),title=rect(b.querySelector('span'));
+        const project=document.querySelector('.am-project'),divider=rect(project);
+        const style=getComputedStyle(project);
+        const gap=parseFloat(style.getPropertyValue('--am-gap-control'));
+        return {after:plus.nextElementSibling===b,under:item.top>=task.bottom,
+          aligned:item.height===task.height&&item.width===task.width&&title.left===rect(plus.querySelector('span')).left,
+          separated:parseFloat(style.borderTopWidth)>0&&parseFloat(style.paddingTop)===gap&&
+            Math.abs(divider.top-item.bottom-gap)<1};
+      });
+      assert.deepEqual(positions,{after:true,under:true,aligned:true,separated:true});
+      assert.equal(await entryButton.locator('span').first().innerText(),'Чат');
+    };
     const checkToolbar=async()=>{
       const spacing=await badge.evaluate(b=>{
         const chat=b.parentElement.getBoundingClientRect(),archive=document.querySelector('#list-toggle').getBoundingClientRect();
@@ -146,11 +163,24 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       assert.equal(spacing.actual,spacing.gap);
       assert(spacing.aligned&&spacing.clear);
     };
+    await checkSidebar();
+    const toggleSidebar=page.locator('#computer-sidebar-toggle');
+    const originalRow=await entryButton.boundingBox();
+    assert(await badge.evaluate(b=>{
+      const r=b.getBoundingClientRect(),row=b.parentElement.getBoundingClientRect();
+      const title=b.previousElementSibling.getBoundingClientRect();
+      const gap=parseFloat(getComputedStyle(b).getPropertyValue('--am-space-1'));
+      return Math.abs(r.left-title.right-gap)<1&&r.right<=row.right&&Math.abs(r.top+r.bottom-row.top-row.bottom)<=1;
+    }));
+    await toggleSidebar.click();
     await checkToolbar();
     assert(await badge.evaluate(b=>{
       const r=b.getBoundingClientRect(),icon=b.parentElement.getBoundingClientRect();
       return r.left>=icon.left&&r.top>=0&&r.right<=window.innerWidth&&r.bottom>icon.top;
     }));
+    await toggleSidebar.click();
+    await checkSidebar();
+    assert.equal(await badge.innerText(),'+1');
     assert.match(await notice.innerText(),/Проверьте сборку/);
     if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-notice.png')});
     latest={...latest,text:'<img src=x>'};
@@ -189,7 +219,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await rail.press('ArrowRight');await rail.press('ArrowRight');
     releaseFirst();
     await chat.locator('[data-seq="1"].highlight').waitFor();
-    assert.equal(await page.locator('#team-chat-open').isVisible(),false);
+    assert.equal(await entryButton.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await entryButton.boundingBox(),originalRow);
+    await toggleSidebar.click();
+    assert.equal(await entryButton.isVisible(),false);
+    await toggleSidebar.click();
+    await checkSidebar();
     const header=chat.getByRole('group',{name:'Перемещать чат стрелками'});
     const shellWidth=()=>page.locator('.am-window > .am-shell').evaluate(n=>n.offsetWidth);
     const fullWidth=await shellWidth();
@@ -272,9 +307,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await channel('studio').waitFor();
     assert.equal(await chat.locator('.am-team-caption').isVisible(),false);
     await page.setViewportSize({width:520,height:600});
+    await page.locator('.am-task-toolbar #team-chat-open[hidden]').waitFor({state:'attached'});
     await chat.locator('.am-team-picker').waitFor({state:'hidden'});
     await page.setViewportSize({width:1260,height:770});
     await channel('studio').waitFor();
+    await page.locator('.am-sidebar #team-chat-open').waitFor();
+    await checkSidebar();
     assert.equal((await chat.boundingBox()).width,smaller.width);
     await resize(divider,230,0);
     await chat.locator('.am-team-picker').waitFor({state:'hidden'});
@@ -597,7 +635,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#settings-close').click();
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
     assert.equal(await page.locator('#team-chat-open').isVisible(),true);
-    await checkToolbar();
+    await checkSidebar();
+    assert.equal(await entryButton.getAttribute('aria-expanded'),'false');
     const beforeBatch=await sounds();
     latest={...latest,seq:4,text:'Скрытый текст'};
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+2');

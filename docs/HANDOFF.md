@@ -4,7 +4,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**29 December 2026 · T-576, D-690.** The owner moved the complete test speedup ahead of release. Compare the full [PR #474](https://github.com/kolotiloff/kotel/pull/474) checks with the previous runs, fix any failures and only then proceed to T-584. Previous macOS capacity cancellations were not test failures. Follow up on T-585 after release.
+**29 December 2026 · T-586, D-691.** The sidebar Chat entry on `feat/t-586-chat-entry` follows the signed 1.0.59 source. Review it for the next update. Dark and light WebKit captures, full chat scenarios on WebKit and Chromium and focused Go checks passed. Preserve the compact toolbar fallback. T-576 passed on [PR #474](https://github.com/kolotiloff/kotel/pull/474) after one macOS retry. Track the Mac chat time report separately as T-587 in the next update. Continue T-585 after review.
 
 **29 December 2026 · T-584, D-689.** The owner approved one public update after green checks. The 1.0.59 (360) candidate on `integration/t-584-release` includes the heads of #469 through #473. Reviewed 38 external tools, the smaller set of 13 project tools available inside Kotel, worker chat, question delivery and wait modes. Local workers get the same chat guidance for active assignments when supported. A browser fixture now waits for the update progress response before reloading. Check the combined source on main before dispatch, then verify the signed update and public channel. Keep live provider profiles and working machines out of release testing.
 

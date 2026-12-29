@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-576 — Speed up and clean up automated checks** · First, before T-584. D-673, D-686 and D-690. Verify the full optimized checks on [PR #474](https://github.com/kolotiloff/kotel/pull/474) and compare job times with previous runs. Preserve required Windows and native coverage.
+**T-586 — Show Chat below New task** · D-691 · `feat/t-586-chat-entry`. Reviewed light and dark screenshots. Keep the count next to the label, a divider above Projects and one compact fallback. WebKit, Chromium and focused Go checks passed. Include in a future update after 1.0.59.
 
 **T-585 — Audit token use across Kotel** · Preliminary measurements recorded. Continue the [audit](ROADMAP.md#token-usage-audit-t-585) after the combined release. Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery.
 
@@ -418,6 +418,8 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
 
 ## Next
 
+**T-587 — Investigate chat timestamps on Mac** · Next update after 1.0.59. Compare the same message's Unix timestamp with the local clock on two clients across time zones, including midnight and a delayed outbox delivery. Check clock skew and the timestamp assigned on acceptance before changing the display. The source of the reported discrepancy is unconfirmed.
+
 These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
 
 
@@ -600,6 +602,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+**T-576 — Speed up and clean up automated checks** · D-673, D-686 and D-690. [PR #474](https://github.com/kolotiloff/kotel/pull/474). Full optimized checks passed. See the [roadmap timings](ROADMAP.md#priority-1-speed-up-automated-checks).
 
 - T-571 — [Link to the website and user guides from GitHub](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-571-website-links), D-668.
 - T-570 — [Deliver coordinator notes between worker steps](https://github.com/kolotiloff/kotel/pull/460), D-667. The paired fixture confirms that a note sent during a 48-second gateway cut is applied once in the original Antigravity run. Live model trials remain deferred.

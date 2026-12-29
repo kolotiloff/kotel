@@ -11570,6 +11570,7 @@ window.kotelWindowReady=(async () => {
       navToggle.setAttribute('aria-controls',sidebar.id);
       const setExpanded=expanded=>{
         root.classList.toggle('am-nav-collapsed',!expanded);
+        teamChat?.placeTrigger();
         navToggle.setAttribute('aria-expanded',String(expanded));
         const label=expanded?tr('Скрыть список компьютеров'):tr('Показать список компьютеров');
         navToggle.title=label;
@@ -12285,7 +12286,7 @@ window.kotelWindowReady=(async () => {
       views.append($(section+'-page'));
     }
     if(!paneHost)teamChat=window.initTeamChat?.({
-      openTaskNotification,
+      taskSidebarPreview,narrowSidebar,openTaskNotification,
       syncDictation:input=>composerDictation?.sync(input),
       finishDictation:input=>composerDictation?.finishFor(input),
       activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});

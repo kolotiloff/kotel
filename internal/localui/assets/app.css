@@ -449,8 +449,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept.am-task-sidebar-preview .am-project .am-label { display:block; color:var(--am-sidebar-text); text-transform:none; letter-spacing:normal; }
 #am-concept.am-task-sidebar-preview :is(.am-project .am-label,.am-queue-header h3,.am-conversation-title) { font-size:var(--am-text-m); font-weight:400; line-height:var(--am-computer-heading-line); }
 #am-concept.am-task-sidebar-preview :is(.am-project,.am-task-filter) .am-select-trigger:not(.am-chrome-icon) { min-height:var(--am-preview-header-control); }
-#am-concept.am-task-sidebar-preview #task-new { width:100%; height:var(--am-preview-header-control); min-height:var(--am-preview-header-control); justify-content:flex-start; padding:var(--am-row-pad-block) var(--am-row-pad-inline); gap:var(--am-gap-control); text-align:start; color:var(--am-sidebar-text); }
-#am-concept.am-task-sidebar-preview #task-new:is(:hover,:focus-visible):not(:disabled) { background:var(--am-list-row-hover); color:var(--am-sidebar-text); }
+#am-concept.am-task-sidebar-preview :is(#task-new,.am-chat-side-entry) { width:100%; height:var(--am-preview-header-control); min-height:var(--am-preview-header-control); justify-content:flex-start; padding:var(--am-row-pad-block) var(--am-row-pad-inline); gap:var(--am-gap-control); text-align:start; color:var(--am-sidebar-text); }
+#am-concept.am-task-sidebar-preview :is(#task-new,.am-chat-side-entry):is(:hover,:focus-visible):not(:disabled) { background:var(--am-list-row-hover); color:var(--am-sidebar-text); }
 #am-concept.am-task-sidebar-preview .am-sidebar :is(.am-machine-name,.am-folder-heading,.am-sidebar-task-title) { color:var(--am-sidebar-text); }
 #am-concept.am-task-sidebar-preview .am-computers { border-block-start:0; padding-block-start:0; }
 #am-concept.am-task-sidebar-preview .am-computers { margin-inline:calc(-1 * var(--am-gap-content)); padding-inline:var(--am-gap-content); }
@@ -1843,7 +1843,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-task-toolbar:has(> .am-pane-toolbar:not([hidden]), > .am-chat-head > .am-pane-strip) { min-block-size:var(--am-caption-height); padding-block:0; padding-inline-start:0; }
 #am-concept .am-task-toolbar > .am-chat-head:has(> .am-pane-strip) { display:flex; align-items:stretch; align-self:stretch; }
 #am-concept [data-split-caption] > .am-task-toolbar { z-index:6; justify-content:flex-end; padding-block:0; pointer-events:none; }
-#am-concept [data-split-caption] > .am-task-toolbar > #list-toggle { pointer-events:auto; }
+#am-concept [data-split-caption] > .am-task-toolbar > :is(#list-toggle,#team-chat-open) { pointer-events:auto; }
 @media (min-width:781px) {
   #am-concept .am-chat-layout[data-split-caption]:not(.am-queue-collapsed,[data-file-active],[data-pane-expanded])::before {
     content:"";

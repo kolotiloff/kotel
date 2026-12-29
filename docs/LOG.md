@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-586 — Show Chat next to New task
+
+Codex moved the existing entry and count to the sidebar with a themed divider above Projects. The compact toolbar fallback reuses the same button. Compared dark and light WebKit screenshots with New task and verified no row movement, 4px badge spacing, balanced 8px divider spacing, collapse and narrow mode. Full team-chat checks passed in WebKit and Chromium. scripts/check.sh passed with five focused tests. Recorded the Mac timestamp report as T-587 for the next update. This branch is separate from the [1.0.59 release](https://github.com/kolotiloff/kotel/actions/runs/52385944795).
+
 ## 2026-12-29 — T-576 — Isolate startup deadlines from parallel race tests
 
 The [first optimized run](https://github.com/kolotiloff/kotel/actions/runs/52368597358) finished stable Linux tests in 8m41s but missed socket readiness and background startup deadlines under load. Run the real cold client before splitting, use independent initialized queues for socket fixtures, and keep deadlines unchanged. WebKit now reloads the API fixture after its snapshot completes. Codex verified both engines (WebKit twice), four failure paths, package coverage and 22 local startup tests through scripts/check.sh. Recheck all hosted results before publishing.

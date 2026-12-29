@@ -1,5 +1,11 @@
-#am-concept #team-chat-open{position:relative;overflow:visible;margin-inline-start:auto;flex:none}
-#am-concept .am-team-badge{
+#am-concept #team-chat-open.am-chrome-icon{position:relative;overflow:visible;margin-inline-start:auto;flex:none}
+#am-concept.am-task-sidebar-preview #team-chat-open.am-chat-side-entry[aria-expanded=true]{background:var(--am-task-selected)}
+#am-concept .am-chat-side-entry[aria-expanded=true] .am-team-badge{display:none}
+#am-concept .am-chat-side-entry + .am-project{
+  margin-block-start:var(--am-space-1);border-block-start:1px solid var(--am-line);padding-block-start:var(--am-gap-control)
+}
+#am-concept .am-chat-side-entry .am-team-badge{margin-inline-start:calc(var(--am-space-1) - var(--am-gap-control))}
+#am-concept .am-chrome-icon .am-team-badge{
   position:absolute;inset-block-start:calc(-1 * var(--am-space-1));inset-inline-end:calc(-1 * var(--am-icon-button-gap));
   min-width:var(--am-space-4);padding-inline:var(--am-space-1);border-radius:var(--am-radius-m);
   background:var(--am-check);color:white;font-size:var(--am-text-xs);line-height:1.35;font-weight:600;pointer-events:none
@@ -78,7 +84,8 @@
   gap:var(--am-gap-content);padding:var(--am-space-3) var(--am-space-2);background:transparent
 }
 #am-concept .am-team-project-info{display:grid;min-width:0;gap:var(--am-gap-line);overflow-wrap:anywhere}
-#am-concept .am-team-unread{
+#am-concept .am-team-unread,
+#am-concept .am-chat-side-entry .am-team-badge{
   flex:none;min-width:var(--am-control-compact);border-radius:var(--am-radius-l);padding-inline:var(--am-space-1);
   line-height:1.55;text-align:center;font-size:var(--am-text-xs);font-variant-numeric:tabular-nums;
   background:color-mix(in srgb,var(--am-check) 22%,var(--am-panel));color:var(--am-text)

@@ -3059,3 +3059,7 @@ The release candidate contains the full change chain for T-576 through T-583. Ch
 ## D-690 — Finish the full test speedup before publication (T-576, T-584)
 
 Reuse only the closed, checkpointed empty queue image in routine tests. Use an exclusive file per test and the real store open path. Keep creation, upgrade and recovery coverage. On hosted jobs, run complementary top-level filters in independent processes for core and supervisor. Keep other packages together. Divide the browser scenarios across two jobs, build cross targets separately and skip only already completed packages in the informational Windows pass. Local default concurrency and all release requirements stay unchanged.
+
+## D-691 — Keep one chat entry beside the main task action (T-586)
+
+Use one control for the sidebar and the compact toolbar fallback. Keep its unread-room selection, label, badge preference and focus behavior. The full row uses the same dimensions as New task and stays highlighted while open. Separate both actions from Projects with the normal theme divider. Ship separately from 1.0.59, which had already started signing preparation.

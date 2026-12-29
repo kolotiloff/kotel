@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**29 December 2026 · T-576 first, T-584 second.** Measure the optimized full suite on [PR #474](https://github.com/kolotiloff/kotel/pull/474) before releasing 1.0.59 (360). Keep every native, race, browser and signing gate. Preserve the receiver upgrade caveat in [remote updates](UPDATES.md#from-another-computer-of-the-network-t-078-d-100-t-155-d-133).
+**29 December 2026 · T-586.** Review [the new Chat entry](TEAM_CHAT.md#floating-chat-layout-t-580) on `feat/t-586-chat-entry` separately from 1.0.59. Keep the sidebar action and its compact fallback together. Investigate the Mac chat time discrepancy (T-587) in the next update. Continue T-585 after the UI review.
 
 - [x] Review the coordinator skill and worker instructions against tool routing, addressed messages and actual waiting behavior.
 - [ ] Verify the integrated GitHub run, five native targets, public tag and signed update channel. Keep live agent acceptance deferred.
@@ -102,7 +102,7 @@ The owner moved the full test speedup ahead of the release. Use hosted job execu
 - [x] Remove race runtime exit sleeps in supervisor child fixtures. Six local tests took 48.32 s vs 98.25 s. Keep the parent race runtime and task timeouts unchanged.
 - [x] Run Chromium and WebKit in parallel on CI. Two local scenarios across both engines took 17.97 s vs 32.14 s. Keep local runs serial by default.
 - [x] Review hosted bottlenecks, split long race and UI groups, reuse empty queues and remove only full-package Windows repeats. Keep required Windows checks.
-- [ ] Compare wall time and intermittent failures before and after each change. Keep pre-release signing and native update gates.
+- [x] [Compare successful execution times](https://github.com/kolotiloff/kotel/actions/runs/52371247602) after T-576. The longer browser group took 6m40s, macOS stable 9m26s, Linux stable 11m18s and Windows 7m43s. These exclude queue time and failed attempts. One mock Codex startup timed out on macOS and passed on retry. Monitor that case and preserve the signed update checks.
 
 ## Start any stage
 
