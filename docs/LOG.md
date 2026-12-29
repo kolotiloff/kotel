@@ -2,6 +2,10 @@
 
 **T-595 signed update verification** · Verified the real 1.0.59 and signed 1.0.60 packages in isolated Mac profiles. Current and historical clients reopened the queue, the preferences and the coordinator. An unreachable download source produced the exact supported-client error on the paired Mac and preserved its installation and enrollment.
 
+## 2026-12-29 — T-585 — Measure repeated chat and wait payloads
+
+Measured worker and coordinator startup and compared inboxes and read acknowledgements with one and six workers after 1.0.60. The roster contributed 9,066 bytes to a 9,810-byte round of six empty inboxes. See the [audit and provider comparison limits](reports/T-585-token-baseline.md).
+
 ## 2026-12-29 — T-595 — Compact storage selection and notification timer
 
 The network roster alignment check now compares the title on the left and the Storage button on the right with the corresponding table cells.

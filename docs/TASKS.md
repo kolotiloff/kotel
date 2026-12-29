@@ -35,7 +35,7 @@ How to use it:
 
 **T-586 — Show Chat below New task** · D-691 · `feat/t-586-chat-entry`. Reviewed light and dark screenshots. Keep the count next to the label, a divider above Projects and one compact fallback. WebKit, Chromium and focused Go checks passed. Include in a future update after 1.0.59.
 
-**T-585 — Audit token use across Kotel** · Preliminary measurements recorded. Continue the [audit](ROADMAP.md#token-usage-audit-t-585) after the combined release. Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery.
+**T-585 — Audit token use across Kotel** · Completed the [one- and six-worker baseline](reports/T-585-token-baseline.md) after 1.0.60. Next compare a compact read receipt and reuse of an unchanged roster. Live provider A/B remains deferred. Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery.
 
 **T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
 
