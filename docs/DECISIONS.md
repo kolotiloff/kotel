@@ -3170,4 +3170,4 @@ A user-initiated refresh creates an identifiable, bounded round on the gateway. 
 
 ## D-718 · 2026-12-30 · Alternate hosted Mac release runner (T-602)
 
-The release dispatcher may select GitHub-hosted `macos-26` for the Mac checks, signing and signed installation when `macos-15` cannot acquire a runner. Keep `macos-15` as the default and preserve the macOS 15 deployment target, the same signing key and the full signed-install matrix.
+Default to GitHub-hosted `macos-26` for the Mac checks, signing and signed installation. Keep `macos-15` selectable as a fallback. Preserve the macOS 15 deployment target, the same signing key and the full signed-install matrix.
