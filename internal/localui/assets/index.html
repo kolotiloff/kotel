@@ -99,11 +99,15 @@
     <h2>Уведомления</h2>
     <div class="am-card">
       <div class="am-setting-row am-field am-inline-setting">
-        <div class="am-access-text"><label for="notice-dismissal">Всплывающие уведомления</label><p class="am-access-note">Уведомления о работе программы над чатом.</p></div>
+        <div class="am-access-text"><label for="notice-dismissal">Всплывающие уведомления</label><p class="am-access-note">Карточки в правом верхнем углу окна Котла.</p></div>
         <select id="notice-dismissal"><option value="manual">Закрывать вручную</option><option value="automatic" data-caption="Автозакрытие">Закрывать автоматически</option><option value="off">Выключены</option></select>
       </div>
     </div>
     <div class="am-card">
+      <div class="am-setting-row">
+        <div class="am-access-text"><p id="task-notices-label" class="am-access-title">Уведомления о задачах</p><p class="am-access-note">Карточки с результатами работы воркеров и вопросами к вам.</p></div>
+        <button id="task-notices" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="task-notices-label"></button>
+      </div>
       <div class="am-setting-row">
         <div class="am-access-text"><p id="task-sounds-label" class="am-access-title">Звуки задач</p><p class="am-access-note">Отчёты и ошибки задач координатора, вопросы к вам.</p></div>
         <button id="task-sounds" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="task-sounds-label"></button>

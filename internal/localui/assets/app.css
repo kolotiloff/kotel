@@ -870,6 +870,11 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept :is(.am-notice-bad,#agent-setup-trust) .am-notice-icon { color:var(--am-bad); }
 #am-concept .am-notice-body { display:flex; flex-direction:column; flex:1; min-width:0; overflow-wrap:anywhere; }
 #am-concept .am-notice-title { font-size:var(--am-text-m); }
+#am-concept .am-notice:has(.am-task-notice) { cursor:pointer; }
+#am-concept .am-task-notice { gap:var(--am-gap-line); }
+#am-concept .am-task-notice .am-notice-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#am-concept .am-task-notice .am-task-agent { font-size:var(--am-text-s); }
+#am-concept .am-task-notice .am-task-agent > :first-child { max-width:42%; }
 #am-concept .am-notice-count { margin-inline-start:var(--am-gap-control); font-variant-numeric:tabular-nums; white-space:nowrap; }
 #am-concept .am-notice-working .am-notice-text { white-space:pre-line; }
 #am-concept .am-notice-action { flex:none; }

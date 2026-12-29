@@ -4,7 +4,7 @@
 // saving transient choices over the owner's settings.
 window.createWindowPreferences=function({paneLocation,postAPI,showError}){
   const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','kotel-limits-computer','messenger-notice-dismissal','kotel-conversation-audio']);
-  const profileKeys=new Set([...nativePreferences,'kotel-chat-badge','kotel-chat-alerts','kotel-chat-preview','kotel-chat-coordinators','kotel-chat-sound','kotel-task-sounds','messenger-theme','messenger-chat-font','messenger-lang',
+  const profileKeys=new Set([...nativePreferences,'kotel-chat-badge','kotel-chat-alerts','kotel-chat-preview','kotel-chat-coordinators','kotel-chat-sound','kotel-task-sounds','kotel-task-notices','messenger-theme','messenger-chat-font','messenger-lang',
     'kotel-sidebar-group','messenger-stats-sort','messenger-stats-agent','messenger-stats-period',
     'messenger-width-nav','messenger-width-nav-split','messenger-width-queue','voice-mode','voice-language',
     'voice-silence','messenger-project','messenger-second-project','messenger-welcome-done']);
@@ -317,6 +317,11 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
       const title=el('span',n.title,'am-notice-title');
       if(n.count)title.append(el('span',n.count,'am-small am-muted am-notice-count'));
       body.append(title);
+      if(n.action?.meta){
+        body.classList.add('am-task-notice');
+        title.title=n.title;
+        body.append(n.action.meta);
+      }
       if(n.text)body.append(el('span',n.text,'am-small am-muted am-notice-text'));
       const close=el('button',undefined,'am-icon-btn am-close-x');close.type='button';
       close.setAttribute('aria-label',tr('Закрыть'));
@@ -338,11 +343,13 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
         body.tabIndex=0;
         body.setAttribute('role','button');
         const open=()=>{closeNotice(n.key);n.action.run();};
-        body.addEventListener('click',open);
+        if(n.action.meta){
+          card.addEventListener('click',event=>{if(!close.contains(event.target))open();});
+        }else body.addEventListener('click',open);
         body.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
       }
       card.append(icon,body);
-      if(n.action){
+      if(n.action?.label){
         const button=el('button',n.action.label,'am-notice-action');
         button.type='button';button.onclick=event=>{if(n.action.temporary)closeNotice(n.key);return n.action.run(event);};card.append(button);
       }

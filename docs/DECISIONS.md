@@ -3023,3 +3023,7 @@ Keep the existing indexed chat tables on the gateway or personal network host. I
 ## D-681 — Wake the existing chat sender on restored connectivity (T-580)
 
 A failed delivery enables a single wake from chat, team or paired network recovery. Keep the existing serial sender, audience checks, operation lookup and fallback timeout. A desktop briefly retries failed initial and active reads at staggered intervals, then backs off on prolonged outages. Successful reads restore event delivery. Closing the panel keeps unread counts current without reading messages.
+
+## D-682 — Use the existing task events for right-side notices (T-581)
+
+Render cards from the same project cursor as the three task sounds. Include task metadata and active run time without fetching transcripts or starting another poll. Keep cards on the initiating computer, skip old events and replace previous cards for the same task. Reuse the normal click target, dismissal limits and archive preferences. Cards default to on, subject to the global pop-up preference. The task sound switch and system notification settings remain independent.

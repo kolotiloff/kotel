@@ -20,9 +20,11 @@
 
 ### Completion visibility (T-581)
 
-The owner finds the muted completion status hard to scan in the active task list. For the next update, preview moving a successfully completed task from the left list into a compact card in the right notification list. Show the project, task title, “Завершено” and elapsed seconds. Clicking anywhere on the card opens the task conversation at the report, including after archival. Preserve the current archive preferences and access to manually archived tasks.
+The existing notification stack and task sounds share one event feed on the initiating computer. The two switches in Notifications control in-window cards and sound independently. The general pop-up setting still applies. Current sidebar placement and archive delays are unchanged.
 
-Compare with a more visible success label in the existing row. Test a burst of completions, resumed tasks and reduced motion. Consider a short entrance animation or a transfer from the sidebar. The final placement and animation are open.
+- [x] Show the project, title, executing computer, agent, model when known and confirmed active duration in a clickable card. Use the existing three cues for coordinator task reports, failures and open questions for the owner.
+- [x] Verify a burst, replacement for the same task, opening an archived report, dismissal, muted cards, sounds alone and silent startup in WebKit and Chromium fixtures.
+- [ ] Verify native delivery and opening an archived conversation in a release candidate.
 
 ### Previous baseline
 

@@ -9559,7 +9559,7 @@ window.kotelWindowReady=(async () => {
   // The recovery poll can be shared across visible chats. Keep watcher
   // events, task feeds and explicit refreshes independent of this one tick.
   function pollWindowViews(){
-    void taskSounds?.poll();
+    void taskNotifications?.poll();
     const due=Date.now()-15000;
     const reads=new Map();
     function snapshot(query){
@@ -9732,13 +9732,13 @@ window.kotelWindowReady=(async () => {
   function tasksWord(n){const a=n%10,b=n%100;if(amLang==='en')return n+(n===1?' task':' tasks');return n+' '+(a===1&&b!==11?'задача':a>=2&&a<=4&&(b<12||b>14)?'задачи':'задач');}
   function tokensWord(n){const a=n%10,b=n%100;if(amLang==='en')return n===1?'token':'tokens';return a===1&&b!==11?'токен':a>=2&&a<=4&&(b<12||b>14)?'токена':'токенов';}
   function tokensFull(n){return n.toLocaleString(amLocale)+' '+tokensWord(n);}
-  function statsDuration(ms){
+  function taskDuration(ms,includeSeconds=false){
     const seconds=Math.floor(ms/1000);
     if(seconds<1)return '<1'+tr(' с');
     if(seconds<60)return seconds+tr(' с');
     const m=Math.floor(seconds/60),h=Math.floor(m/60);
-    if(!h)return m+tr(' мин');
-    return h+tr(' ч')+(m%60?' '+m%60+tr(' мин'):'');
+    const units=h?h+tr(' ч')+(m%60?' '+m%60+tr(' мин'):''):m+tr(' мин');
+    return includeSeconds&&seconds%60?units+' '+seconds%60+tr(' с'):units;
   }
   let statsProject='';
   let statsComputer='';
@@ -10070,7 +10070,7 @@ window.kotelWindowReady=(async () => {
       const duration=el('td','—','am-stats-value am-muted');
       duration.title=tr('Длительность неизвестна');
       if(Number.isFinite(task.duration_ms)){
-        duration.textContent=(task.duration_estimated?'≈ ':'')+statsDuration(task.duration_ms);
+        duration.textContent=(task.duration_estimated?'≈ ':'')+taskDuration(task.duration_ms);
         duration.title=task.duration_estimated?tr('Примерное время от первого действия до завершения задачи'):tr('От первого запуска до завершения');
       }
       const tokens=el('td',task.usage_missing?'—':tokensText(task.tokens),'am-stats-value');
@@ -13031,36 +13031,78 @@ window.kotelWindowReady=(async () => {
     return {cancel,sync,finishFor,submissionState,refreshModels};
   }
   composerDictation=setupComposerDictation();
-  function setupTaskSounds(){
+  function openTaskNotification(name,id,title=tr('Задача')){
+    show('tasks');
+    if(draftOpen)closeTaskDraft();
+    if(paneBoard)switchActivePane({id,title},name);
+    else selectProject(name,id);
+  }
+  if(!paneHost)window.kotelOpenNotification=openTaskNotification;
+
+  function taskNotice(name,event){
+    const {task_id:id,kind,state,active_duration_ms:ms}=event;
+    // An older supervisor only sends sound kinds. Ignore stale results
+    // when the worker has already started another turn.
+    if(!id||kind==='report'&&state!=='done'||kind==='failed'&&state!=='failed')return;
+    const computer=event.remote_peer?computerName(event.remote_peer)||event.remote_name||tr('Нет данных'):computerName('local');
+    const agent=[taskProviderLabel(event),sidebarTaskModel(event,event.model)].filter(Boolean).join(' ');
+    const meta=el('span',undefined,'am-task-agent');
+    meta.append(el('span',computer+','),providerIcon(event.agent),el('span',agent));
+    meta.title=computer+', '+agent;
+    const duration=Number.isFinite(ms)?taskDuration(ms,true):'';
+    const result=kind==='question'?tr('Ждёт моего ответа'):kind==='failed'?tr('Задача не выполнена'):
+      duration?tr('Завершено за {time}').replace('{time}',duration):tr('Завершено');
+    const group='task-event-'+id;
+    addNotice(group+'-'+event.seq,kind==='question'?'warning':kind==='failed'?'bad':'good',
+      projectTitle(name)+', '+event.title,result,
+      {meta,temporary:true,openBody:true,run:()=>openTaskNotification(name,id,event.title)},group);
+  }
+  function setupTaskNotifications(){
     if(paneLocation)return null;
     const macSound=nativeHandlers?.taskSound,winSound=window.amTaskSound;
     const key='kotel-task-sounds',toggle=$('task-sounds');
+    const cardKey='kotel-task-notices',cardToggle=$('task-notices');
+    let cards=recall(cardKey)!=='off',soundGeneration=0;
+    const showCards=()=>cards&&noticeMode!=='off';
     const kinds={report:'success',failed:'error',question:'question'};
     const clips=new Map();
     let enabled=recall(key)!=='off',after=null,pending=false,requestedAt=0,generation=0;
     let leadership,requestingLeadership=false,queue=Promise.resolve();
-    function setEnabled(value){
-      if(enabled!==value){
-        enabled=value;
+    function updatePreferences(){
+      toggle.setAttribute('aria-checked',String(enabled));
+      cardToggle.disabled=noticeMode==='off';
+      cardToggle.setAttribute('aria-checked',String(showCards()));
+      if(!showCards()){
+        for(const notice of $('notice-cards').querySelectorAll('[data-key^="task-event-"]'))closeNotice(notice.dataset.key);
+      }
+      if(!enabled&&!showCards()){
         generation++;
         after=null;
         requestedAt=0;
         leadership?.();
-      }
-      toggle.setAttribute('aria-checked',String(enabled));
-      if(enabled)void poll();
+      }else void poll();
     }
-    toggle.setAttribute('aria-checked',String(enabled));
-    toggle.addEventListener('click',()=>{
-      setEnabled(!enabled);
-      remember(key,enabled?'on':'off');
-    });
+    function setOption(option,on){
+      if(option===key){
+        if(enabled!==on)soundGeneration++;
+        enabled=on;
+      }else cards=on;
+      updatePreferences();
+    }
+    updatePreferences();
+    for(const [button,option] of [[toggle,key],[cardToggle,cardKey]]){
+      button.addEventListener('click',()=>{
+        const on=button.getAttribute('aria-checked')!=='true';
+        setOption(option,on);
+        remember(option,on?'on':'off');
+      });
+    }
     window.addEventListener('storage',event=>{
-      if(event.key===key)setEnabled(event.newValue!=='off');
+      if(event.key===key||event.key===cardKey)setOption(event.key,event.newValue!=='off');
     });
     async function playCues(events,session){
       for(const event of events){
-        if(!enabled||session!==generation)return;
+        if(!enabled||session!==soundGeneration)return;
         const kind=kinds[event.kind];
         if(!kind)continue;
         try{
@@ -13074,7 +13116,7 @@ window.kotelWindowReady=(async () => {
               }).catch(()=>{clips.delete(kind);}));
             }
             const audio=await clips.get(kind);
-            if(!enabled||session!==generation)return;
+            if(!enabled||session!==soundGeneration)return;
             if(audio?.paused){audio.currentTime=0;await audio.play();}
           }
         }catch{ /* Playback availability varies by desktop and browser. */ }
@@ -13082,7 +13124,7 @@ window.kotelWindowReady=(async () => {
       }
     }
     async function poll(){
-      if(!enabled||!online||!view?.task_sounds||!view.projects?.length||pending||Date.now()-requestedAt<4000)return;
+      if((!enabled&&!showCards())||!online||!view?.task_sounds||!view.projects?.length||pending||Date.now()-requestedAt<4000)return;
       if(!macSound&&!winSound&&navigator.locks&&!leadership){
         // Keep one sound player per browser origin even when the owner opens
         // a second main tab. A new player takes its own silent baseline.
@@ -13090,14 +13132,14 @@ window.kotelWindowReady=(async () => {
           requestingLeadership=true;
           const session=generation;
           void navigator.locks.request(key,{ifAvailable:true},async lock=>{
-            if(!lock||!enabled||session!==generation)return;
+            if(!lock||(!enabled&&!showCards())||session!==generation)return;
             await new Promise(resolve=>{leadership=resolve;void poll();});
             leadership=undefined;
           }).catch(()=>{}).finally(()=>{requestingLeadership=false;});
         }
         return;
       }
-      const session=generation,prior=after;
+      const session=generation,soundSession=soundGeneration,prior=after;
       const query=prior?'?'+new URLSearchParams({after:JSON.stringify(prior)}):'';
       requestedAt=Date.now();
       pending=true;
@@ -13108,13 +13150,18 @@ window.kotelWindowReady=(async () => {
         const cues=[];
         for(const [name,value] of Object.entries(result)){
           after[name]=value.through;
-          if(prior?.[name]!=null)cues.push(...(value.events||[]));
+          if(prior?.[name]==null)continue;
+          for(const event of value.events||[]){
+            if(!kinds[event.kind])continue;
+            if(showCards())taskNotice(name,event);
+            if(enabled)cues.push(event);
+          }
         }
-        if(cues.length)queue=queue.catch(()=>{}).then(()=>playCues(cues,session));
+        if(cues.length)queue=queue.catch(()=>{}).then(()=>playCues(cues,soundSession));
       }catch{ /* Keep the last successful cursor for the next local read. */ }
       finally{pending=false;}
     }
-    return {poll,get enabled(){return enabled&&!!view?.task_sounds;}};
+    return {poll,updatePreferences,get enabled(){return enabled&&!!view?.task_sounds;}};
   }
   function setupConversationAudio(){
     const nativeAudio=nativeHandlers?.conversationAudio;
@@ -13329,12 +13376,6 @@ window.kotelWindowReady=(async () => {
         if(playing==='sample')send('stop');
         else if(selected)playSample('sample',selected,selected==='system'?amLang==='en':selected.includes('en_US'));
       });
-      window.kotelOpenNotification=(name,id)=>{
-        show('tasks');
-        if(draftOpen)closeTaskDraft();
-        if(paneBoard)switchActivePane({id,title:tr('Задача')},name);
-        else selectProject(name,id);
-      };
     }
     if(!paneHost||!nativeAudio)send('state');
     function observe(snapshot){
@@ -13350,7 +13391,7 @@ window.kotelWindowReady=(async () => {
         const match=scope=>scope==='all'||scope==='coordinator'&&isCoordinatorChat(t);
         if(match(preferences[kind])){
           send('notify',{id:fingerprint,project:snapshot.project,task:t.id,title:t.title,
-            caption,background:preferences.when!=='always',silent:!!(taskSounds?.enabled&&(kind==='questions'?!t.remote?.from:t.coordinator_task))});
+            caption,background:preferences.when!=='always',silent:!!(taskNotifications?.enabled&&(kind==='questions'?!t.remote?.from:t.coordinator_task))});
         }
         if(!match(preferences.auto))return;
         if(text)play(fingerprint,text,true);
@@ -13374,13 +13415,13 @@ window.kotelWindowReady=(async () => {
       return button;
     }};
   }
-  const taskSounds=setupTaskSounds();
+  const taskNotifications=setupTaskNotifications();
   conversationAudio=setupConversationAudio();
-  if(taskSounds){
+  if(taskNotifications){
     const checkSystemNotifications=window.kotelCheckBackgroundNotifications;
     window.kotelCheckBackgroundNotifications=()=>{
       checkSystemNotifications?.();
-      void taskSounds.poll();
+      void taskNotifications.poll();
     };
   }
   if(!paneHost){
@@ -13404,6 +13445,7 @@ window.kotelWindowReady=(async () => {
   noticeDismissal.addEventListener('change',()=>{
     noticeMode=noticeDismissal.value;
     remember(noticePreference,noticeMode);
+    taskNotifications?.updatePreferences();
     rescheduleNotices();scheduleToast(actionNotice,'notice');scheduleToast(actionError,'error');renderToasts();
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(document.documentElement.dataset.theme==='system')applyTheme('system');});

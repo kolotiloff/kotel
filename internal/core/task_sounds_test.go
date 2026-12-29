@@ -110,6 +110,14 @@ func TestTaskSoundsForRemoteWorkOnlyOnStartingComputer(t *testing.T) {
 	checkTaskSounds(t, p.a.st, a)
 	p.carry(t, false)
 	checkTaskSounds(t, p.a.st, a, "report")
+	feed, err := p.a.st.TaskSounds(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := feed["Game"].Events[0]
+	if event.TaskID != id || event.Agent != "codex" || event.State != "done" || event.RemotePeer != "dev-b" || event.Title == "" {
+		t.Fatalf("remote task card lost its source: %+v", event)
+	}
 }
 
 func checkTaskSounds(t *testing.T, s *Store, after map[string]int64, want ...string) map[string]int64 {
@@ -125,6 +133,9 @@ func checkTaskSounds(t *testing.T, s *Store, after map[string]int64, want ...str
 	var got []string
 	seq := after["Game"]
 	for _, event := range feed.Events {
+		if event.TaskID == "" || event.Title == "" || event.Agent == "" || (event.Kind == "report" && event.RemotePeer == "" && event.ActiveDurationMS == nil) {
+			t.Fatalf("missing task card details: %+v", event)
+		}
 		if event.Seq <= seq || event.Seq > feed.Through {
 			t.Fatalf("invalid sound sequence after %d: %+v", seq, feed)
 		}

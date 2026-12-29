@@ -6,7 +6,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 
 async function run(browser, native) {
-  const context = await browser.newContext({locale:'ru-RU'});
+  const context = await browser.newContext({locale:'ru-RU',colorScheme:'dark'});
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   const origin = 'http://127.0.0.1:17840';
@@ -57,7 +57,14 @@ async function run(browser, native) {
     }
     if (p.startsWith('/api/')) {
       const value = reply(url, url.searchParams.get('project') || 'game', projects);
-      if (p === '/api/window') value.task_sounds = true;
+      if (p === '/api/window') {
+        value.task_sounds = true;
+        value.tasks = value.tasks.filter(t => t.id !== 'game-3');
+      }
+      if (p === '/api/task' && value.task.id === 'game-3') {
+        value.task = {...value.task, archived:true};
+        value.items.push({kind:'report',author:'worker',verified:true,at:value.task.finished_at,text:'Архивный отчёт воркера'});
+      }
       return route.fulfill({json:value});
     }
     if (p === '/') {
@@ -94,7 +101,11 @@ async function run(browser, native) {
       assert.deepEqual(reads,[undefined]);
     }
 
-    history.push({seq:6,kind:'report'},{seq:7,kind:'failed'},{seq:8,kind:'question'});
+    const report={kind:'report',task_id:'game-3',state:'done',title:'Звуки меню',agent:'codex',
+      remote_peer:'pc2',remote_name:'ПК-2',ran_model:'gpt-6.2-sol[effort=high]',active_duration_ms:125000};
+    history.push({...report,seq:6},
+      {seq:7,kind:'failed',task_id:'game-4',agent:'claude',state:'failed',title:'Подготовка сборки'},
+      {seq:8,kind:'question',task_id:'game-2',agent:'codex',title:'Проверка навигации',remote_peer:'pc1'});
     unavailable = true;
     await poll();
     unavailable = false;
@@ -105,13 +116,32 @@ async function run(browser, native) {
     await poll();
     assert.deepEqual(await played(),['success','error','question'],'refresh does not replay a cue');
 
+    const cards=page.locator('.am-task-notice');
+    assert.equal(await cards.count(),3);
+    const success=page.locator('[data-key="task-event-game-3-6"] .am-task-notice');
+    for(const text of ['Игра, Звуки меню','ПК-2','Codex Sol 6.2 High','Завершено за 2 мин 5 с']){
+      assert.ok((await success.innerText()).includes(text),await success.innerText());
+    }
+    assert.ok((await cards.nth(1).innerText()).includes('Задача не выполнена'));
+    assert.ok((await cards.nth(2).innerText()).includes('Ждёт моего ответа'));
+    if(native==='mac'&&process.env.NOTICE_CAPTURE)await page.locator('#notice-cards').screenshot({path:process.env.NOTICE_CAPTURE});
+    const opening=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/task'&&new URL(r.url()).searchParams.get('id')==='game-3');
+    await success.click();
+    await opening;
+    await page.getByText('Архивный отчёт воркера',{exact:true}).first().waitFor();
+    assert.equal(await success.count(),0);
     await page.locator('#settings-open').click();
     await page.locator('#settings-dialog .am-settings-nav [data-tab=notifications]').click();
+    const notices=page.getByRole('switch',{name:'Уведомления о задачах'});
+    assert.equal(await notices.getAttribute('aria-checked'),'true');
+    await notices.click();
+    assert.equal(await cards.count(),0);
     const toggle = page.getByRole('switch',{name:'Звуки задач'});
     assert.equal(await toggle.getAttribute('aria-checked'),'true');
     await toggle.click();
     await page.evaluate(() => window.messengerFlushPreferences());
     assert.equal(preferences['kotel-task-sounds'],'off');
+    assert.equal(preferences['kotel-task-notices'],'off');
     history.push({seq:9,kind:'failed'});
     await tick();
     assert.equal(reads.length,4,'disabled cues do not poll');
@@ -125,6 +155,36 @@ async function run(browser, native) {
     await poll();
     await page.waitForFunction(() => window.played.length === 4);
     assert.deepEqual(await played(),['success','error','question','question']);
+    assert.equal(await cards.count(),0);
+    await notices.click();
+    await toggle.click();
+    history.push({...report,seq:11});
+    await poll();
+    await cards.first().waitFor();
+    assert.equal(await cards.count(),1);
+    assert.deepEqual(await played(),['success','error','question','question'],'card without a sound');
+    await poll();
+    assert.equal(await cards.count(),1);
+    history.push({...report,seq:12,title:'Новая попытка',active_duration_ms:12000});
+    await poll();
+    await cards.getByText('Завершено за 12 с').waitFor();
+    assert.equal(await cards.count(),1,'one card per task');
+    history.push({...report,seq:13,task_id:'game-1',state:'running'});
+    await poll();
+    assert.equal(await cards.count(),1,'no stale completion for a resumed task');
+    await page.locator('[data-key="task-event-game-3-12"] .am-close-x').click();
+    assert.equal(await cards.count(),0);
+    assert.ok(await notices.isVisible(),'dismissal must not open the task');
+    await toggle.click();
+    const mode=page.locator('#notice-dismissal');
+    await mode.selectOption('off',{force:true});
+    assert.ok(await notices.isDisabled());
+    assert.equal(await toggle.getAttribute('aria-checked'),'true');
+    await mode.selectOption('automatic',{force:true});
+    assert.equal(await notices.getAttribute('aria-checked'),'true');
+    if(native==='mac'&&process.env.NOTICE_CAPTURE){
+      await notices.locator('xpath=../..').screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-settings.png')});
+    }
     assert.deepEqual(errors,[]);
   } finally {
     await context.close();

@@ -80,12 +80,12 @@ func TestLegacyLayoutAndAppearanceImportTogether(t *testing.T) {
 func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 	root := t.TempDir()
 	handler := newDesktopHandler(actionHost, "secret", nil, nil, nil, Desktop{setupRoot: root})
-	for _, body := range []string{`{"messenger-theme":"dark","messenger-lang":"en","voice-mode":"hold"}`, `{"messenger-chat-font":"inter","kotel-sidebar-group":"agent","kotel-limits-computer":"pc1"}`} {
+	for _, body := range []string{`{"messenger-theme":"dark","messenger-lang":"en","voice-mode":"hold"}`, `{"kotel-task-sounds":"on","kotel-task-notices":"off"}`, `{"messenger-chat-font":"inter","kotel-sidebar-group":"agent","kotel-limits-computer":"pc1"}`} {
 		if got := postAction(handler, "window-preferences", body); got.Code != 200 {
 			t.Fatal(got.Code, got.Body.String())
 		}
 	}
-	for _, body := range []string{`{"messenger-theme":"red"}`, `{"messenger-theme":"light","voice-mode":null}`, `{"messenger-ui-token":"x"}`, `{"messenger-theme":"light","unknown":"value"}`} {
+	for _, body := range []string{`{"messenger-theme":"red"}`, `{"kotel-task-notices":"invalid"}`, `{"messenger-theme":"light","voice-mode":null}`, `{"messenger-ui-token":"x"}`, `{"messenger-theme":"light","unknown":"value"}`} {
 		if got := postAction(handler, "window-preferences", body); got.Code != 400 {
 			t.Fatal(got.Code)
 		}
@@ -102,7 +102,8 @@ func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	var values map[string]string
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &values) != nil || len(values) != 6 || values["kotel-limits-computer"] != "pc1" || values["messenger-theme"] != "dark" || values["voice-mode"] != "hold" {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &values) != nil || len(values) != 8 || values["kotel-task-sounds"] != "on" || values["kotel-task-notices"] != "off" ||
+		values["kotel-limits-computer"] != "pc1" || values["messenger-theme"] != "dark" || values["voice-mode"] != "hold" {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

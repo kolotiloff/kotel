@@ -19,7 +19,7 @@ How to use it:
 
 **T-579 — Text-only chat list and task conversation background** · D-675 and D-678. Implemented alongside T-580 on `feat/t-580-floating-chat` in [PR #470](https://github.com/kolotiloff/kotel/pull/470). Room names align with their headings. The message area uses the task background in both themes.
 
-**T-581 — Make completed tasks easy to spot and reopen** · Planned for the next update. Compare a compact completion card in the right notification list with a more distinct status in the left list. Include elapsed seconds and direct access to the task conversation. See [completion visibility](ROADMAP.md#completion-visibility-t-581).
+**T-581 — Make completed tasks easy to spot and reopen** · `feat/t-581-worker-notices` · D-682. [Task cards](ROADMAP.md#completion-visibility-t-581) share the existing event cursor and notification stack. Browser checks cover the three outcomes and independent preferences. Native acceptance remains open.
 
 **T-578 — Manual update transfer to a Mac mini fails.** The owner reports that the Mac mini accepts the coordinator's update but the manual transfer from the MacBook fails. Compare the sender paths and receiver result on an isolated pair. See the [roadmap](ROADMAP.md#resume-here).
 
