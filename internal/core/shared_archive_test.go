@@ -130,6 +130,8 @@ func TestOldOwnerTaskArchiveFromExecutor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// This scenario exercises manually archiving an old card from the executor.
+	check(p.a.st.SetArchiveDelays("manual", "0"))
 	id, _, err := p.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "old-mirror", Computer: "dev-b", Provider: "codex", Text: "Old remote task", ByOwner: true})
 	check(err)
 	p.carry(t, true)
