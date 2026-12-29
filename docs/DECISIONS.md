@@ -3003,3 +3003,7 @@ In the next update, identify General chat, Discussion, Coordinators and Workers 
 ## D-676 — Prioritize fast opening and the floating chat layout (T-580)
 
 Start the next update with chat opening performance alongside automated check performance. Keep the conversation usable with authorized available history and bounded background refresh. Measure first open, reopening and room switching before choosing the fix. In the next update, open chat over the main Kotel window as a movable panel by default. Give the panel width and height controls and the chat list its own width control. Closing returns chat to the toolbar icon.
+
+## D-677 — Keep a small window-local chat preview cache (T-580)
+
+Retain at most four room pages across close and reopen, reusing the existing 120-post bound. Require a matching account, scope, room and audience. Recheck access during background polling. Keep position and sizes in the current window and share one notification loop across both layouts.

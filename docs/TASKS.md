@@ -13,7 +13,7 @@ How to use it:
 
 **T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. First development task after 1.0.58. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
 
-**T-580 — Reduce chat opening and switching latency** · D-676. First priority for the next update alongside T-576. Measure cold and warm opening, room switches and request count. Fix the measured bottleneck and verify that available history stays visible while new messages refresh. Open chat as a floating panel over Kotel by default. Drag the header, resize the panel in both dimensions, resize the left list at its divider, and close to the toolbar icon. Verify reopening restores the conversation and panel layout when they still fit. See the [chat specification](TEAM_CHAT.md#planned-floating-chat-layout-t-580).
+**T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676. Implemented for review. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
 
 **T-577 — Let coordinators send a note immediately to a running worker** · D-674. Include in the update after 1.0.58. Expose both checkpoint delivery and explicitly requested active-turn delivery through MCP. Teach the coordinator skill when to use each mode and how to verify the result.
 

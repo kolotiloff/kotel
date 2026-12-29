@@ -4,7 +4,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**28 December 2026 · T-580, D-676.** The owner reports slow chat opening. Treat it as a first priority alongside test performance for the update after 1.0.58. A WebKit fixture with 650 ms added per history response reproduced a blank loading state on first open, reopen and the first switch to the coordinator room. Reopen requested the same history again. The planning scope now includes the [floating layout](TEAM_CHAT.md#planned-floating-chat-layout-t-580). The [chat rule](TEAM_CHAT.md#chat-opening-performance) covers opening, switching and bounded refresh.
+**29 December 2026 · T-580, D-676.** The [floating chat](TEAM_CHAT.md#floating-chat-layout-t-580) and bounded reopening previews are implemented on `feat/t-580-floating-chat`, based on the [roadmap branch](https://github.com/kolotiloff/kotel/pull/469). Review the browser checks and include the change in the next combined update. T-576 remains open.
 
 **28 December 2026 · T-579, D-675.** The owner chose text-only room rows in the left chat list for the next update. The change is queued in the [roadmap](ROADMAP.md#resume-here).
 

@@ -45,6 +45,8 @@ window.kotelSettingsReady=(async()=>{
   'Написать сообщение…':'Write a message…',
   'Отправить':'Send',
   'Ширина чата':'Chat width',
+  'Высота чата':'Chat height',
+  'Ширина списка чатов':'Chat list width',
   'Показывать число непрочитанных сообщений':'Show unread message count',
   'Показывать уведомления вверху окна':'Show notifications at the top of the window',
   'Показывать текст сообщений':'Show message previews',

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-580 — Implement floating chat and fast reopening
+
+Codex added independent panel and list resizing and a bounded preview cache on `feat/t-580-floating-chat`. Chromium and WebKit passed the desktop chat fixture, including delayed history, changed audience and 10,000 posts. Focused local UI tests passed. See the [measurements](TEAM_CHAT.md#chat-opening-performance).
+
 ## 2026-12-28 — T-580 — Plan floating chat and measure a slow history response
 
 Recorded the default floating layout, independent list and panel sizing, and closing to the toolbar icon. In a WebKit fixture with 650 ms added per history response, the first message appeared after 1,433 ms on open, 1,455 ms on reopen, and 1,436 ms on the first coordinator room switch. All three showed loading with zero posts before the response. The fixture observed two project history reads around first open, one on reopen and one on room switch. These timings describe the fixture.

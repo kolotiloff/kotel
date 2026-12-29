@@ -49,7 +49,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   const dock=iconButton(tr('Закрепить чат справа'),pin,false,()=>floatChat(false));
   undock.querySelector('path').setAttribute('fill','currentColor');
   dock.querySelector('path').setAttribute('transform','rotate(38 12 12)');
-  dock.hidden=true;
+  undock.hidden=true;
+  drawer.classList.add('am-team-floating');
   head.append(railTitle,back,otherUnread,caption,members,undock,dock,settings,dismiss);
   title.addEventListener('pointerenter',()=>{
     if(title.scrollWidth>title.clientWidth)title.title=title.textContent;
@@ -87,9 +88,19 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   const bar=el('div',undefined,'am-composer-attachments');
   bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label',tr('Вложения'));
   field.append(bar,attach,entry,send);composer.append(field,warning);composer.hidden=true;
-  const handle=el('div',undefined,'am-team-resize');handle.tabIndex=0;
-  handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
-  handle.setAttribute('aria-label',tr('Ширина чата'));
+  function separator(name,cls,horizontal=false){
+    const grip=el('div',undefined,'am-team-resize '+cls);
+    grip.tabIndex=0;
+    grip.setAttribute('role','separator');
+    grip.setAttribute('aria-orientation',horizontal?'horizontal':'vertical');
+    grip.setAttribute('aria-label',name);
+    return grip;
+  }
+  const handle=separator(tr('Ширина чата'),'am-team-left');
+  const bottomEdge=separator(tr('Высота чата'),'am-team-bottom',true);
+  const divider=separator(tr('Ширина списка чатов'),'am-team-divider');
+  const rightEdge=el('div',undefined,'am-team-resize am-team-right');
+  const corner=el('div',undefined,'am-team-resize am-team-corner');
   const jump=button(tr('К последним сообщениям'),()=>pageHistory('latest'),'am-team-jump am-quiet-button');
   jump.hidden=true;
   const typing=el('div',undefined,'am-team-typing am-small am-muted');
@@ -103,11 +114,12 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     if(target==null)return;
     e.preventDefault();rows[Math.max(0,Math.min(rows.length-1,target))].focus();
   });
-  drawer.append(handle,head,status,body);
+  drawer.append(head,status,body,handle,rightEdge,bottomEdge,corner,divider);
   const workspace=root.querySelector('.am-window');
   workspace.append(drawer);
   // Keep the same room, draft, scroll position and single notification loop.
-  let floating=false,right=24,down=24,drag;
+  let floating=true,right=24,down=24,drag;
+  let floatWidth,floatHeight,listWidth=224;
   function place(x=right,y=down){
     if(!floating||drawer.hidden)return;
     const maxX=workspace.clientWidth-drawer.offsetWidth;
@@ -141,15 +153,27 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const delta={ArrowLeft:[16,0],ArrowRight:[-16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
     if(delta){e.preventDefault();place(right+delta[0],down+delta[1]);moved();}
   };
-  const size=width=>{
-    // On large windows leave the conversation its compact width alongside
-    // the chat list. A manual adjustment takes precedence across resizes.
-    const max=floating?Math.min(720,workspace.clientWidth):Math.min(720,Math.max(540,window.innerWidth-640));
-    if(width!=null)preferredWidth=Math.min(720,Math.max(300,width));
-    const w=Math.min(preferredWidth??(view?.team&&window.innerWidth>=1440?584:360),max);
+  function range(grip,value,min,max){
+    const actual=Math.min(max,Math.max(min,value));
+    grip.setAttribute('aria-valuemin',Math.min(min,max));
+    grip.setAttribute('aria-valuemax',max);
+    grip.setAttribute('aria-valuenow',actual);
+    return actual;
+  }
+  function size(){
+    const max=floating?workspace.clientWidth:Math.min(720,Math.max(540,window.innerWidth-640));
+    const dockWidth=preferredWidth??(view?.team&&window.innerWidth>=1440?584:360);
+    const defaultWidth=view?.team?Math.min(640,Math.max(360,max-48)):360;
+    const width=floating?(floatWidth??defaultWidth):dockWidth;
+    const w=range(handle,width,300,max);
     root.style.setProperty('--am-team-width',w+'px');
-    handle.setAttribute('aria-valuemax',max);
-    handle.setAttribute('aria-valuenow',w);
+    if(floating&&!drawer.hidden){
+      const available=workspace.clientHeight-drawer.offsetTop;
+      const height=range(bottomEdge,floatHeight??Math.min(600,available-48),320,available);
+      drawer.style.setProperty('--am-chat-height',height+'px');
+    }
+    const rail=range(divider,listWidth,192,Math.max(192,w-340));
+    drawer.style.setProperty('--am-chat-list-width',rail+'px');
     if(wide!==(w>=560)){
       wide=w>=560;
       if(!drawer.hidden&&view?.state==='active'){
@@ -159,14 +183,54 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     }
     place();
     if(!composer.hidden)updateSend();
-  };
-  handle.setAttribute('aria-valuemin','300');
-  window.addEventListener('resize',()=>size());
-  handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);e.preventDefault();};
-  handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId))size(drawer.getBoundingClientRect().right-e.clientX);};
-  handle.onkeydown=e=>{
-    if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();size(drawer.offsetWidth+(e.key==='ArrowRight'?-16:16));}
-  };
+  }
+  window.addEventListener('resize',size);
+  // Anchor the opposite edge for the entire drag, including at the limits.
+  function resizeFrom(grip){
+    const width=drawer.offsetWidth,height=drawer.offsetHeight;
+    const rail=Number(divider.getAttribute('aria-valuenow'));
+    const x=right,y=down;
+    return (dx,dy)=>{
+      const bottom=atBottom();
+      if(grip===divider){
+        listWidth=Math.max(192,Math.min(width-340,rail+dx));
+      }else if(!floating){
+        preferredWidth=Math.max(300,Math.min(Number(handle.getAttribute('aria-valuemax')),width-dx));
+      }else{
+        if(grip===handle){
+          floatWidth=Math.max(300,Math.min(workspace.clientWidth-x,width-dx));
+        }
+        if(grip===rightEdge||grip===corner){
+          floatWidth=Math.max(300,Math.min(width+x,width+dx));
+          right=x+width-floatWidth;
+        }
+        if(grip===bottomEdge||grip===corner){
+          floatHeight=Math.max(320,Math.min(workspace.clientHeight-drawer.offsetTop-y,height+dy));
+        }
+      }
+      size();
+      if(bottom)feed.scrollTop=feed.scrollHeight;
+    };
+  }
+  for(const grip of [handle,rightEdge,bottomEdge,corner,divider]){
+    grip.onpointerdown=e=>{
+      if(e.button!==0||!e.isPrimary)return;
+      const resize=resizeFrom(grip);
+      grip.setPointerCapture(e.pointerId);
+      grip.onpointermove=move=>{
+        if(move.pointerId===e.pointerId)resize(move.clientX-e.clientX,move.clientY-e.clientY);
+      };
+      grip.onlostpointercapture=()=>{grip.onpointermove=null;moved();};
+      e.preventDefault();
+    };
+    grip.onkeydown=e=>{
+      const dx=e.key==='ArrowRight'?16:e.key==='ArrowLeft'?-16:0;
+      const dy=e.key==='ArrowDown'?16:e.key==='ArrowUp'?-16:0;
+      if(!(grip===bottomEdge?dy:dx))return;
+      e.preventDefault();
+      resizeFrom(grip)(dx,dy);
+    };
+  }
   const nav=button(label,()=>show('teamchat'),'am-tab');
   nav.dataset.tab='teamchat';nav.setAttribute('aria-pressed','false');
   nav.prepend(trigger.querySelector('svg').cloneNode(true));sections.append(nav);
@@ -545,12 +609,14 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const hadContent=old?.text||old?.pictures?.length||old?.mention||old?.reply;
     drafts.set(room,{text:input.value,pictures,mention,reply,audience:hadContent?old.audience:current()?.audience});
   }
-  // Keep bounded previews for the team and the two topics of one project.
+  // Retain at most four recently viewed pages in this window.
   // Never reuse one across a membership change or advance receipts from it.
   const previews=new Map();
   function rememberRoom(){
     const r=current();
     if(view?.state!=='active'||view.room!==room||!r?.audience||!scrollSignature)return;
+    previews.delete(room);
+    if(previews.size>=4)previews.delete(previews.keys().next().value);
     previews.set(room,{audience:r.audience,posts,more,newer,firstUnread,
       outbox:view.outbox,top:atBottom()?null:feed.scrollTop});
   }
@@ -559,16 +625,17 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(next.state!=='active'||!next.rooms?.some(r=>r.id===id&&!r.invited&&r.audience===page.audience))previews.delete(id);
     }
   }
-  function reset(keepProject=false){
+  function reset(keepPreviews=false){
     signature=listSignature=scrollSignature='';posts=[];more=newer=false;firstUnread=lastRead=intent=0;
     clearTimeout(readTimer);paging?.remove();paging=null;jump.hidden=true;jump.disabled=false;showLatest=false;
     feed.replaceChildren();roster.replaceChildren();roster.hidden=true;
     listing=false;thread.inert=false;picker.hidden=true;
-    if(!wide||!keepProject){list.replaceChildren();search.value='';}
-    if(!keepProject){
-      previews.clear();pictureCache.clear();
+    if(!wide||!keepPreviews){list.replaceChildren();search.value='';}
+    if(!keepPreviews){
+      previews.clear();
       showMembers(false,false);back.hidden=members.hidden=picker.hidden=otherUnread.hidden=true;
     }
+    pictureCache.clear();
     typingUntil=0;showTyping();
     composer.hidden=true;syncDictation(input);input.value='';
     mention='';reply=null;hideSuggestions();renderLinks();
@@ -580,12 +647,15 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   function open(id=room,seq=0){
     show('tasks');
-    switchRoom(id);focusSeq=seq;drawer.hidden=false;place();
-    trigger.hidden=true;trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh(true);
+    drawer.hidden=false;
+    trigger.hidden=true;trigger.setAttribute('aria-expanded','true');
+    size();
+    enterRoom(id,seq,true);
+    dismiss.focus({preventScroll:true});
   }
   function close(){
-    saveDraft();drawer.hidden=true;trigger.hidden=false;trigger.setAttribute('aria-expanded','false');trigger.focus();
-    reset();focusSeq=0;refresh();
+    rememberRoom();saveDraft();drawer.hidden=true;trigger.hidden=false;trigger.setAttribute('aria-expanded','false');trigger.focus();
+    reset(true);focusSeq=0;refresh();
   }
   drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(listing)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
   let due=0;
@@ -639,6 +709,14 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
         return [r,r.board,...sessions,...(workers?[workers]:[])];
       });
       prunePreviews(next);
+      const previous=current();
+      const updated=next.rooms?.find(r=>r.id===room&&!r.invited);
+      if(previous&&(next.state!=='active'||!updated||updated.audience!==previous.audience)){
+        saveDraft();
+        reset(true);
+        if(!updated)drafts.delete(room);
+        if(paused&&updated){view=next;schedule(0);return;}
+      }
       if(paused&&next.state==='active'&&next.scope===view?.scope&&next.self===view?.self){
         if(!next.rooms?.some(r=>r.id===room&&!r.invited)){switchRoom('all');drafts.clear();schedule(0);return;}
         next.projects=view.projects;
@@ -649,7 +727,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       view=next;
       if(teamChanged)size();
       renderDevices();
-      if(next.local&&room!=='all'&&!current()){
+      if(next.state==='active'&&room!=='all'&&!current()){
         drafts.delete(room);room='all';reset();focusSeq=0;schedule(0);return;
       }
       if(offline){offline=false;message();}
@@ -927,34 +1005,41 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   function choose(id){
     if(room===id){showMembers(false,false);showProjects(false);return;}
-    const from=current(),to=view.rooms.find(r=>r.id===id&&!r.invited);
-    if(view.local||!to||!from){
-      switchRoom(id);refresh();return;
+    enterRoom(id);
+  }
+  function enterRoom(id,seq=0,opening=false){
+    const target=view?.rooms?.find(r=>r.id===id&&!r.invited);
+    if(view?.state!=='active'||!target){
+      switchRoom(id);focusSeq=seq;refresh(opening);return;
     }
     rememberRoom();
-    if(id!=='all'){
-      const project=to.parent||id;
-      for(const key of previews.keys()){
-        if(key!=='all'&&key!==project&&key!=='c:'+project)previews.delete(key);
-      }
-    }
-    const cached=previews.get(id);
-    saveDraft();room=id;focusSeq=0;message();reset(true);
-    // Repaint the header, list and correct draft in this same frame. Never
-    // show the previous room's posts or allow a late response to replace it.
+    saveDraft();room=id;message();reset(true);
+    focusSeq=0;
+    const page=previews.get(id);
+    const cached=page?.audience===target.audience?page:null;
+    // Leave view.room unset until the history response confirms access.
+    // Preview rendering alone must never advance a read receipt.
     view={...view,room:undefined,posts:undefined,outbox:cached?.outbox,paused:false};
     render();
-    if(cached&&cached.audience===to.audience){
-      ({posts,more,newer,firstUnread}=cached);
-      paint();
-      if(cached.top!==null)feed.scrollTop=cached.top;
+    const seeking=seq||target.unread&&!cached?.newer;
+    if(seq&&target.latest?.seq===seq&&target.latest.text&&!cached?.posts.some(p=>p.seq===seq)){
+      // The notification carries text only. Fetch quotes, pictures and context.
+      paint([target.latest]);
+    }else if(cached){
+      if(seeking)paint(cached.posts);
+      else{
+        ({posts,more,newer,firstUnread}=cached);
+        paint();
+        if(cached.top!==null)feed.scrollTop=cached.top;
+      }
     }
-    refresh();
+    focusSeq=seq;
+    refresh(opening);
   }
   function showProjects(on){
     if(view.local){
       if(!on){close();return;}
-      switchRoom('all');refresh();return;
+      enterRoom('all');return;
     }
     listing=on&&!wide;
     showMembers(false,false);
@@ -1057,17 +1142,17 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       readBy?'M1 7l4 4 9-9M8.5 9.5l1.5 1.5 9-9':'M4 7l4 4 9-9');
     svg.append(path);mark.append(svg);return mark;
   }
-  function paint(){
-    const out=(newer?[]:view.outbox||[]).filter(x=>!posts.some(p=>p.op===x.request.op&&p.author===view.self));
-    const key=JSON.stringify([current()?.people,view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,newer,firstUnread,posts.map(p=>p.readBy||0),new Date().toDateString()]);
+  function paint(items=posts){
+    const out=(newer?[]:view.outbox||[]).filter(x=>!items.some(p=>p.op===x.request.op&&p.author===view.self));
+    const key=JSON.stringify([current()?.people,view.people,items[0]?.seq,items.at(-1)?.seq,out,more,newer,firstUnread,items.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
-    const bottom=!scrollSignature||atBottom();scrollSignature=key;
+    const bottom=!scrollSignature||atBottom();scrollSignature=items===posts?key:'';
     watch.disconnect();feed.replaceChildren();
     jump.hidden=!newer;
     if(more)feed.append(pageButton('older',tr('Ранее')));
-    if(!posts.length&&!out.length)feed.append(hint(!view.local&&current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
+    if(!items.length&&!out.length)feed.append(hint(!view.local&&current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
     let day='';
-    for(const p of posts){
+    for(const p of items){
       const time=new Date(p.at*1000),date=time.toDateString(),now=new Date();
       if(date!==day){
         day=date;
@@ -1219,9 +1304,13 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     lastRead=seq;
     const id=room,scope=view.scope;
     request({...identity(),action:'read',room,read:seq}).then(r=>{
-      if(id===room&&scope===view?.scope&&r.state==='active'){
-        if(!current()?.latest||current().latest.seq<=seq)clearNotice(id);
-        schedule(0);
+      if(id===room&&scope===view?.scope&&r.self===view.self&&r.state==='active'){
+        const active=current();
+        if(active?.latest&&active.latest.seq<=seq){
+          active.unread=0;active.read=seq;active.latest=null;
+          counts();
+          if(!picker.hidden)renderProjects();
+        }else schedule(0);
       }
     }).catch(()=>{if(id===room)lastRead=0;});
   }

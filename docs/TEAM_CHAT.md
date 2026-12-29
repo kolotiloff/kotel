@@ -34,9 +34,9 @@ All room members can read a directed post and its answer. Only the addressed coo
 
 ## Switching project tabs (T-558)
 
-The header shares the task caption row. The compact team drawer opens the chat list with the back arrow. A team window at least 1440 pixels wide starts with a 584-pixel drawer. Otherwise it starts at 360 pixels. Manual sizing takes precedence for the current window. At a drawer width of 560 pixels or more the list stays to the left of the conversation. The Team section holds the general chat. Project sections open Discussion and Coordinators directly. The two project channels have separate unread counts. The header and composer stay in place during a history read. Reply cards clip a straight, contrasting rule to their rounded outline. The window keeps bounded pages and scroll positions for the team and one project's two topics (T-559, D-650). Reuse requires the same identity, scope, room and audience. A preview cannot advance read receipts. A project change evicts the previous project's pages. Closing the drawer clears the page cache. Drafts, quotes, addresses and attachments stay separate. The top bar chat button returns with the current badge when the drawer closes.
+A docked header shares the task caption row. The compact team view opens the chat list with the back arrow. At a panel width of 560 pixels or more the list stays to the left of the conversation. The Team section holds the general chat. Project sections open Discussion, Coordinators and Workers directly. Each channel has a separate unread count. The header and composer stay in place during a history read. Reply cards clip a straight, contrasting rule to their rounded outline. Drafts, quotes, addresses and attachments stay separate.
 
-**Floating panel (T-559).** Select the upright pin next to settings and drag the header inside the app. Select the tilted pin to dock the panel on the right. With that button focused, the arrow keys move the panel. The same conversation remains mounted. Resizing keeps the controls within reach. Native task drop zones exclude the visible chat rectangle.
+**Docking (T-559, T-580).** Select the tilted pin to dock chat on the right. Select the upright pin to float it again. With the tilted pin focused, the arrow keys move the panel. The same conversation remains mounted. Native task drop zones exclude the visible chat rectangle.
 
 **Dictation (T-559).** On desktops with task dictation, use the microphone beside Send or the existing dictation shortcut while the chat field has focus. Chat shares the task language, model, input mode and silence settings. The plus changes to Cancel during recording and recognition. Existing attachments stay in the draft. Finish dictating to insert text at the cursor or replace a selection. Review the draft and send it separately. Changing the room or its audience, closing chat or hiding the conversation cancels recording and discards late results.
 
@@ -48,18 +48,28 @@ The header shares the task caption row. The compact team drawer opens the chat l
 
 **Typing (T-559).** An updated desktop can signal recent typing to people in its team room through an updated gateway. A normal foreground history request carries an optional operation marker and the expected audience. The gateway derives the author from current membership. Hints expire after six seconds without renewal and never enter history, notifications, counters, coordinator watches or transfers. Clients send no draft text or keystrokes with the marker. Very short bursts may fall between polls. Reading a post or being online does not indicate that a coordinator is composing a reply.
 
-## Planned floating chat layout (T-580)
+## Floating chat layout (T-580)
 
-- The toolbar icon opens chat as a floating panel inside Kotel. Drag its header to move it. Close (×) hides it and restores the toolbar icon with its unread count.
-- Resize the outer panel in width and height. Drag the internal divider to resize the left chat list independently.
-- On reopening, restore the selected room, draft, panel position and sizes when they are still usable. Keep the header and close control reachable when Kotel shrinks, and keep both columns usable.
-- Verify dragging, both kinds of resizing and reopening in wide and narrow main windows. Include a slow history response to check that available messages stay visible through reopening.
+The toolbar icon opens chat over the main window by default. Drag the header to move it. Drag either side for width, the bottom edge for height or the bottom right corner for both. In a split view, drag the divider to adjust the left chat list independently. Focus a separator and use the arrow keys for 16-pixel steps.
+
+Close (×) returns chat to its toolbar icon with the current unread count. The panel position, sizes, docking choice and drafts belong to the current desktop window. Reopening restores the last room unless a notification or unread badge selects another one. The panel stays within the available space when the main window shrinks.
 
 ## Chat opening performance
 
 The chat header, room list and composer should stay in place while the conversation loads. Show available messages immediately when the current identity, scope, room and audience match. Refresh new messages in the background and load older history in bounded pages on demand. Use a loading indicator in the history area when no authorized page is available. Drop cached pages if access changes.
 
-For T-580, measure the time until the first usable message on cold open and on reopen, the time to switch rooms, and the number of requests. Check with a slow gateway and a large history. Report before-and-after timings for the relevant cases.
+The window remembers up to four recently viewed rooms with up to 120 posts each. Closing the panel releases loaded pictures. Reopening rebuilds the visible page and checks history in the background. A notification can supply its text while the full message and surrounding history load. Preview text alone cannot advance read receipts. A successful read covering the latest known message clears its counter without an immediate extra history fetch.
+
+**T-580 fixture measurements.** WebKit with 650 ms added to each history response. Times run from the click to the first animation frame with message text. The earlier planning probe included automation waits. These paired measurements use the same frame timing on both builds.
+
+| Action | 1.0.58 | T-580 | History requests before / after |
+| --- | ---: | ---: | ---: |
+| Open a text notification | 753 ms | 158–174 ms | 2 / 1 |
+| Reopen the same room | 805 ms | 172–188 ms | 1 / 1 |
+| First visit to a room without a preview | 779 ms | 811–813 ms | 1 / 1 |
+| Return to the project | 197 ms | 163–192 ms | 1 / 1 |
+
+The first two cases display text before the history response. An uncached room with no notification text still waits for the server. These local fixture samples cover one baseline run and two runs of the updated assets.
 
 ## Project coordinator conversations
 
