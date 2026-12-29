@@ -3027,3 +3027,7 @@ A failed delivery enables a single wake from chat, team or paired network recove
 ## D-682 — Use the existing task events for right-side notices (T-581)
 
 Render cards from the same project cursor as the three task sounds. Include task metadata and active run time without fetching transcripts or starting another poll. Keep cards on the initiating computer, skip old events and replace previous cards for the same task. Reuse the normal click target, dismissal limits and archive preferences. Cards default to on, subject to the global pop-up preference. The task sound switch and system notification settings remain independent.
+
+## D-683 — Align right-side notices and chat navigation (T-581, T-579)
+
+Size the notification stack once so mixed cards keep both edges stable as they arrive and disappear. Limit the width to the available window space and allow a second line for task titles. In the floating chat, keep a shared text inset from the title through every room. Extend row backgrounds into the side padding to preserve space for unread counts.

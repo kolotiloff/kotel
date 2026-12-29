@@ -161,6 +161,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       assert.equal(await rail.getAttribute('aria-valuenow'),String(width));
       const row=chat.locator('#team-chat-list [data-room="studio"]');
       const name=row.locator('span').first();
+      const starts=await chat.locator('.am-team-rail-title, .am-team-project-name, .am-team-channel > :first-child').evaluateAll(nodes=>
+        nodes.filter(n=>n.getClientRects().length).map(n=>{
+          const range=document.createRange();
+          range.selectNodeContents(n);
+          return range.getBoundingClientRect().left;
+        }));
+      assert.ok(starts.length>=5&&Math.max(...starts)-Math.min(...starts)<1,'align team, project and channel text: '+starts);
       await name.hover();
       assert.equal(await name.getAttribute('title'),'Администраторы');
       assert.equal(await row.locator('.am-team-unread').innerText(),'+1');
@@ -172,6 +179,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }),'the name must yield space to the entire unread count');
     };
     await checkRoomBadge(184);
+    if(process.env.CHAT_CAPTURE)await chat.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-rail.png')});
     await rail.press('ArrowLeft');await rail.press('ArrowLeft');
     await checkRoomBadge(152);
     await rail.press('ArrowRight');await rail.press('ArrowRight');

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-581 and T-579 — Align window notices and chat labels
+
+Codex updated [PR #471](https://github.com/kolotiloff/kotel/pull/471). WebKit and Chromium checked narrow and regular layouts. An instrumented macOS build with two isolated local clients, a loopback broker and simulated worker outcomes confirmed three 434 px cards, three successful sound completions and three matching task conversations after clicks. The successful run was archived before the click. No executor duplicates. Packaged release checks remain open.
+
 ## 2026-12-29 — T-581 — Show worker outcomes in the notification stack
 
 Codex added clickable task cards on `feat/t-581-worker-notices`, stacked on [PR #470](https://github.com/kolotiloff/kotel/pull/470). Local and remote event checks, saved preferences and browser fixtures cover the shared event stream. No working computer was updated. Check native sound and archived task navigation before shipping.

@@ -52,6 +52,7 @@
 #am-concept .am-team-split .am-team-picker{
   width:calc(var(--am-chat-list-width) - 2 * var(--am-pane-inset));inset-inline-end:auto
 }
+#am-concept .am-team-split .am-team-projects{margin-inline:calc(-1 * var(--am-space-2))}
 #am-concept .am-team-split :is(.am-team-roster,.am-team-conversation){margin-inline-start:var(--am-chat-list-width)}
 #am-concept .am-team-split::after{
   content:"";position:absolute;inset-block:0;inset-inline-start:var(--am-chat-list-width);width:1px;background:var(--am-line);pointer-events:none

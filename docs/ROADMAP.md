@@ -24,7 +24,9 @@ The existing notification stack and task sounds share one event feed on the init
 
 - [x] Show the project, title, executing computer, agent, model when known and confirmed active duration in a clickable card. Use the existing three cues for coordinator task reports, failures and open questions for the owner.
 - [x] Verify a burst, replacement for the same task, opening an archived report, dismissal, muted cards, sounds alone and silent startup in WebKit and Chromium fixtures.
-- [ ] Verify native delivery and opening an archived conversation in a release candidate.
+- [x] Give all right-side notices one responsive width. Align chat list text with the team title at default and minimum widths.
+- [x] Verify three native sound completions, task cards and click targets on isolated macOS profiles, including an archived conversation.
+- [ ] Repeat native delivery and navigation checks on the packaged release candidate.
 
 ### Previous baseline
 

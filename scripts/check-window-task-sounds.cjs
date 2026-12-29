@@ -104,7 +104,7 @@ async function run(browser, native) {
     const report={kind:'report',task_id:'game-3',state:'done',title:'Звуки меню',agent:'codex',
       remote_peer:'pc2',remote_name:'ПК-2',ran_model:'gpt-6.2-sol[effort=high]',active_duration_ms:125000};
     history.push({...report,seq:6},
-      {seq:7,kind:'failed',task_id:'game-4',agent:'claude',state:'failed',title:'Подготовка сборки'},
+      {seq:7,kind:'failed',task_id:'game-4',agent:'claude',state:'failed',title:'Подготовка сборки и проверка совместимости с предыдущей версией приложения'},
       {seq:8,kind:'question',task_id:'game-2',agent:'codex',title:'Проверка навигации',remote_peer:'pc1'});
     unavailable = true;
     await poll();
@@ -125,6 +125,20 @@ async function run(browser, native) {
     assert.ok((await cards.nth(1).innerText()).includes('Задача не выполнена'));
     assert.ok((await cards.nth(2).innerText()).includes('Ждёт моего ответа'));
     if(native==='mac'&&process.env.NOTICE_CAPTURE)await page.locator('#notice-cards').screenshot({path:process.env.NOTICE_CAPTURE});
+    await page.evaluate(()=>window.__kotelLocalAPI.showNotice('Готово'));
+    const viewport=page.viewportSize();
+    for(const width of [viewport.width,390]){
+      await page.setViewportSize({...viewport,width});
+      const boxes=await page.locator('.am-notices :is(.am-notice,.am-toast):visible').evaluateAll(nodes=>nodes.map(node=>{
+        const {left,right,width}=node.getBoundingClientRect();
+        return {left,right,width,overflow:node.scrollWidth>node.clientWidth};
+      }));
+      assert.equal(boxes.length,4);
+      assert.ok(boxes.every(b=>b.left>0&&b.right<width&&b.width===boxes[0].width&&!b.overflow),JSON.stringify(boxes));
+      if(width===viewport.width)assert.ok(boxes[0].width>=400);
+    }
+    await page.setViewportSize(viewport);
+    await page.evaluate(()=>window.__kotelLocalAPI.showNotice(null));
     const opening=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/task'&&new URL(r.url()).searchParams.get('id')==='game-3');
     await success.click();
     await opening;
