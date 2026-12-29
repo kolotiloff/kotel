@@ -17,8 +17,7 @@ jobs:
   window-controls:
     name: Window controls (fictional data)
     runs-on: ubuntu-24.04
-    # Both browser suites take over 19 minutes together. Allow time for
-    # system packages (up to 9.5 minutes) and the native frame check (T-264).
+    # Keep headroom for system packages, the native frame and busy runners.
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +38,14 @@ jobs:
       - name: Check settings and first-run setup with real input
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/window-tests/node_modules/playwright"
-          bash scripts/check-window.sh
+          bash scripts/check-window.sh chromium &
+          chromium=$!
+          bash scripts/check-window.sh webkit &
+          webkit=$!
+          result=0
+          wait "$chromium" || result=1
+          wait "$webkit" || result=1
+          exit "$result"
 
   desktop-speech:
     name: Download and play speech / ${{ matrix.runner }}
@@ -156,7 +162,7 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: false
       - name: Format, module integrity, vet and native race tests
-        run: bash scripts/check.sh
+        run: KOTEL_TEST_SUMMARY="$GITHUB_STEP_SUMMARY" bash scripts/check.sh
       - name: Compile targets and test binaries (not runtime acceptance)
         if: matrix.cross == true
         run: bash scripts/check-builds.sh

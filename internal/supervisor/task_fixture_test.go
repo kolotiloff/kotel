@@ -105,7 +105,7 @@ func taskWorkerFixture(mode string) int {
 		_ = json.Unmarshal(raw, &cfg)
 		entry := cfg.MCPServers[adapters.TaskServerName]
 		command, mcpArgs = entry.Command, entry.Args
-		for _, name := range []string{"HOME", "PATH", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "LOCALAPPDATA"} {
+		for _, name := range []string{"HOME", "PATH", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "LOCALAPPDATA", "GORACE"} {
 			if v, ok := os.LookupEnv(name); ok {
 				serverEnv = append(serverEnv, name+"="+v)
 			}

@@ -13,7 +13,7 @@ How to use it:
 
 **T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676, D-677, D-679, D-680 and D-681. First priority for review. Recent rooms open from memory. The desktop and active coordinator waits follow authenticated change events. Queued posts resume on confirmed contact. The offline indicator stays inside the conversation. Both clients restarted during a 48-second outage without losing or duplicating messages. The narrower list keeps unread badges visible. Verify native reconnects before release. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
 
-**T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. Resume after chat performance. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
+**T-576 — Speed up and clean up automated checks** · D-673 and D-686. CI timing summaries, parallel browser engines and shorter supervisor fixture exits are implemented on `feat/t-577-coordinator-delivery`. Compare full hosted runs next. Windows coverage remains unchanged.
 
 **T-577 — Send coordinator corrections in the active turn** · D-684 · `feat/t-577-coordinator-delivery`. The MCP default requests active delivery. Explicit queue, fallback, confirmation and retries are covered by isolated tests.
 

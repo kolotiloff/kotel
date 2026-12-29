@@ -24,8 +24,15 @@ sh -n scripts/install-server.sh
 "$go_bin" vet ./...
 # Hosted Go race runners need up to 35 minutes for the complete SQLite suite.
 test_timeout="${GO_TEST_TIMEOUT:-35m}"
+test_args=(-race -count=1 -timeout="$test_timeout")
 case "$("$go_bin" env GOOS)" in
-  darwin) CGO_ENABLED=1 "$go_bin" test -race -count=1 -timeout="$test_timeout" -ldflags=-linkmode=external ./... ;;
-  linux) CGO_ENABLED=1 "$go_bin" test -race -count=1 -timeout="$test_timeout" ./... ;;
+  darwin) test_args+=(-ldflags=-linkmode=external) ;;
+  linux) ;;
   *) printf 'Native race checks are currently accepted only on macOS/Linux.\n' >&2; exit 1 ;;
 esac
+if [[ -n "${KOTEL_TEST_SUMMARY:-}" ]]; then
+  # pipefail keeps failures from either the test suite or the reporter fatal.
+  CGO_ENABLED=1 "$go_bin" test -json "${test_args[@]}" ./... | python3 scripts/test-timings.py "$KOTEL_TEST_SUMMARY"
+else
+  CGO_ENABLED=1 "$go_bin" test "${test_args[@]}" ./...
+fi

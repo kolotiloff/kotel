@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-576 — First check performance pass
+
+Six supervisor tests with the race detector took 98.251 s before and 48.323 s after. The question and resume case took 43.32 s and 18.20 s respectively. The sound and update scenarios across both engines took 32.14 s serially and 17.97 s concurrently. Fifteen race repetitions passed for unread notices. Synthetic failures verified both browser exits and Go diagnostics. Full hosted comparison is pending.
+
 ## 2026-12-29 — T-578 — Retry a manual update after a lost source
 
 Both request paths reproduced a busy rejection after losing the source mid-transfer. Three runs of paired transfer and local broker tests passed after the fix, including the signed macOS handoff. Chromium and WebKit passed the window receipt and missing-response cases. The native Swift sources typechecked and an isolated stub verified busy, pending offer, once-only and expired signals. No real installation or production profile was used.

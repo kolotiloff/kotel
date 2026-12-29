@@ -3039,3 +3039,7 @@ Supersedes D-674. The owner wants immediate corrections by default. Keep the que
 ## D-685 — Retry only a matching partial package (T-578)
 
 A retry after source failure or timeout may name the former transfer ID on the same broker and sender. Keep the receiver busy gate for unrelated or queued installations and verify the replacement package normally. A window receipt acknowledges persistence only. On macOS let transient checks finish within the existing 90-second deadline and dismiss idle cached offers before checking the pinned feed.
+
+## D-686 — Measure the existing tests and shorten fixture exit time (T-576)
+
+The supervisor test parent retains its usual race shutdown. Child fixtures skip the default one-second post-exit delay unless explicitly configured. Keep race detection and process timeout assertions. Run both engines concurrently only on CI and collect both exit statuses. Use the existing native test stream for timings. Serialize the coordinator wait response and cursor update so the next request observes completed delivery.

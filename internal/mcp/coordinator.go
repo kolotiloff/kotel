@@ -222,10 +222,9 @@ func (c *coordinator) superseded() bool {
 	return err == nil && chat != "" && chat != c.chat
 }
 
-// markSeen records a cursor the chat has reached.
-func (c *coordinator) markSeen(cursor int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+// markSeenLocked records a cursor under the response writer lock. A client
+// may send another tool call as soon as the wait response reaches the pipe.
+func (c *coordinator) markSeenLocked(cursor int64) {
 	if !c.seenKnown || cursor > c.seen {
 		c.seen, c.seenKnown = cursor, true
 	}
@@ -235,9 +234,9 @@ func (c *coordinator) markSeen(cursor int64) {
 // chat whose wait the owner interrupted goes back for them (T-074). It never
 // moves the cursor.
 func (c *coordinator) unreadNotice() string {
-	c.mu.Lock()
+	c.out.Lock()
 	seen, known := c.seen, c.seenKnown
-	c.mu.Unlock()
+	c.out.Unlock()
 	if !known {
 		return ""
 	}
@@ -406,13 +405,13 @@ func (c *coordinator) serve(in io.Reader) error {
 				if took != "" {
 					reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": took})
 				}
-				c.respond(id, reply, nil)
 				if m, ok := result.(map[string]any); ok && isWaitCall(params) {
-					// Only events actually sent count as seen.
 					if cursor, ok := m["cursor"].(int64); ok {
-						c.markSeen(cursor)
+						c.respondWithCursor(id, reply, nil, cursor)
+						return
 					}
 				}
+				c.respond(id, reply, nil)
 			}(req.ID, req.Params)
 		default:
 			c.respond(req.ID, nil, map[string]any{"code": -32601, "message": "Method not found"})
@@ -515,7 +514,9 @@ func boundEvents(events []core.TaskEvent) ([]core.TaskEvent, bool) {
 }
 
 func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Duration, progressToken json.RawMessage) (any, error) {
-	c.markSeen(after)
+	c.out.Lock()
+	c.markSeenLocked(after)
+	c.out.Unlock()
 	start := time.Now()
 	hasProgress := len(progressToken) > 0 && string(progressToken) != "null"
 	lastProgress := start
@@ -611,6 +612,10 @@ func (c *coordinator) notify(method string, params any) {
 }
 
 func (c *coordinator) respond(id json.RawMessage, result any, rpcErr any) {
+	c.respondWithCursor(id, result, rpcErr, -1)
+}
+
+func (c *coordinator) respondWithCursor(id json.RawMessage, result any, rpcErr any, cursor int64) {
 	msg := map[string]any{"jsonrpc": "2.0", "id": id}
 	if rpcErr != nil {
 		msg["error"] = rpcErr
@@ -620,7 +625,10 @@ func (c *coordinator) respond(id json.RawMessage, result any, rpcErr any) {
 	raw, _ := json.Marshal(msg)
 	c.out.Lock()
 	defer c.out.Unlock()
-	_, _ = c.w.Write(append(raw, '\n'))
+	line := append(raw, '\n')
+	if n, err := c.w.Write(line); cursor >= 0 && err == nil && n == len(line) {
+		c.markSeenLocked(cursor)
+	}
 }
 
 // CoordinatorMain is the entry for `messenger coordinator --project NAME`.

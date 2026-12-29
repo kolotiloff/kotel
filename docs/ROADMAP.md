@@ -77,11 +77,12 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 ## Priority 1: Speed up automated checks
 
-**T-576.** Start this work after publishing 1.0.58. The combined [release candidate run](https://github.com/kolotiloff/kotel/actions/runs/52173817528) measured about 25 minutes for `internal/supervisor` on macOS, 23 minutes on Linux, and 9–10 minutes for `internal/core`. The two browser engines ran 62 scenarios serially in about 21 minutes.
+**T-576.** First optimization pass implemented after T-577 and T-578. The combined [release candidate run](https://github.com/kolotiloff/kotel/actions/runs/52173817528) measured about 25 minutes for `internal/supervisor` on macOS, 23 minutes on Linux, and 9–10 minutes for `internal/core`. The two browser engines ran 62 scenarios serially in about 21 minutes.
 
-- [ ] Collect per-test duration from the existing Go runs. Report the slowest tests and distinguish runner queues, build time, database work, and intentional process or network waits.
-- [ ] Start with the slowest supervisor fixtures. Replace avoidable fixed waits with observable events or test clocks where timing is part of the scenario. Keep native task, cancellation, recovery and update coverage.
-- [ ] Measure running Chromium and WebKit in parallel. Identify genuinely duplicate scenarios and evaluate moving the informational Windows suite to a scheduled run while preserving required Windows checks.
+- [x] Collect package and top-level durations from the same native race runs and report the slowest tests. Compare build and runner overhead separately in the hosted logs.
+- [x] Remove race runtime exit sleeps in supervisor child fixtures. Six local tests took 48.32 s vs 98.25 s. Keep the parent race runtime and task timeouts unchanged.
+- [x] Run Chromium and WebKit in parallel on CI. Two local scenarios across both engines took 17.97 s vs 32.14 s. Keep local runs serial by default.
+- [ ] Review the hosted slowest cases, duplicate scenarios and informational Windows suite. Preserve required Windows checks.
 - [ ] Compare wall time and intermittent failures before and after each change. Keep pre-release signing and native update gates.
 
 ## Start any stage

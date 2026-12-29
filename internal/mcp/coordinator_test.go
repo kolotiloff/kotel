@@ -1303,6 +1303,24 @@ func (c *coordClient) toolNotice(name string, args any) string {
 	return text
 }
 
+func TestWaitCursorRequiresWrittenResponse(t *testing.T) {
+	r, w := io.Pipe()
+	r.Close()
+	defer w.Close()
+	c := coordinator{w: w}
+	id := json.RawMessage("1")
+	c.respondWithCursor(id, "lost", nil, 12)
+	if c.seenKnown {
+		t.Fatal("failed write advanced the cursor")
+	}
+	c.w = io.Discard
+	c.respondWithCursor(id, "ok", nil, 10)
+	c.respondWithCursor(id, "older", nil, 9)
+	if !c.seenKnown || c.seen != 10 {
+		t.Fatalf("unexpected cursor %d", c.seen)
+	}
+}
+
 // T-074: after the owner interrupts a wait, the next call of any other tool
 // says that events came meanwhile and where to resume.
 func TestCoordinatorOtherToolsTellAboutUnreadEvents(t *testing.T) {

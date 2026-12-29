@@ -18,9 +18,11 @@ for engine in "$@"; do
   esac
   for check in "${checks[@]}"; do
     printf 'Checking %s / %s\n' "$engine" "$check"
+    started=$SECONDS
     if ! BROWSER_ENGINE="$engine" node "scripts/check-window-$check.cjs"; then
       failures+=("$engine/$check")
     fi
+    printf 'Elapsed %s / %s: %ss\n' "$engine" "$check" "$((SECONDS-started))"
   done
 done
 if (( ${#failures[@]} )); then

@@ -80,6 +80,11 @@ func TestMain(m *testing.M) {
 	os.Setenv("XDG_DATA_HOME", filepath.Join(home, "xdg"))
 	os.Setenv("AppData", filepath.Join(home, "appdata"))
 	os.Setenv("LocalAppData", filepath.Join(home, "localappdata"))
+	// Only child fixtures inherit this setting. The parent race runtime is
+	// already initialized and retains its normal shutdown grace period.
+	if !strings.Contains(os.Getenv("GORACE"), "atexit_sleep_ms=") {
+		os.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
+	}
 	os.Exit(m.Run())
 }
 
