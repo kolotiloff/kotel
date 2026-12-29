@@ -71,6 +71,10 @@ func (s *Supervisor) chatExchange(ctx context.Context, q broker.ChatRequest) (*b
 	if local {
 		return &broker.ChatView{State: "rejected", Problem: "membership"}, nil
 	}
+	// The outbox's own lookup must never trigger another flush.
+	if q.Action != "lookup" && q.Action != "send" && (v.State == "active" || v.State == "changed" || v.State == "timeout") {
+		s.resumeChatDelivery()
+	}
 	return v, nil
 }
 
@@ -104,10 +108,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		if err := s.store.ChangeChatOutbox(q, action); err != nil {
 			return nil, err
 		}
-		select {
-		case s.chatWake <- struct{}{}:
-		default:
-		}
+		s.wakeChatDelivery()
 		return map[string]bool{"queued": action == "queue"}, nil
 	}
 	if q.Action == "open_project" || q.Action == "map_project" || (q.Action == "accept" && q.Op != "") {
@@ -315,13 +316,31 @@ func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
 	}
 }
 
+func (s *Supervisor) wakeChatDelivery() {
+	select {
+	case s.chatWake <- struct{}{}:
+	default:
+	}
+}
+
+// Only the first successful contact after a failed delivery wakes the
+// existing sender. It still checks scope, audience and the original operation.
+func (s *Supervisor) resumeChatDelivery() {
+	if s.chatRetryPending.CompareAndSwap(true, false) {
+		s.wakeChatDelivery()
+	}
+}
+
 func (s *Supervisor) runTeamChat(ctx context.Context) {
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	s.publishPersonalProjects(ctx)
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
+		s.chatRetryPending.Store(false)
 		if s.flushTeamChat(ctx) {
+			s.chatRetryPending.Store(true)
+			// A client without a window or a working sync loop still recovers.
 			retry = time.After(15 * time.Second)
 		}
 		select {

@@ -795,6 +795,7 @@ func (s *Supervisor) noteInboxContact(n broker.Network, offline bool) {
 	if s.net.presenceOffline {
 		s.net.presenceOffline = false
 		s.net.presenceFollowUp = time.Now().Add(networkInterval)
+		s.resumeChatDelivery()
 		s.server.NotifyPresence()
 		return
 	}

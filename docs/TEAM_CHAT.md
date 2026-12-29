@@ -50,6 +50,8 @@ The compact team view opens the chat list with the back arrow. At a panel width 
 
 The left list aligns room names with their team and project headings. The current room has a highlighted row, and unread counts sit on the right. The conversation uses the task thread background in both themes (T-579).
 
+A short connection status appears above cached messages or in the center of the empty conversation. Hover for queue details. Retries keep the list visible and suppress the loading animation until contact returns.
+
 The toolbar icon opens a floating chat over the main window. Drag the header or focus it and use the arrow keys to move the panel. Native task drop zones exclude the visible chat rectangle. Drag either side for width, the bottom edge for height or the bottom right corner for both. In a split view, drag the divider to adjust the left chat list independently. Focus a separator and use the arrow keys for 16-pixel steps.
 
 Close (×) returns chat to its toolbar icon with the current unread count. The panel position, sizes and drafts belong to the current desktop window. Reopening restores the last room unless a notification or unread badge selects another one. The panel stays within the available space when the main window shrinks.
@@ -65,6 +67,17 @@ The window remembers four recently viewed rooms with up to 120 posts each. Retur
 **Event delivery (D-680).** An authenticated request waits for the current member's next change, including unread counts while the panel is closed. Cached room switches reuse the same watch. The gateway or personal host takes a cursor before reading the page and signals after commit. A change between those steps and the next watch returns immediately. The hint contains no messages. A new gateway process invalidates the old cursor. The client always reconciles with an authorized read.
 
 The wait releases the database transaction before sleeping. With no change it expires after 12 seconds so the next read renews foreground presence and reconciles state. A broken watch schedules a fresh read after one second. Clients without a cursor retain the previous fallback schedule (three seconds with the panel open and eight seconds with an active chat in the background).
+
+**Reconnect (D-681).** When delivery fails, the first successful chat read, team sync or paired inbox recovery wakes the sender. The sender checks each original operation before sending. This also handles a committed message whose receipt was lost. A 15-second fallback remains available if no contact signal arrives. For the first minute after a failed read of an active chat, the desktop retries after 700–900 ms, including when the panel is closed. Longer outages return to the normal fallback intervals. Healthy connections continue using the watch.
+
+**48-second interruption, isolated desktop pair.** Two local test clients with separate stores shared a loopback gateway. The window used the real chat API and fixtures for unrelated endpoints. We closed the gateway after two posts, queued six posts on one client and four on the other, then restored it with one panel closed. Times below start when the gateway came back. The last offline send was at 44 seconds in WebKit and 39 in Chromium.
+
+| Window engine | Closed panel +6 before / after | Open panel, all 12 posts before / after |
+|---|---:|---:|
+| WebKit | 10,967 / 435 ms | 11,038 / 451 ms |
+| Chromium | 6,035 / 313 ms | 11,031 / 315 ms |
+
+A further WebKit run with the compact status took 868 ms for the badge and 869 ms for the open panel. Both queues drained. After another 16.5 seconds and a reload, both histories agreed on sequence and text with no duplicates. Reading cleared the badge and a thirteenth post arrived normally. These are individual local samples. Native desktop acceptance is still open.
 
 **Conditional history (D-679).** A desktop sends `history-v1:` in the optional history operation field to request a version, then appends that version on later reads. The gateway checks access and returns the current directory, presence and unread counters. For an unchanged page it skips the post and quote queries. A new post, peer read position or membership boundary causes a fresh page. Explicit seeks, paging, typing requests and older gateways keep their ordinary page behavior. A paused history window checks the directory only.
 

@@ -95,6 +95,77 @@ func TestTeamChatOutbox(t *testing.T) {
 	}
 }
 
+func TestTeamChatOutboxReconnect(t *testing.T) {
+	for _, via := range []string{"desktop", "team sync"} {
+		t.Run(via, func(t *testing.T) {
+			isolateUser(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			check := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			gateway := broker.NewService(ctx, t.TempDir())
+			defer gateway.Close()
+			check(gateway.Enable(broker.ScopeLocal, freeLocalPort(t)))
+			check(gateway.EnrollTeam(ctx, "", "Studio", ""))
+			link, err := gateway.TeamConnection()
+			check(err)
+			a, _ := netComputer(t, ctx, "A")
+			a.chatWake = make(chan struct{}, 1)
+			check(a.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+			check(a.server.EnrollTeam(ctx, "", "", link.Link()))
+			conn, err := a.server.TeamConnection()
+			check(err)
+			v, err := a.server.TeamChat(ctx, broker.ChatRequest{Action: "state"})
+			check(err)
+			v, err = a.server.TeamChat(ctx, broker.ChatRequest{Action: "enroll", Name: "Alice", Scope: v.Scope})
+			check(err)
+			post := broker.ChatRequest{Action: "send", Self: v.Self, Scope: v.Scope, Room: "all", Audience: v.Rooms[0].Audience, Op: strings.Repeat("a", 32), Text: "recorded"}
+			// A persisted queue may contain both a lost receipt and an unsent post.
+			check(a.store.ChangeChatOutbox(post, "queue"))
+			_, err = a.server.TeamChat(ctx, post)
+			check(err)
+			gateway.Close()
+			post.Op, post.Text = strings.Repeat("b", 32), "offline"
+			check(a.store.ChangeChatOutbox(post, "queue"))
+			done := make(chan struct{})
+			go func() { defer close(done); a.runTeamChat(ctx) }()
+			defer func() { cancel(); <-done }()
+			wait := func(ready func() bool) {
+				t.Helper()
+				until := time.Now().Add(4 * time.Second)
+				for !ready() {
+					if time.Now().After(until) {
+						t.Fatal("outbox did not follow gateway connectivity")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			wait(a.chatRetryPending.Load)
+			gateway.Start()
+			if via == "desktop" {
+				_, err = a.TeamChat(ctx, []byte(`{"action":"state"}`))
+				check(err)
+			} else {
+				check(a.teamRound(ctx, conn))
+			}
+			wait(func() bool {
+				items, err := a.store.ChatOutbox()
+				check(err)
+				return len(items) == 0
+			})
+			history, err := a.server.TeamChat(ctx, broker.ChatRequest{Action: "history", Scope: v.Scope, Self: v.Self, Room: "all"})
+			check(err)
+			if len(history.Posts) != 2 || history.Posts[0].Text != "recorded" || history.Posts[1].Text != "offline" {
+				t.Fatal("recovery lost, reordered or duplicated a post")
+			}
+		})
+	}
+}
+
 func TestTeamChatProjectShortcut(t *testing.T) {
 	isolateUser(t)
 	ctx, cancel := context.WithCancel(t.Context())

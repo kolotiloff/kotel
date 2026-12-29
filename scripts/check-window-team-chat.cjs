@@ -799,7 +799,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     // A watch must work for badges and for an open conversation. Keep the
     // old fixture above unversioned to exercise fallback with older peers.
     {
-      let revision=0,through=0;
+      let revision=0,through=0,interrupt=true,offline=false,releaseEmpty;
+      const emptyHistory=new Promise(resolve=>{releaseEmpty=resolve;});
       const calls=[],waiters=[];
       events=async(q,send)=>{
         calls.push(q.action);
@@ -809,12 +810,22 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           const state=await new Promise(resolve=>waiters.push(resolve));
           return send({ok:true,result:{state}});
         }
+        // Lose the first directory response after a hidden watch wakes.
+        if(interrupt&&revision===1&&q.action==='state'){
+          interrupt=false;
+          return send({ok:false,error:'offline'});
+        }
+        if(offline&&q.action==='history'){
+          if(q.room==='empty')await emptyHistory;
+          return send({ok:false,error:'offline'});
+        }
         if(q.action==='read')through=q.read;
         const posts=Array.from({length:revision},(_,i)=>({room:'all',seq:i+1,text:'Event '+(i+1),name:'Анна',author:'b',at:1700000000+i}));
         const unread=revision-through;
         return send({ok:true,result:{state:'active',self:'a',scope:'fixture',team:'Студия',device:'device-a',
           people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],eventCursor:'cursor-'+revision,
-          rooms:[{id:'all',people:['a','b'],audience:'everyone',read:through,unread,latest:unread?posts.at(-1):undefined}],
+          rooms:[{id:'all',people:['a','b'],audience:'everyone',read:through,unread,latest:unread?posts.at(-1):undefined},
+            {id:'empty',name:'Проект',people:['a','b'],audience:'project',unread:0}],
           room:q.room,posts:q.action==='history'?posts:undefined}});
       };
       const live=await openFixture();
@@ -826,6 +837,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       };
       await push();
       await live.locator('.am-team-badge').waitFor({timeout:2000});
+      assert.equal(interrupt,false,'missed the offline state');
       assert.equal(through,0);
       assert.equal(calls.includes('history'),false);
       // The hidden watch is superseded by opening the drawer.
@@ -842,6 +854,29 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await push();
       await live.locator('.am-team-feed [data-seq="3"]').waitFor({timeout:2000});
       assert.equal(await live.locator('.am-team-feed article').count(),3);
+      offline=true;
+      await push();
+      const connection=live.locator('.am-team-connection');
+      await connection.waitFor();
+      assert.equal(await connection.innerText(),'Нет связи');
+      const rail=await live.locator('#team-chat-list').boundingBox();
+      const notice=await connection.boundingBox();
+      assert.ok(rail.width>0&&notice.x>=rail.x+rail.width,'offline status crossed the list');
+      assert.ok(await live.locator('.am-team-feed [data-seq="3"]').isVisible());
+      // A retry without cached messages must not add a spinner over the status.
+      await live.locator('#team-chat-list [data-room="empty"]').click();
+      await live.waitForTimeout(300);
+      assert.ok(await connection.isVisible());
+      assert.equal(await live.locator('.am-team-feed').evaluate(e=>e.childElementCount),0);
+      releaseEmpty();
+      await live.locator('#team-chat-list [data-room="all"]').click();
+      await live.setViewportSize({width:480,height:550});
+      await live.locator('#team-chat-list').waitFor({state:'hidden'});
+      assert.ok(await connection.isVisible());
+      assert.equal(await live.locator('.am-team-feed .am-archive-loading').count(),0);
+      offline=false;
+      await live.locator('.am-team-feed [data-seq="4"]').waitFor({timeout:2500});
+      assert.ok(await connection.isHidden());
       await live.close();
       for(const finish of waiters)finish('timeout');
       events=null;

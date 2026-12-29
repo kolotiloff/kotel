@@ -101,7 +101,11 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   jump.hidden=true;
   const typing=el('div',undefined,'am-team-typing am-small am-muted');
   typing.setAttribute('role','status');typing.hidden=true;
-  thread.append(feed,jump,typing,composer);
+  const connection=el('span',tr('Нет связи'),'am-team-connection am-small am-muted');
+  connection.hidden=true;
+  connection.setAttribute('role','status');
+  connection.title=tr('Нет связи с чатом. Сообщения будут ждать подключения.');
+  thread.append(connection,feed,jump,typing,composer);
   body.append(picker,thread,roster);
   list.addEventListener('keydown',e=>{
     const rows=[...list.querySelectorAll('button')],i=rows.indexOf(e.target);
@@ -652,7 +656,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     reset(true);focusSeq=0;refresh();
   }
   drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(listing)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
-  let due=0,subscription=null,nextTyping=0;
+  let due=0,subscription=null,nextTyping=0,reconnectUntil=0;
   function stopSync(){
     clearTimeout(timer);due=0;
     subscription?.abort();subscription=null;
@@ -665,6 +669,12 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   // A watch covers the person, including badges in other rooms. A hint
   // carries no content. Always reconcile through the current authorized view.
   async function waitForChanges(){
+    // Only retry quickly while recovering a live chat. Spread retries
+    // across desktops and return to normal intervals on a long outage.
+    if(offline&&view?.state==='active'){
+      if(!reconnectUntil)reconnectUntil=Date.now()+60000;
+      if(Date.now()<reconnectUntil){schedule(700+Math.random()*200);return;}
+    }
     if(offline||!view?.eventCursor||view.state!=='active'){
       schedule(drawer.hidden||document.hidden?(view?.state==='active'?8000:45000):3000);
       return;
@@ -693,7 +703,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     stopSync();
     const token=++generation;
     const loader=setTimeout(()=>{
-      if(token===generation&&!drawer.hidden&&!document.hidden&&!feed.childElementCount)
+      if(token===generation&&!drawer.hidden&&!document.hidden&&!offline&&!feed.childElementCount)
         feed.append(activityLoader('am-archive-loading',tr('Загружаем…')));
     },150);
     try{
@@ -751,7 +761,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(next.state==='active'&&room!=='all'&&!current()){
         drafts.delete(room);room='all';reset();focusSeq=0;schedule(0);return;
       }
-      if(offline){offline=false;message();}
+      if(offline){offline=false;reconnectUntil=0;connection.hidden=true;}
       counts();
       if(!drawer.hidden&&!document.hidden){
         if(next.local&&next.state==='active'&&room==='all'&&!history){schedule(0);return;}
@@ -763,7 +773,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(token!==generation)return;
       offline=true;
       if(wide&&current()&&!members.hidden)updateParticipants(current(),true);
-      message(tr('Нет связи с чатом. Сообщения будут ждать подключения.'));
+      connection.hidden=false;
     }finally{
       clearTimeout(loader);
       if(token===generation)feed.querySelector(':scope > .am-archive-loading')?.remove();

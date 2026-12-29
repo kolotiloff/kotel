@@ -3019,3 +3019,7 @@ Keep the gateway or personal network host authoritative. Use the existing indexe
 ## D-680 — Signal committed chat changes to desktops and active coordinators (T-580)
 
 Keep the existing indexed chat tables on the gateway or personal network host. Issue a disposable change cursor with an authorized read. Watch it through the same authenticated transport, outside the database transaction. A committed post updates relevant desktop cursors and eligible project inbox cursors. No message content travels in the hint. Recheck access, unread state and recipient before displaying content or waking an agent. Renew an idle watch after 12 seconds to maintain presence and recover missed state. Retain periodic fallback for older peers. See [chat delivery](TEAM_CHAT.md#chat-opening-performance).
+
+## D-681 — Wake the existing chat sender on restored connectivity (T-580)
+
+A failed delivery enables a single wake from chat, team or paired network recovery. Keep the existing serial sender, audience checks, operation lookup and fallback timeout. An active desktop briefly retries failed reads at staggered intervals, then backs off on prolonged outages. Successful reads restore event delivery. Closing the panel keeps unread counts current without reading messages.

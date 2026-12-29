@@ -239,6 +239,7 @@ func (s *Supervisor) teamRound(ctx context.Context, c broker.TeamConnection) err
 	if transition {
 		return nil
 	}
+	s.resumeChatDelivery()
 	if err = s.store.SetTeamRoster(core.TeamRoster{Route: route, Peers: reply.Peers}); err != nil {
 		return err
 	}

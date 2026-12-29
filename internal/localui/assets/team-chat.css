@@ -34,6 +34,11 @@
 }
 #am-concept .am-team-split #team-chat-members > span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #am-concept .am-team-pending{color:var(--am-check)}
+#am-concept .am-team-chat > [role=status]{min-width:0;overflow-wrap:anywhere}
+#am-concept .am-team-split > [role=status]{margin-inline-start:var(--am-chat-list-width)}
+#am-concept .am-team-connection{align-self:center;max-width:100%;overflow-wrap:anywhere;text-align:center}
+#am-concept .am-team-connection:has(+ .am-team-feed:empty){flex:1;display:grid;place-items:center}
+#am-concept .am-team-connection:not([hidden]) + .am-team-feed:empty{flex:none;padding:0}
 #am-concept .am-team-body{position:relative;min-height:0;flex:1}
 #am-concept .am-team-conversation{
   position:relative;isolation:isolate;display:flex;flex-direction:column;gap:var(--am-gap-content);height:100%

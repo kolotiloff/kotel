@@ -904,11 +904,18 @@ func TestPresenceWakesAfterInboxReconnect(t *testing.T) {
 	if problem := s.readInbox(ctx, n); problem == "" {
 		t.Fatal("expected the offline inbox request to fail")
 	}
+	s.chatWake = make(chan struct{}, 1)
+	s.chatRetryPending.Store(true)
 	offline.Store(false)
 	if problem := s.readInbox(ctx, n); problem != "" {
 		t.Fatal(problem)
 	}
 	awaitReport()
+	select {
+	case <-s.chatWake:
+	default:
+		t.Fatal("paired inbox recovery did not wake the pending chat outbox")
+	}
 
 	// A member may publish before its peer. The next eligible exchange asks
 	// for a fresh roster once more, then returns to the normal cadence.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-580 — Resume delivery on gateway recovery
+
+Codex updated [PR #470](https://github.com/kolotiloff/kotel/pull/470) with a single sender wake on confirmed contact and a compact status inside the conversation. The [isolated pair](TEAM_CHAT.md#chat-opening-performance) delivered all ten queued posts and updated the folded badge in under a second after 48 seconds offline. Reloading preserved both histories without duplicates. Native window acceptance remains open.
+
 ## 2026-12-29 — T-580 — Signal committed chat changes
 
 Codex added desktop and active coordinator watches to [PR #470](https://github.com/kolotiloff/kotel/pull/470). Personal and team loopback checks covered linked sends, idle renewal, duplicate suppression and recipient filtering. Browser fixtures checked immediate messages and hidden badges. See [event measurements](TEAM_CHAT.md#chat-opening-performance). Native acceptance remains open.
