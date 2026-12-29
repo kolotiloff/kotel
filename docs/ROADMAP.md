@@ -1,6 +1,6 @@
 # Kotel roadmap
 
-**T-592** · Ship update archive retention with the window notification changes.
+**T-592 / T-593** · Ship update archive retention and consistent click and drag cursors with the notification changes.
 
 ## Resume here
 

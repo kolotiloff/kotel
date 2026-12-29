@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-593** · Task rows and task/file tabs open on click. Sort handles use grab and switch to grabbing during an actual drag.
+
 **T-592** · Verified package retention for successful and failed publication. Existing archives are swept when the next package replaces the current one.
 
 This file is the shared memory between tools (Claude Code, Grok Build, Codex). Whoever stops working updates the **Current state** section; whoever starts reads it first. Tasks live in [TASKS.md](TASKS.md), decisions in [DECISIONS.md](DECISIONS.md), open questions in [QUESTIONS.md](QUESTIONS.md), the work history in [LOG.md](LOG.md).

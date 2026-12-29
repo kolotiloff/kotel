@@ -25,7 +25,7 @@
   flex:0 0 var(--am-caption-height);gap:var(--am-icon-button-gap);border-block-end:1px solid var(--am-line);
   margin-inline:calc(-1 * var(--am-pane-inset));padding-inline:var(--am-pane-inset) var(--am-space-2);
 }
-#am-concept .am-team-chat > header:active{cursor:grabbing}
+#am-concept .am-team-chat > header.am-dragging{cursor:grabbing}
 #am-concept .am-team-caption,#am-concept .am-team-row > :first-child,#am-concept .am-team-device select{flex:1;min-width:0;overflow-wrap:anywhere}
 #am-concept .am-team-device{flex-wrap:wrap}
 #am-concept .am-team-device > div,#am-concept .am-team-person > div{flex:1;min-width:0}

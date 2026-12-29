@@ -150,13 +150,14 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     if(e.button!==0||!e.isPrimary||e.target.closest('button'))return;
     drag={x:right+e.clientX,y:down-e.clientY};
     head.setPointerCapture(e.pointerId);
+    head.classList.add('am-dragging');
     e.preventDefault();
   };
   head.onpointermove=e=>{
     if(drag&&head.hasPointerCapture(e.pointerId))place(drag.x-e.clientX,drag.y+e.clientY);
   };
   const moved=()=>drawer.dispatchEvent(new Event('chatmove'));
-  head.onlostpointercapture=()=>{drag=null;moved();};
+  head.onlostpointercapture=()=>{drag=null;head.classList.remove('am-dragging');moved();};
   head.onkeydown=e=>{
     if(e.target!==head)return;
     const delta={ArrowLeft:[16,0],ArrowRight:[-16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];

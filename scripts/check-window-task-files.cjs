@@ -91,6 +91,7 @@ const html = `<!doctype html><style>button { color: rgb(10, 20, 30) }</style>
     const viewer = page.locator('.am-file-viewer');
     const first = page.getByRole('tab',{name:'PLAN.md'});
     await first.waitFor();
+    assert.equal(await first.evaluate(n=>getComputedStyle(n).cursor),'pointer');
     assert.equal(await page.getByRole('dialog').count(),0);
     assert.equal(await page.locator('#report').isVisible(),true);
     const chat = await page.locator('.am-chat').boundingBox();

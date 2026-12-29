@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-593 — Cursor audit
+
+Checked the desktop task and file tabs, task rows, computer and model sort handles, floating chat header, image viewer and resize grips. Clickable rows and tabs use pointer. Explicit drag sources release their grabbing state on drop or dragend.
+
 ## 2026-12-29 — T-591 — Compact task outcomes and open the end of the transcript
 
 Set an intermediate notification width of 24em and restored the neutral surface with distinct outcome icons. Actionable cards use the existing field hover surface and symmetric icon insets. An explicit notification click resets the task reading position to the latest message.

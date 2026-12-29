@@ -1,5 +1,7 @@
 # Tasks
 
+**T-593 — Match cursors to click, drag, pan and resize actions.**
+
 **T-592 — Bound the signed update archive cache** · Prune superseded packages after the replacement manifest is durable, in the local channel and each platform shelf.
 
 The task list shared by all tools. Use the [current roadmap](ROADMAP.md) to start any stage independently. The [release plan](RELEASE_PLAN.md) covers the overall delivery process.

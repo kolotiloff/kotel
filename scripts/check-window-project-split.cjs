@@ -1453,11 +1453,17 @@ if (require.main === module) (async()=>{
           return setDragImage.call(this,node,x,y);
         };
       });
+      assert.equal(await sidebarTask('Экран настроек').evaluate(n=>getComputedStyle(n).cursor),'pointer');
+      assert.equal(await peerHeader.evaluate(n=>getComputedStyle(n).cursor),'grab');
+      await preview.evaluate(()=>{
+        document.addEventListener('dragstart',e=>{window.sortCursor=getComputedStyle(e.target).cursor;},{once:true});
+      });
       const requestOrder=preview.waitForRequest(req=>req.method()==='POST'&&new URL(req.url()).pathname==='/api/machine-order');
       await peerHeader.dragTo(localHeader,{sourcePosition:{x:40,y:12},targetPosition:{x:40,y:4}});
       assert.deepEqual(await preview.evaluate(()=>window.machineDragImage),{head:true,name:'ПК-1',icon:true,version:undefined,alpha:102});
       assert.deepEqual(await preview.evaluate(()=>window.machineDropLine),{edge:'before',height:'2px',color:'rgb(142, 173, 210)'});
-      assert.equal(await preview.locator('.am-machine-drag-image').count(),0);
+      assert.equal(await preview.evaluate(()=>window.sortCursor),'grabbing');
+      assert.equal(await preview.locator('.am-drag-source,.am-machine-drag-image').count(),0);
       assert.deepEqual((await requestOrder).postDataJSON().order.slice(0,2),['pc1','local']);
       assert.deepEqual((await order()).slice(0,2),['pc1','local']);
       await peerHeader.press('Alt+ArrowDown');

@@ -137,6 +137,20 @@ window.kotelWindowReady=(async () => {
     if(tooltipAnchor?.contains(event.target))hideTooltip();
   });
   root.addEventListener('pointerdown',hideTooltip,true);
+  // A task or file tab opens on click. Mark the source only once a native drag starts.
+  let dragSource=null;
+  function clearDragCursor(){
+    dragSource?.classList.remove('am-drag-source');
+    dragSource=null;
+  }
+  root.addEventListener('dragstart',event=>{
+    clearDragCursor();
+    if(event.defaultPrevented)return;
+    dragSource=event.target.closest('[draggable=true]');
+    dragSource?.classList.add('am-drag-source');
+  });
+  document.addEventListener('dragend',clearDragCursor,true);
+  document.addEventListener('drop',clearDragCursor,true);
   document.addEventListener('keydown',event=>{if(event.key==='Escape')hideTooltip();},true);
   root.addEventListener('scroll',hideTooltip,true);
   window.addEventListener('resize',hideTooltip);
@@ -6914,6 +6928,7 @@ window.kotelWindowReady=(async () => {
     };
     stage.addEventListener('pointerup',end);
     stage.addEventListener('pointercancel',end);
+    stage.addEventListener('lostpointercapture',end);
   }
   function pictures(list){
     const box=el('div',undefined,'am-pictures');
@@ -12154,12 +12169,25 @@ window.kotelWindowReady=(async () => {
     const apply=(px,save)=>{px=Math.round(Math.min(max,Math.max(min,px)));root.style.setProperty(variable,px+'px');handle.setAttribute('aria-valuenow',String(px));if(save)remember(key,px===usual?'':String(px));};
     const saved=Number(recall(key));apply(saved>0?saved:usual,false);
     handle.addEventListener('pointerdown',event=>{
-      if(event.button!==0)return;event.preventDefault();handle.setPointerCapture(event.pointerId);
+      if(event.button!==0||!event.isPrimary)return;
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
       const startX=event.clientX,startW=pane.getBoundingClientRect().width;
       handle.classList.add('am-dragging');document.body.classList.add('am-resizing');
-      const move=e=>apply(startW+side*(e.clientX-startX),false);
-      const up=e=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',up);handle.removeEventListener('pointercancel',up);handle.classList.remove('am-dragging');document.body.classList.remove('am-resizing');apply(startW+side*(e.clientX-startX),true);};
-      handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',up);
+      const move=e=>{
+        if(e.pointerId===event.pointerId)apply(startW+side*(e.clientX-startX),false);
+      };
+      const end=e=>{
+        if(e.pointerId!==event.pointerId)return;
+        handle.removeEventListener('pointermove',move);
+        handle.removeEventListener('pointerup',end);
+        handle.removeEventListener('lostpointercapture',end);
+        handle.classList.remove('am-dragging');document.body.classList.remove('am-resizing');
+        apply(e.type==='pointerup'?startW+side*(e.clientX-startX):pane.getBoundingClientRect().width,true);
+      };
+      handle.addEventListener('pointermove',move);
+      handle.addEventListener('pointerup',end);
+      handle.addEventListener('lostpointercapture',end);
     });
     handle.addEventListener('dblclick',()=>apply(usual,true));
     handle.addEventListener('keydown',event=>{

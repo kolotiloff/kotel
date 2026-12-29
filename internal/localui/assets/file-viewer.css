@@ -215,5 +215,4 @@ body.am-frameless #am-concept #task-layout[data-pane-expanded=tile] [data-expand
 }
 #am-concept .am-file-header[data-docked] .am-pane-tab > [role=tab],
 #am-concept .am-file-tabs .am-pane-tab,
-#am-concept .am-file-tabs .am-pane-tab > [role=tab] { cursor:grab; }
 #am-concept .am-file-tabs .am-pane-tab { flex-shrink:1; min-inline-size:0; }
