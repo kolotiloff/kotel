@@ -21,6 +21,14 @@ name: Release Kotel
         description: "Release notes shown in the app (plain text)"
         required: true
 
+      macos_runner:
+        description: "GitHub-hosted Apple Silicon runner for the Mac release jobs"
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
+
       hold_draft:
         description: "Keep the signed build private after native checks for desktop and provider acceptance"
         type: boolean
@@ -100,7 +108,7 @@ jobs:
   mac-checks:
     name: Mac checks
     if: inputs.resume_revision == ''
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - name: Refuse anything but main
@@ -125,7 +133,7 @@ jobs:
     needs: [others, mac-checks]
     permissions:
       contents: write
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     timeout-minutes: 40
     env:
       VERSION: ${{ inputs.version }}
@@ -256,7 +264,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-15, target: darwin-arm64}
+          - runner: ${{ inputs.macos_runner || 'macos-15' }}
+            target: darwin-arm64
           - {runner: windows-2025, target: windows-amd64}
           - {runner: windows-11-arm, target: windows-arm64}
           - {runner: ubuntu-24.04, target: linux-amd64}
