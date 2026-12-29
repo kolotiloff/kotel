@@ -237,9 +237,58 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
   // T-181: no scroll of their own; at most noticeLimit are shown and a new
   // one pushes out the oldest, which then counts as closed.
   const noticeLimit=3;
+  const expiries=new Map();
+  let nextTick;
+  function stopCountdown(item){
+    expiries.delete(item);
+    if(!expiries.size)clearTimeout(nextTick);
+  }
+  function startCountdown(item,selector,dismiss){
+    stopCountdown(item);
+    const now=performance.now();
+    expiries.set(item,{selector,dismiss,remaining:noticeDuration,until:now+noticeDuration});
+    tickCountdowns();
+  }
+  function appendDismiss(card,item,close){
+    const expiry=expiries.get(item);
+    if(!expiry){card.append(close);return;}
+    const seconds=Math.max(1,Math.ceil((expiry.until===null?expiry.remaining:expiry.until-performance.now())/1000));
+    const label=el('span',seconds+tr(' с'),'am-small am-muted am-notice-expiry');
+    label.title=tr('До закрытия уведомления');
+    label.setAttribute('aria-hidden','true');
+    const controls=el('div',undefined,'am-notice-dismiss');
+    controls.append(close,label);card.append(controls);
+  }
+  function tickCountdowns(){
+    clearTimeout(nextTick);
+    const now=performance.now();
+    let delay=Infinity;
+    const due=[];
+    for(const [item,expiry] of expiries){
+      const card=$('notices').querySelector(expiry.selector);
+      const paused=card?.matches(':hover,:focus-within');
+      if(expiry.until!==null)expiry.remaining=Math.max(0,expiry.until-now);
+      if(paused)expiry.until=null;
+      else if(expiry.until===null)expiry.until=now+expiry.remaining;
+      if(!paused&&expiry.remaining<=0){
+        expiries.delete(item);
+        due.push(expiry.dismiss);
+        continue;
+      }
+      const label=card?.querySelector('.am-notice-expiry');
+      const text=Math.max(1,Math.ceil(expiry.remaining/1000))+tr(' с');
+      if(label&&label.textContent!==text)label.textContent=text;
+      if(!paused)delay=Math.min(delay,expiry.remaining%1000||1000);
+    }
+    if(Number.isFinite(delay))nextTick=setTimeout(tickCountdowns,Math.max(1,Math.ceil(delay)));
+    due.forEach(dismiss=>dismiss());
+  }
+  for(const name of ['pointerover','pointerout','focusin','focusout']){
+    $('notices').addEventListener(name,()=>{if(expiries.size)queueMicrotask(tickCountdowns);});
+  }
   function closeNotice(key){
     const i=notices.findIndex(n=>n.key===key);
-    if(i>=0){clearTimeout(notices[i].timer);notices.splice(i,1);}
+    if(i>=0){stopCountdown(notices[i]);notices.splice(i,1);}
     const closed=closedNotices(),cut=Date.now()-2*24*3600*1000;closed[key]=Date.now();
     for(const k of Object.keys(closed))if(closed[k]<cut)delete closed[k];
     remember('messenger-notices-closed',JSON.stringify(closed));
@@ -249,23 +298,18 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     protectDialogClose();
   }
   function scheduleNoticeClose(notice){
-    clearTimeout(notice.timer);
+    stopCountdown(notice);
     if(getMode()!=='automatic'||notice.kind==='working'||notice.kind==='updating'||(notice.action&&!notice.action.temporary))return;
-    notice.timer=setTimeout(()=>{
-      const card=$('notices').querySelector('[data-key="'+CSS.escape(notice.key)+'"]');
-      if(card?.matches(':hover,:focus-within'))scheduleNoticeClose(notice);
-      else closeNotice(notice.key);
-    },noticeDuration);
+    startCountdown(notice,'[data-key="'+CSS.escape(notice.key)+'"]',()=>closeNotice(notice.key));
   }
   function addNotice(key,kind,title,text,action=null,group=''){
     const previous=group&&notices.find(n=>n.group===group);
     if(previous&&(!action?.openBody||previous.key===key)&&previous.kind===kind&&previous.title===title&&previous.text===text){
-      scheduleNoticeClose(previous);
       return;
     }
     if(notices.some(n=>n.key===key)||closedNotices()[key])return;
     if(previous){
-      clearTimeout(previous.timer);
+      stopCountdown(previous);
       notices.splice(notices.indexOf(previous),1);
     }
     const notice={key,kind,title,text:text||'',action,group};
@@ -293,7 +337,7 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
   function updateNotice(kind,title,text='',action=null){
     const key='manual-update-check';
     const index=notices.findIndex(n=>n.key===key);
-    if(index>=0){clearTimeout(notices[index].timer);notices.splice(index,1);}
+    if(index>=0){stopCountdown(notices[index]);notices.splice(index,1);}
     if(title){
       const notice={key,kind,title,text,action:action&&{label:tr('Обновить'),run:action}};
       notices.push(notice);
@@ -379,11 +423,12 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
         const button=el('button',n.action.label,'am-notice-action');
         button.type='button';button.onclick=event=>{if(n.action.temporary)closeNotice(n.key);return n.action.run(event);};card.append(button);
       }
-      card.append(close);
+      appendDismiss(card,n,close);
       cards.append(card);
     }
     protectDialogClose();
     updateNoticeTooltips();
+    if(expiries.size)tickCountdowns();
   }
   let windowNoticeKey='',windowNoticeState='',windowNoticeSequence=0;
   function setWindowNotice(title='',kind='info',detail='',action=null){
@@ -391,7 +436,7 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     const state=JSON.stringify([title,kind,detail]);
     if(state===windowNoticeState)return;
     const old=notices.findIndex(n=>n.key===windowNoticeKey);
-    if(old>=0){clearTimeout(notices[old].timer);notices.splice(old,1);}
+    if(old>=0){stopCountdown(notices[old]);notices.splice(old,1);}
     windowNoticeState=state;
     if(title){
       windowNoticeKey='window-'+noticeSince+'-'+(++windowNoticeSequence);
@@ -403,7 +448,7 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     renderNotices();
   }
   return {addNotice,closeNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
-    updateNoticeTooltips,setWindowNotice,rescheduleNotices};
+    updateNoticeTooltips,setWindowNotice,rescheduleNotices,startCountdown,stopCountdown,appendDismiss,tickCountdowns};
 };
 
 // One view per pane. Local and shared conversations use the same menu and

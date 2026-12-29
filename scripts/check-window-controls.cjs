@@ -1258,9 +1258,12 @@ const iconSize = icon => icon.evaluate(node => {
       networkChecked = true;
       await thisComputer.getByText('Не в сети',{exact:true}).waitFor({timeout:10000});
       assert.equal(await page.locator('#member-since-label').innerText(),'Нет связи');
+      const lostCard=page.locator('#notices [data-toast="notice"]').filter({hasText:'Нет связи с сервером'});
+      await lostCard.locator('.am-notice-expiry').waitFor();
       networkReachable = true;
       await thisComputer.getByText('В сети',{exact:true}).waitFor({timeout:10000});
       assert.equal(await page.locator('#member-since-label').innerText(),'Подключено');
+      assert.equal(await lostCard.count(),0,'the recovery notice replaces the outage');
       // The recovery toast can cover the statistics toolbar for eight seconds.
       await page.locator('#notices').getByText(/Связь с сервером .* восстановлена/).waitFor({state:'hidden',timeout:12000});
       await page.setViewportSize({width: 1100, height: 600});

@@ -287,6 +287,27 @@ async function run(browser, native) {
     if(native==='mac'&&process.env.NOTICE_CAPTURE){
       await notices.locator('xpath=../..').screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-settings.png')});
     }
+    if(native==='mac'){
+      const expiry=page.locator('#toasts [data-toast="notice"] .am-notice-expiry');
+      await page.mouse.move(1,1);
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now()+5000));
+      await page.evaluate(()=>window.__kotelLocalAPI.showNotice('Проверка таймера'));
+      assert.equal(await expiry.textContent(),'8 с');
+      await page.clock.runFor(2000);
+      assert.equal(await expiry.textContent(),'6 с');
+      await expiry.hover();
+      await page.clock.runFor(9000);
+      assert.equal(await expiry.textContent(),'6 с','hover pauses dismissal');
+      await page.mouse.move(1,1);
+      await page.clock.runFor(6100);
+      assert.equal(await expiry.count(),0);
+      await mode.selectOption('manual',{force:true});
+      await page.evaluate(()=>window.__kotelLocalAPI.showNotice('Вручную'));
+      await page.clock.runFor(10000);
+      assert.equal(await expiry.count(),0);
+      assert.equal(await page.locator('#toasts [data-toast="notice"]').count(),1);
+    }
     assert.deepEqual(errors,[]);
   } finally {
     await context.close();

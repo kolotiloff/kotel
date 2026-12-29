@@ -815,27 +815,26 @@ window.kotelWindowReady=(async () => {
   const noticeDuration=8000;
   let actionError=null,actionNotice=null;
   function showError(error){
-    clearTimeout(actionError?.timer);
+    stopCountdown(actionError);
     actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;
     scheduleToast(actionError,'error');
     renderToasts();
   }
   function showNotice(text,kind='info'){
-    clearTimeout(actionNotice?.timer);
+    stopCountdown(actionNotice);
     actionNotice=text?{text:String(text),kind}:null;
     scheduleToast(actionNotice,'notice');
     renderToasts();
   }
   function scheduleToast(item,type){
     if(!item)return;
-    clearTimeout(item.timer);
+    stopCountdown(item);
     if(noticeMode!=='automatic'||item.command||item.kind==='working'||item.kind==='updating')return;
-    item.timer=setTimeout(()=>{
+    startCountdown(item,'[data-toast="'+type+'"]',()=>{
       if(item!==(type==='error'?actionError:actionNotice))return;
-      if($('toasts').querySelector('[data-toast="'+type+'"]:is(:hover,:focus-within)'))scheduleToast(item,type);
-      else if(type==='error')showError(null);
+      if(type==='error')showError(null);
       else showNotice(null);
-    },noticeDuration);
+    });
   }
   function toastChip(kind,type){
     const chip=el('div',undefined,'am-toast am-notice-'+kind);
@@ -854,7 +853,7 @@ window.kotelWindowReady=(async () => {
   const noticePreference='messenger-notice-dismissal';
   let noticeMode=recall(noticePreference)||'automatic';
   const {addNotice,closeNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
-    updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
+    updateNoticeTooltips,setWindowNotice,rescheduleNotices,startCountdown,stopCountdown,appendDismiss,tickCountdowns}=window.createWindowNotices({
     $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
     getTab:()=>tab,getMode:()=>noticeMode,closeIcon:()=>svgIcon(closeIconPaths)
   });
@@ -881,19 +880,20 @@ window.kotelWindowReady=(async () => {
     if(showAction){
       const chip=toastChip(actionNotice.kind,'notice');
       chip.append(el('span',statusCaption(actionNotice.text),'am-toast-text'));
-      chip.append(toastClose(()=>showNotice(null)));
+      appendDismiss(chip,actionNotice,toastClose(()=>showNotice(null)));
       box.append(chip);
     }
-    if(!actionError){protectDialogClose();return;}
+    if(!actionError){protectDialogClose();tickCountdowns();return;}
     const chip=toastChip('bad','error');chip.append(el('span',statusCaption(actionError.text),'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
     if(actionError.command){
       const command=actionError.command,copy=el('button',tr('Скопировать команду'));copy.type='button';copy.title=command;
       copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(command);copy.textContent=tr('Скопировано');}catch(_){copy.textContent=tr('Не удалось скопировать');}setTimeout(()=>copy.textContent=tr('Скопировать команду'),2000);});
       chip.append(copy);
     }
-    chip.append(toastClose(()=>showError(null)));
+    appendDismiss(chip,actionError,toastClose(()=>showError(null)));
     box.append(chip);
     protectDialogClose();
+    tickCountdowns();
   }
   function statusCaption(text){
     return text.trimEnd().replace(/([^.…])\.$/,'$1');
@@ -2040,7 +2040,7 @@ window.kotelWindowReady=(async () => {
       taskEditNotices=result;
       for(const [id,submission] of taskEditsSubmitting){
         if(ids.has(id)){
-          if(submission.error&&submission.error===actionError){actionError=null;changed=true;}
+          if(submission.error&&submission.error===actionError){stopCountdown(actionError);actionError=null;changed=true;}
           // Keep the in-flight guard until the submit call settles.
           if(submission.recheckAt)taskEditsSubmitting.delete(id);
         }else if(submission.recheckAt<=Date.now())taskEditsSubmitting.delete(id);
@@ -10630,10 +10630,9 @@ window.kotelWindowReady=(async () => {
     const offlineKey=m?.connected&&!m.reachable&&m.checked_at?(m.address||'-'):'';
     if(offlineKey&&offlineKey!==lastMemberOfflineKey){
       lastMemberOfflineKey=offlineKey;
-      showError(new Error(tr('Нет связи с сервером ')+memberServerLabel(m)));
+      showNotice(tr('Нет связи с сервером ')+memberServerLabel(m),'bad');
     }else if(!offlineKey&&m?.reachable&&lastMemberOfflineKey){
       lastMemberOfflineKey='';
-      showError(null);
       showNotice(tr('Связь с сервером ')+memberServerLabel(m)+tr(' восстановлена'),'good');
     }
     for(const section of ['host','member','accept']){

@@ -3087,3 +3087,7 @@ After durable publication under the download lock, keep the current package, the
 ## D-697 · 2026-12-29 · Network storage retention (T-594)
 
 Every member measures its own disk. The gateway holds the shared policy, optional device overrides and last measurements. Automatic cleanup starts with superseded update packages when the 4 GiB usage threshold or 1 GiB free-space reserve is crossed. Old task pictures require explicit opt-in; retain the latest 100 finished tasks and pending deliveries. Removing read shared-room pictures on the gateway requires a separate confirmation. SQLite can reuse freed pages when the operating system cannot reclaim them immediately.
+
+## D-698 · 2026-12-29 · Show the notification dismissal deadline (T-595)
+
+Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Show time until dismissal beside the close control. Pause dismissal for pointer hover and keyboard focus. Show a countdown only for notices that have a deadline.

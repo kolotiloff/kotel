@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-595** · The storage overview uses the statistics table and settings switches. Device usage and cleanup open from a computer row. Automatic notifications show remaining seconds beside the close control. Include with T-594 before publishing.
+
 **T-594** · Settings → Storage shows dated measurements for each paired computer and the gateway. Network defaults and per-device overrides persist on the gateway. Remote cleanup rechecks the preview on the selected device. Include this with T-586–593 in the next signed release.
 
 **T-593** · Task rows and task/file tabs open on click. Sort handles use grab and switch to grabbing during an actual drag.

@@ -33,6 +33,7 @@ window.kotelSettingsReady=(async()=>{
   'Очистить кэш':'Clear cache',
   'Удалить старые изображения':'Delete older images',
   'Устаревшие пакеты обновлений':'Superseded update packages',
+  'До закрытия уведомления':'Time until this notification closes',
   'Текущая версия, задачи и переписка сохранятся.':'The current version, tasks and conversations will be kept.',
   'Изображения будут удалены с этого компьютера. Текст отчётов сохранится.':'Images will be removed from this computer. Report text will be kept.',
   'Шлюз':'Gateway',

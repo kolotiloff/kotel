@@ -350,7 +350,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const failure=page.locator('#notices .am-notice-bad').filter({hasText:'ПК-1 не обновлён'});
     await failure.waitFor();
     assert.equal(await failure.locator('.am-notice-text').textContent(),reason);
-    assert.equal(await failure.locator('[title]').count(),0,'a fully visible reason must not show a duplicate tooltip');
+    assert.equal(await failure.locator('.am-notice-text[title]').count(),0,'a fully visible reason must not show a duplicate tooltip');
     assert.equal(await indicator.count(),0,'a failed request must also stop the spinner');
     assert.equal(await arrow.count(),1,'a recorded failure leaves the older version eligible');
     await page.reload();

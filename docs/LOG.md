@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-595 — Storage layout and notification countdown
+
+Replaced storage checkboxes with the standard settings switches. Separated network measurements, policy and device cleanup. Numeric controls align to the right. Timed notifications now display remaining seconds and pause on hover or keyboard focus. Manual and action-required cards have no deadline. The network recovery toast replaces the preceding outage without clearing unrelated action errors.
+
 ## 2026-12-29 — T-594 — Storage controls for paired computers and the gateway
 
 Tested cleanup in both directions on an isolated pair. Current and rollback update packages survived. Added checks for protected tasks, pending delivery, unread shared media and stale previews. The settings screenshots use measurements from the test pair. Notification and floating chat margins share a spacing token.

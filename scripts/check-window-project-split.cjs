@@ -3423,7 +3423,7 @@ if (require.main === module) (async()=>{
       const sectionsToggle=modal.getByRole('button',{name:'Разделы',exact:true});
       assert(await nav.isHidden());
       await sectionsToggle.click();
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','server','hr','agents','models','harness','permissions','hr','datasets','div']);
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','storage','notifications','hr','project','server','hr','agents','models','harness','permissions','hr','datasets','div']);
       assert.deepEqual(await nav.locator(':scope > hr').evaluateAll(lines=>lines.map(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();

@@ -95,7 +95,19 @@
   </div>
 </section>
 <section id="storage-page" data-screen="storage" class="am-screen" hidden>
-<div class="am-settings"><h2>Хранилище</h2><section class="am-card"><div class="am-theme-setting"><h3>Компьютеры моей сети</h3><button type="button" id="storage-refresh">Обновить</button></div><div id="storage-overview"></div><p id="storage-status" role="status" class="am-small am-muted"></p></section><section id="storage-details" class="am-card"></section></div></section>
+  <div class="am-settings">
+    <h2>Хранилище</h2>
+    <section id="storage-roster" class="am-card am-network-roster-card">
+      <div class="am-card-head"><h3 id="storage-roster-title" class="am-settings-card-title">Компьютеры моей сети</h3><button type="button" id="storage-refresh">Обновить</button></div>
+      <div class="am-stats-table-wrap"><table class="am-stats-table" aria-labelledby="storage-roster-title">
+        <thead><tr><th scope="col">Компьютер</th><th scope="col">Занято Котлом</th><th scope="col">Свободно на диске</th><th scope="col">Последний замер</th></tr></thead>
+        <tbody id="storage-overview"></tbody>
+      </table></div>
+    </section>
+    <p id="storage-status" role="status" class="am-small am-muted"></p>
+    <div id="storage-details"></div>
+  </div>
+</section>
 <section id="notifications-page" data-screen="notifications" class="am-screen" hidden>
   <div class="am-settings">
     <h2>Уведомления</h2>

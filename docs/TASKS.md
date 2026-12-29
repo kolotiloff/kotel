@@ -1,5 +1,7 @@
 # Tasks
 
+**T-595 — Show when transient notifications close.** Use a separate countdown on timed window notifications and pause it during reading. Match storage controls to the shared settings widgets.
+
 **T-594 — Manage network storage from any paired computer.** View member and gateway disk usage, set retention rules and confirm cleanup on the selected device. Branch `feat/t-594-network-storage`.
 
 **T-593 — Match cursors to click, drag, pan and resize actions.**

@@ -42,9 +42,18 @@ async function run(){
     await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,name+'.png')});
    }
   };
+  const table=page.getByRole('table',{name:'Компьютеры моей сети'});
+  assert.equal(await table.getByRole('columnheader').count(),4);
+  const automatic=page.getByRole('switch',{name:'Автоочистка при нехватке места'});
+  assert.equal(await automatic.getAttribute('aria-checked'),'true');
+  await automatic.click();assert.equal(await automatic.getAttribute('aria-checked'),'false');
+  await automatic.click();
+  const limit=page.locator('#storage-limit_mib');
+  assert.equal(await limit.evaluate(n=>getComputedStyle(n).textAlign),'end');
   await capture('storage-network');
   await device.click();
-  const settings=page.locator('#storage-details fieldset');
+  const settings=page.locator('#storage-details .am-storage-rules');
+  await capture('storage-usage');
   await settings.scrollIntoViewIfNeeded();
   await capture('storage-device');
   await page.getByRole('button',{name:/Очистить кэш/}).click();
