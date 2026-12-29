@@ -11583,9 +11583,7 @@ window.kotelWindowReady=(async () => {
         }else if(tabs&&tabs.offsetParent){const r=tabs.getBoundingClientRect();zones.push(new DOMRect(r.left,0,r.width,r.bottom));}
         if(side){const r=side.getBoundingClientRect(),first=side.firstElementChild?.getBoundingClientRect();zones.push(new DOMRect(r.left,r.top,r.width,Math.max(16,(first?first.top:r.top+40)-r.top)));}
         if(navToggle?.offsetWidth)holes.push(navToggle.getBoundingClientRect());
-        const chatHeader=root.querySelector('#team-chat:not(.am-team-floating) > header');
-        if(chatHeader?.offsetWidth)zones.push(chatHeader.getBoundingClientRect());
-        for(const parent of [tabs,side,toolbar,chatHeader,...paneHeaders])for(const node of parent?parent.querySelectorAll(titleInteractive):[]){
+        for(const parent of [tabs,side,toolbar,...paneHeaders])for(const node of parent?parent.querySelectorAll(titleInteractive):[]){
           const r=node.getBoundingClientRect();
           if(r.width&&r.height&&zones.some(z=>r.left<z.right&&r.right>z.left&&r.top<z.bottom&&r.bottom>z.top))holes.push(r);
         }
@@ -11596,7 +11594,7 @@ window.kotelWindowReady=(async () => {
       // The team drawer overlays task panes. Let WebKit handle files dropped there.
       const drawer=$('team-chat');
       const chatArea=drawer&&!drawer.hidden?[drawer.getBoundingClientRect()]:[];
-      if(drawer?.classList.contains('am-team-floating'))holes.push(...chatArea);
+      holes.push(...chatArea);
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),chatArea:chatArea.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };

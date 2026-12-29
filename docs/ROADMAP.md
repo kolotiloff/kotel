@@ -4,11 +4,11 @@
 
 **28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). Start the next update with [automated check performance](#priority-1-speed-up-automated-checks) and chat opening performance.
 
-**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat opens over Kotel by default, with separate panel and list resizing. Reopening restores available messages during refresh. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
+**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
 
 **Next update · T-577.** Give the coordinator the same two choices the owner has for a running task. Keep regular `note_task` delivery at a worker checkpoint. Add an explicit send-now option through the same active-turn delivery mechanism as the window button where the worker supports it. Update the coordinator skill and MCP tool description. Check local and paired delivery, unsupported workers, and repeat requests with the same operation ID. Report whether the note was queued or delivered. Keep the existing cancellation command separate from this flow.
 
-**Next update · T-579.** Use text-only rows for General chat, Discussion, Coordinators and Workers in the left chat list. Align the room labels with the section titles. Keep the selected row visible and unread counts aligned at the trailing edge.
+**Next update · T-579.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes the text-only chat list, right-aligned unread counts and the task thread background. Team has General chat. Project rooms are Administrators, Coordinators and Workers.
 
 **Open bug · T-578.** The owner reports that sending a Kotel update manually from the MacBook to the Mac mini fails, while the Mac mini accepts the coordinator's update. Compare both request paths for the same target and version. Identify where manual delivery diverges, fix that path and verify that the sender sees the target's actual acceptance or rejection. The cause and affected versions are unconfirmed.
 
@@ -17,6 +17,12 @@
 **27 December 2026 · Stage 1.3 · T-567.** The [paired retest](reports/T-567-gateway-reconnect.md#early-cli-exit-and-mcp-history) confirmed distinct history entries for early CLI errors and full delivery of a 22,380-byte clarification. Continue with the historical startup and clipped-instruction cases. Historical stage 1.2 incidents and live trials remain open.
 
 **27 December 2026 · T-563.** [1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) shipped from `67bb0f93` with [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451). [Publication](https://github.com/kolotiloff/kotel/actions/runs/52044683680) verified the signed update on five targets. Stay on [priority 1](#1-fix-work-blocking-bugs). Paired timeouts and the related command, session and discovery controls are recorded in [the isolated results](reports/T-553-paired-timeouts.md#t-563-verification). The 1.4 note and final report survived reopening both isolated stores and replayed envelopes. Keep the earlier older-peer HTTP 502 open until a matching trace is available. The controlled four-image report passed on the combined build. Keep live trials deferred.
+
+### Completion visibility (T-581)
+
+The owner finds the muted completion status hard to scan in the active task list. For the next update, preview moving a successfully completed task from the left list into a compact card in the right notification list. Show the project, task title, “Завершено” and elapsed seconds. Clicking anywhere on the card opens the task conversation at the report, including after archival. Preserve the current archive preferences and access to manually archived tasks.
+
+Compare with a more visible success label in the existing row. Test a burst of completions, resumed tasks and reduced motion. Consider a short entrance animation or a transfer from the sidebar. The final placement and animation are open.
 
 ### Previous baseline
 

@@ -28,7 +28,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   const head=el('header'),title=el('h3',label),subtitle=el('span',undefined,'am-small am-muted');
   const caption=el('div',undefined,'am-team-caption'),railTitle=el('span',tr('Чаты'),'am-team-rail-title');
   caption.append(title,subtitle);subtitle.hidden=railTitle.hidden=true;
-  let listing=false,wide=false,preferredWidth;
+  let listing=false,wide=false;
   const settings=iconButton(tr('Настройки чата'),[],false,()=>show('teamchat'));
   settings.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
   const dismiss=iconButton(tr('Закрыть'),['M6 6l12 12M18 6 6 18'],false,close);
@@ -44,14 +44,10 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   back.hidden=true;
   const otherUnread=el('span',undefined,'am-team-unread');
   otherUnread.hidden=true;
-  const pin=['M7 3h10v2l-1.6 1.6.7 5.3L19 15v1H5v-1l2.9-3.1.7-5.3L7 5Z M12 16v5'];
-  const undock=iconButton(tr('Открепить чат'),pin,false,()=>floatChat(true));
-  const dock=iconButton(tr('Закрепить чат справа'),pin,false,()=>floatChat(false));
-  undock.querySelector('path').setAttribute('fill','currentColor');
-  dock.querySelector('path').setAttribute('transform','rotate(38 12 12)');
-  undock.hidden=true;
-  drawer.classList.add('am-team-floating');
-  head.append(railTitle,back,otherUnread,caption,members,undock,dock,settings,dismiss);
+  head.tabIndex=0;
+  head.setAttribute('role','group');
+  head.setAttribute('aria-label',tr('Перемещать чат стрелками'));
+  head.append(railTitle,back,otherUnread,caption,members,settings,dismiss);
   title.addEventListener('pointerenter',()=>{
     if(title.scrollWidth>title.clientWidth)title.title=title.textContent;
     else title.removeAttribute('title');
@@ -118,28 +114,19 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   const workspace=root.querySelector('.am-window');
   workspace.append(drawer);
   // Keep the same room, draft, scroll position and single notification loop.
-  let floating=true,right=24,down=24,drag;
+  let right=24,down=24,drag;
+  const minListWidth=208;
   let floatWidth,floatHeight,listWidth=224;
   function place(x=right,y=down){
-    if(!floating||drawer.hidden)return;
+    if(drawer.hidden)return;
     const maxX=workspace.clientWidth-drawer.offsetWidth;
     const maxY=workspace.clientHeight-drawer.offsetHeight-drawer.offsetTop;
     right=Math.max(0,Math.min(x,maxX));
     down=Math.max(0,Math.min(y,maxY));
     drawer.style.transform='translate('+-right+'px,'+down+'px)';
   }
-  function floatChat(on){
-    const bottom=atBottom();
-    floating=on;
-    drawer.classList.toggle('am-team-floating',on);
-    undock.hidden=on;dock.hidden=!on;
-    if(!on)drawer.style.removeProperty('transform');
-    size();
-    if(bottom)feed.scrollTop=feed.scrollHeight;
-    (on?dock:undock).focus({preventScroll:true});
-  }
   head.onpointerdown=e=>{
-    if(!floating||e.button!==0||!e.isPrimary||e.target.closest('button'))return;
+    if(e.button!==0||!e.isPrimary||e.target.closest('button'))return;
     drag={x:right+e.clientX,y:down-e.clientY};
     head.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -149,7 +136,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   };
   const moved=()=>drawer.dispatchEvent(new Event('chatmove'));
   head.onlostpointercapture=()=>{drag=null;moved();};
-  dock.onkeydown=e=>{
+  head.onkeydown=e=>{
+    if(e.target!==head)return;
     const delta={ArrowLeft:[16,0],ArrowRight:[-16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
     if(delta){e.preventDefault();place(right+delta[0],down+delta[1]);moved();}
   };
@@ -161,18 +149,16 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     return actual;
   }
   function size(){
-    const max=floating?workspace.clientWidth:Math.min(720,Math.max(540,window.innerWidth-640));
-    const dockWidth=preferredWidth??(view?.team&&window.innerWidth>=1440?584:360);
+    const max=workspace.clientWidth;
     const defaultWidth=view?.team?Math.min(640,Math.max(360,max-48)):360;
-    const width=floating?(floatWidth??defaultWidth):dockWidth;
-    const w=range(handle,width,300,max);
-    root.style.setProperty('--am-team-width',w+'px');
-    if(floating&&!drawer.hidden){
+    const w=range(handle,floatWidth??defaultWidth,300,max);
+    drawer.style.width=w+'px';
+    if(!drawer.hidden){
       const available=workspace.clientHeight-drawer.offsetTop;
       const height=range(bottomEdge,floatHeight??Math.min(600,available-48),320,available);
       drawer.style.setProperty('--am-chat-height',height+'px');
     }
-    const rail=range(divider,listWidth,192,Math.max(192,w-340));
+    const rail=range(divider,listWidth,minListWidth,Math.max(minListWidth,w-340));
     drawer.style.setProperty('--am-chat-list-width',rail+'px');
     if(wide!==(w>=560)){
       wide=w>=560;
@@ -193,9 +179,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     return (dx,dy)=>{
       const bottom=atBottom();
       if(grip===divider){
-        listWidth=Math.max(192,Math.min(width-340,rail+dx));
-      }else if(!floating){
-        preferredWidth=Math.max(300,Math.min(Number(handle.getAttribute('aria-valuemax')),width-dx));
+        listWidth=Math.max(minListWidth,Math.min(width-340,rail+dx));
       }else{
         if(grip===handle){
           floatWidth=Math.max(300,Math.min(workspace.clientWidth-x,width-dx));
@@ -817,7 +801,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       view?.team?tr('Команда «{name}»').replace('{name}',()=>view.team):label;
     const heading=on?tr('Участники'):project?roomLabel(project):listing&&!view?.local?team:home;
     if(title.textContent!==heading){title.textContent=heading;title.removeAttribute('title');}
-    const topic=project?.session?project.name:project?.workerRoom?tr('Воркеры'):project&&!view.local?(project.parent?tr('Координаторы'):tr('Обсуждение')):'';
+    const topic=project?.session?project.name:project?.workerRoom?tr('Воркеры'):project&&!view.local?(project.parent?tr('Координаторы'):tr('Администраторы')):'';
     if(subtitle.textContent!==topic){subtitle.textContent=topic;subtitle.hidden=!topic;}
     const context=topic?heading+', '+topic:heading;
     if(feed.getAttribute('aria-label')!==context)feed.setAttribute('aria-label',context);
@@ -1081,14 +1065,12 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&(!view.local||r.local||r.board));
     search.hidden=projects.length<(view.local?6:3);
     if(search.hidden)search.value='';
-    function channel(r,name,icon,project=''){
+    function channel(r,name,project=''){
       const row=button('',()=>choose(r.id),'am-team-project-row am-team-channel');
       row.dataset.room=r.id;
       if(r.id===room)row.setAttribute('aria-current','true');
       if(project)row.setAttribute('aria-label',project+', '+name+(r.unread?', +'+r.unread:''));
-      const glyph=el('span',undefined,'am-team-symbol');
-      glyph.setAttribute('aria-hidden','true');glyph.append(icon);
-      row.append(glyph,el('span',name));
+      row.append(el('span',name));
       if(r.unread)row.append(unreadBadge(r.unread));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
@@ -1096,7 +1078,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const general=view.rooms.find(r=>r.id==='all'),team=tr('Команда','team');
     if(!view.local&&general&&(search.hidden||!query||[team,view.team,tr('Общий чат')].some(s=>s?.toLocaleLowerCase().includes(query)))){
       list.append(el('h4',team,'am-team-project-name'));
-      channel(general,tr('Общий чат'),members.querySelector('svg').cloneNode(true));
+      channel(general,tr('Общий чат'));
     }
     for(const r of projects){
       if(!search.hidden&&!roomName(r).toLocaleLowerCase().includes(query))continue;
@@ -1104,10 +1086,10 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const sessionUnread=(r.board?.sessions||[]).reduce((n,s)=>n+s.unread,0);
       if(r.board&&!r.invited&&(!view.local||r.workers)){
         list.append(el('h4',name,'am-team-project-name'));
-        if(!view.local)channel(r,tr('Обсуждение'),trigger.querySelector('svg').cloneNode(true),name);
-        channel({...r.board,unread:(r.board.unread||0)+sessionUnread},tr('Координаторы'),'@',name);
+        if(!view.local)channel(r,tr('Администраторы'),name);
+        channel({...r.board,unread:(r.board.unread||0)+sessionUnread},tr('Координаторы'),name);
         const workers=view.rooms.find(item=>item.workerRoom&&item.parent===r.id);
-        if(workers)channel(workers,tr('Воркеры'),members.querySelector('svg').cloneNode(true),name);
+        if(workers)channel(workers,tr('Воркеры'),name);
         continue;
       }
       const row=button('',()=>{
@@ -1119,7 +1101,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const info=el('span',undefined,'am-team-project-info');
       info.append(el('strong',name));
       if(!view.local)info.append(el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):participants(r.people?.length||0),'am-small am-muted'));
-      row.append(avatar(r.id,name),info);
+      row.append(info);
       const unread=(r.unread||0)+(r.board?.unread||0)+sessionUnread;
       if(unread)row.append(unreadBadge(unread));
       list.append(row);

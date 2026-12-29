@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-581 — Plan clearer task completion feedback
+
+Recorded the owner's report and two layout options for the next update. The placement and motion are open for review.
+
+## 2026-12-29 — T-579 — Simplify the chat list and match the task background
+
+Codex removed leading room icons and project initials in the chat list. The conversation uses the shared task background. The project discussion is now called Administrators. Replaced the docking control with keyboard movement on the header. The browser check covers text alignment, selection and unread counters. WebKit previews matched the task background in both themes. [PR #470](https://github.com/kolotiloff/kotel/pull/470).
+
 ## 2026-12-29 — T-580 — Implement floating chat and fast reopening
 
 Codex added independent panel and list resizing and a bounded preview cache on `feat/t-580-floating-chat`. Chromium and WebKit passed the desktop chat fixture, including delayed history, changed audience and 10,000 posts. Focused local UI tests passed. See the [measurements](TEAM_CHAT.md#chat-opening-performance).

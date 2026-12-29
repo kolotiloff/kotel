@@ -3007,3 +3007,7 @@ Start the next update with chat opening performance alongside automated check pe
 ## D-677 — Keep a small window-local chat preview cache (T-580)
 
 Retain at most four room pages across close and reopen, reusing the existing 120-post bound. Require a matching account, scope, room and audience. Recheck access during background polling. Keep position and sizes in the current window and share one notification loop across both layouts.
+
+## D-678 — Use one floating chat layout and name rooms by role (T-579, T-580)
+
+Keep General chat under Team. Label the project discussion Administrators alongside Coordinators and Workers. The existing room retains its membership, messages and unread state. The panel floats inside the main window. Move it by dragging the header or using arrow keys while the header has focus. Use the same theme background for the conversation and task threads.

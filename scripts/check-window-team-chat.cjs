@@ -81,6 +81,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
           typing:data.op==='typing-v1'?typing:undefined,projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
             {id:'studio',name:'Работа',online:2,unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
+             workers:{id:'w:studio',name:'Работа',people:['a','b','c:b'],unread:0,audience:'workers'},
              board:{id:'c:studio',name:'Работа',online:2,offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
           room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
@@ -148,10 +149,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     releaseFirst();
     await chat.locator('[data-seq="1"].highlight').waitFor();
     assert.equal(await page.locator('#team-chat-open').isVisible(),false);
-    const pinRight=chat.getByRole('button',{name:'Закрепить чат справа'});
+    const header=chat.getByRole('group',{name:'Перемещать чат стрелками'});
     const shellWidth=()=>page.locator('.am-window > .am-shell').evaluate(n=>n.offsetWidth);
     const fullWidth=await shellWidth();
-    assert(await pinRight.isVisible());
+    assert.equal(await header.locator('button:visible').count(),3);
+    const beforeMove=await chat.boundingBox();
+    await header.press('ArrowLeft');
+    assert.equal((await chat.boundingBox()).x,beforeMove.x-16);
+    await header.press('ArrowRight');
+    assert.deepEqual(await chat.boundingBox(),beforeMove);
     const resize=async (target,dx,dy)=>{
       const box=await target.boundingBox();
       const x=box.x+box.width/2,y=box.y+box.height/2;
@@ -197,13 +203,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     releaseReopen();
     await input.fill('');
     await resize(rail,-32,0);
-    await pinRight.click();
-    assert((await shellWidth())<fullWidth);
-    const centers=await page.evaluate(()=>['#list-toggle','#team-chat .am-team-caption','#team-chat > header button:last-child'].map(selector=>{
+    assert.equal(await shellWidth(),fullWidth);
+    const centers=await page.evaluate(()=>['#team-chat .am-team-rail-title','#team-chat-members','#team-chat > header button:last-child'].map(selector=>{
       const r=document.querySelector(selector).getBoundingClientRect();
       return r.top+r.height/2;
     }));
-    assert.ok(centers[0]>0&&Math.max(...centers)-Math.min(...centers)<1,'chat and archive controls share a caption row');
+    assert.ok(centers[0]>0&&Math.max(...centers)-Math.min(...centers)<1,'floating chat controls share a caption row');
     assert.equal(await chat.locator('img').count(),0);
     assert.match(await chat.locator('[data-seq="1"]').innerText(),/<img src=x>/);
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').hidden);
@@ -226,7 +231,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.setViewportSize({width:1480,height:770});
     await channel('studio').waitFor();
     assert.equal(await chat.locator('.am-team-caption').isVisible(),false);
+    await page.setViewportSize({width:520,height:600});
+    await chat.locator('.am-team-picker').waitFor({state:'hidden'});
     await page.setViewportSize({width:1260,height:770});
+    await channel('studio').waitFor();
+    assert.equal((await chat.boundingBox()).width,smaller.width);
+    await resize(divider,230,0);
     await chat.locator('.am-team-picker').waitFor({state:'hidden'});
     await divider.evaluate(el=>{for(let i=0;i<15;i++)el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));});
     await channel('studio').waitFor();
@@ -301,14 +311,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await input.inputValue(),'Проверю сборку утром');
     assert.equal(sent.length,sentBeforeSpeech);
     await input.fill('Проверю и напишу сюда.');
-    const undock=chat.getByRole('button',{name:'Открепить чат'});
-    const dock=chat.getByRole('button',{name:'Закрепить чат справа'});
-    const shell=page.locator('.am-window > .am-shell');
-    const dockedWidth=(await shell.boundingBox()).width;
-    await undock.click();
-    await dock.waitFor();
-    assert((await shell.boundingBox()).width>dockedWidth);
-    const grip=await chat.locator('.am-team-rail-title').boundingBox();
+    const grip=await chat.locator('.am-team-caption').boundingBox();
     const start=await chat.boundingBox();
     await page.mouse.move(grip.x+12,grip.y+10);
     await page.mouse.down();
@@ -323,10 +326,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       const r=document.querySelector('#team-chat').getBoundingClientRect();
       return r.left>=0&&r.right<=window.innerWidth&&r.top>=0&&r.bottom<=window.innerHeight;
     });
-    await dock.click();
     await page.setViewportSize({width:1260,height:770});
-    await undock.waitFor();
-    assert(Math.abs((await shell.boundingBox()).width-dockedWidth)<2);
+    await page.waitForFunction(width=>document.querySelector('.am-window > .am-shell').offsetWidth===width,fullWidth);
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
     assert.equal(await chat.locator('[data-seq="1"]').count(),1);
     // A hidden drawer keeps unread notifications current without polling
@@ -387,7 +388,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.keyboard.press('Escape');
     assert.equal(await input.inputValue(),'');
     await input.fill('Кто берёт меню?');
-    const discussionReady=await slowRoom('studio','Обсуждение');
+    const discussionReady=await slowRoom('studio','Администраторы');
     await page.waitForTimeout(250);
     assert.equal(await chat.locator('.am-team-feed .am-archive-loading').count(),0);
     assert.equal(await chat.locator('[data-seq="1"]').isVisible(),true);
@@ -562,8 +563,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await picker.getByText('+4',{exact:true}).waitFor();
     assert.equal(read,6);
     assert.equal(await input.isVisible(),false);
-    const icons=await picker.locator('.am-team-avatar,.am-team-symbol').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
-    assert(icons.every(x=>x===icons[0]));
+    assert.equal(await picker.locator('.am-team-avatar,.am-team-symbol,button svg').count(),0);
+    const labels=picker.locator('.am-team-channel > :first-child');
+    assert.deepEqual(await labels.allTextContents(),['Общий чат','Администраторы','Координаторы','Воркеры']);
+    const positions=await picker.locator('.am-team-project-name,.am-team-project-row > :first-child').evaluateAll(nodes=>nodes.map(node=>{
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    }));
+    assert(positions.every(x=>Math.abs(x-positions[0])<1),JSON.stringify(positions));
     const rects=await picker.locator('.am-team-unread').evaluateAll(nodes=>nodes.map(el=>{
       const r=el.getBoundingClientRect(),row=el.parentElement.getBoundingClientRect();
       return {right:r.right,offset:Math.abs(r.top+r.bottom-row.top-row.bottom)/2};

@@ -6,7 +6,9 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 **29 December 2026 · T-580, D-676.** The [floating chat](TEAM_CHAT.md#floating-chat-layout-t-580) and bounded reopening previews are implemented on `feat/t-580-floating-chat`, based on the [roadmap branch](https://github.com/kolotiloff/kotel/pull/469). Review the browser checks and include the change in the next combined update. T-576 remains open.
 
-**28 December 2026 · T-579, D-675.** The owner chose text-only room rows in the left chat list for the next update. The change is queued in the [roadmap](ROADMAP.md#resume-here).
+**29 December 2026 · T-581.** Planned for the same update. Compare completion visibility and one-click access to the report in the [two proposed placements](ROADMAP.md#completion-visibility-t-581).
+
+**29 December 2026 · T-579, D-675 and D-678.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes text-only chat navigation and the task background behind messages and the composer. The panel is floating only. The project discussion is now called Administrators. Checked the light and dark themes in WebKit. Include with T-580 in the next combined update.
 
 **28 December 2026 · T-578.** The owner reported a manual MacBook-to-Mac mini update transfer failure. The Mac mini accepts the coordinator's update according to the same report. Compare the paths on an isolated pair. The cause, versions and point of failure still need evidence.
 
