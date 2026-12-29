@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 failures=()
 # Balanced by observed engine times. Local runs still cover both groups.
 first=(
-  frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle team-chat
+  frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle team-chat storage
 )
 second=(
   statistics-period api-sources team-status server-transfer message-queue computer-switch project-split chat-work

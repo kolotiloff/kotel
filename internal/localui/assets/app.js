@@ -9733,6 +9733,11 @@ window.kotelWindowReady=(async () => {
       renderAgents();autoCheck();
     }catch(_){}
   }
+  const loadStorage=window.createStoragePage?.({el,tr,postAPI,askConfirm});
+  let storageTarget='';
+  for(const [id,target] of [['network-storage-open','network'],['computer-storage-open','local']]){
+    $(id).onclick=()=>{storageTarget=target;show('storage');};
+  }
   let syncSettingsNavigation;
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
@@ -9759,12 +9764,13 @@ window.kotelWindowReady=(async () => {
       }
     }
     renderNotices();
+    if(tab==='storage'){loadStorage?.(storageTarget);storageTarget='';}
     if(tab==='server')renderNetworkRoster();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
     if(tab==='models'&&!$('api-models-section').hidden)window.refreshAPIKeys?.();
     if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
-    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),teamchat:tr('Чат'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('screen-title').textContent={storage:tr('Хранилище'),datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),teamchat:tr('Чат'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -12327,6 +12333,7 @@ window.kotelWindowReady=(async () => {
     }
     for(const [section,label,paths] of [
       ['speech',tr('Озвучка'),speechPaths],
+      ['storage',tr('Хранилище'),['M4 5h16v6H4zM4 13h16v6H4zM7 8h1m-1 8h1']],
       ['notifications',tr('Уведомления'),['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4']]
     ]){
       if(section==='speech'&&!nativeHandlers?.conversationAudio&&!hasDesktopSpeech)continue;

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -185,7 +186,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
 			files := map[string]string{
-				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/model-catalog.js": "model-catalog.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
+				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/model-catalog.js": "model-catalog.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/storage.js": "storage.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/desktop-dictation.js": "desktop-dictation.js", "/dictation-processor.js": "dictation-processor.js", "/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
 				"/benchmark-messages.js": "benchmark-messages.js",
 				"/task-success.wav":      "task-success.wav",
@@ -958,7 +959,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 // serverActions are the window's server settings actions.
-var serverActions = map[string]bool{"codex-context": true, "team-project-policy": true, "team-project-decide": true, "team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_models": true, "share_team_api": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
+var serverActions = map[string]bool{"storage-list": true, "storage-rules": true, "storage-clean": true, "codex-context": true, "team-project-policy": true, "team-project-decide": true, "team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_models": true, "share_team_api": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
 
 func taskMutation(path string) bool {
 	switch path {
@@ -1159,6 +1160,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: cmd, Model: in.Model, Access: in.Access, MessageID: in.Task, ConversationID: in.Question, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/server-action":
 		var in struct {
+			Storage      *broker.StorageRequest      `json:"storage,omitempty"`
 			Choices      modelcatalog.ContextChoices `json:"choices,omitempty"`
 			PreviousName string                      `json:"previous_name,omitempty"`
 			Source       string                      `json:"source,omitempty"`

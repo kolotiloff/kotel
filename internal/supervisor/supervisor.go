@@ -68,6 +68,7 @@ func (DisabledLauncher) Start(Spec) (Started, error) {
 }
 
 type Supervisor struct {
+	storage   storageState
 	teamOp    sync.Mutex
 	teamState struct {
 		sync.RWMutex
@@ -399,6 +400,8 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	go func() { defer wg.Done(); sup.runTeam(ctx) }()
 	wg.Add(1)
 	go func() { defer wg.Done(); sup.runTeamChat(ctx) }()
+	wg.Add(1)
+	go func() { defer wg.Done(); sup.storageLoop(ctx) }()
 	if _, disabled := launcher.(DisabledLauncher); !disabled {
 		wg.Add(1)
 		go func() {

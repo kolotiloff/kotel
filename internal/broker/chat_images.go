@@ -58,7 +58,7 @@ func storeChatImages(tx *sql.Tx, seq int64, images []ChatImage) error {
 // Only call after checking membership, including the coordinator binding.
 func readChatImages(tx *sql.Tx, room string, since, seq int64) ([]ChatImage, error) {
 	var raw []byte
-	if err := tx.QueryRow("SELECT i.data FROM chat_images i JOIN chat_posts p ON p.seq=i.seq WHERE p.room=? AND p.seq>? AND p.seq=?", room, since, seq).Scan(&raw); err != nil {
+	if err := tx.QueryRow("SELECT i.data FROM chat_images i JOIN chat_posts p ON p.seq=i.seq WHERE i.n>0 AND p.room=? AND p.seq>? AND p.seq=?", room, since, seq).Scan(&raw); err != nil {
 		return nil, err
 	}
 	var images []ChatImage

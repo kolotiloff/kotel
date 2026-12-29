@@ -1,5 +1,9 @@
 # Work log
 
+## 2026-12-29 — T-594 — Storage controls for paired computers and the gateway
+
+Tested cleanup in both directions on an isolated pair. Current and rollback update packages survived. Added checks for protected tasks, pending delivery, unread shared media and stale previews. The settings screenshots use measurements from the test pair. Notification and floating chat margins share a spacing token.
+
 ## 2026-12-29 — T-591 — Align short reports after a notification click
 
 Reproduced the empty space below a completed report with three delayed screenshots. Verified short retained and long archived histories in WebKit and Chromium, including the distance from the final status to the composer after all three images decoded.

@@ -57,6 +57,8 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	var paired *broker.NetworkTeam
 	var network broker.Network
 	switch action {
+	case "storage-list", "storage-rules", "storage-clean":
+		return s.storageAction(ctx, action, payload)
 	case "codex-context":
 		result, err := s.server.CodexContext(ctx, broker.CodexContextRequest{Revision: in.Revision, Choices: in.Choices})
 		if err != nil {

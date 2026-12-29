@@ -3083,3 +3083,7 @@ Anchor the stack at the upper right with a content gap below the caption. Use th
 ## D-696 — Retain update packages per platform
 
 After durable publication under the download lock, keep the current package, the previous package and any archive still named by legacy metadata. Only content-addressed ZIP files in the channel being published are eligible.
+
+## D-697 · 2026-12-29 · Network storage retention (T-594)
+
+Every member measures its own disk. The gateway holds the shared policy, optional device overrides and last measurements. Automatic cleanup starts with superseded update packages when the 4 GiB usage threshold or 1 GiB free-space reserve is crossed. Old task pictures require explicit opt-in; retain the latest 100 finished tasks and pending deliveries. Removing read shared-room pictures on the gateway requires a separate confirmation. SQLite can reuse freed pages when the operating system cannot reclaim them immediately.

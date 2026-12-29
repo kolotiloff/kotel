@@ -135,7 +135,8 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   const workspace=root.querySelector('.am-window');
   workspace.append(drawer);
   // Keep the same room, draft, scroll position and single notification loop.
-  let right=24,down=24,drag;
+  const overlayInset=parseFloat(getComputedStyle(root).getPropertyValue('--am-overlay-inset'));
+  let right=overlayInset,down=overlayInset,drag;
   const minListWidth=152;
   let floatWidth,floatHeight,listWidth=184;
   function place(x=right,y=down){

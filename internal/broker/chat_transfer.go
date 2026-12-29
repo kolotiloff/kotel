@@ -9,6 +9,7 @@ import (
 const chatBatch = 64
 
 type chatTransfer struct {
+	Pruned string `json:"pruned,omitempty"`
 	ChatPost
 	Audience string
 	Images   []ChatImage `json:"images,omitempty"`
@@ -41,7 +42,9 @@ func readChatPage(tx *sql.Tx, owner string, after int64) (*transferPage, error) 
 			page.MoreChat = true
 			break
 		}
-		if data != nil && json.Unmarshal(data, &p.Images) != nil {
+		if storedChatImageDigest(data) {
+			p.Pruned = string(data)
+		} else if data != nil && json.Unmarshal(data, &p.Images) != nil {
 			return nil, errTeam
 		}
 		page.Posts = append(page.Posts, p)
@@ -76,6 +79,14 @@ func importChat(ctx context.Context, tx *sql.Tx, c TeamConnection, m teamMove) e
 			}
 			if e = storeChatReference(tx, p.Seq, p.Mention, p.MentionName, p.ReplyTo); e != nil {
 				return e
+			}
+			if p.Pruned != "" {
+				if len(p.Images) != 0 || !storedChatImageDigest([]byte(p.Pruned)) {
+					return errTeam
+				}
+				if _, e = tx.Exec("INSERT INTO chat_images(seq,n,data) VALUES(?,0,?)", p.Seq, []byte(p.Pruned)); e != nil {
+					return e
+				}
 			}
 			if e = storeChatImages(tx, p.Seq, p.Images); e != nil {
 				return e

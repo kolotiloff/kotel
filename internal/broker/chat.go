@@ -273,7 +273,11 @@ func chatHistoryVersion(tx *sql.Tx, scope, who string, room, parent chatGroup) (
 		}
 	}
 	// JSON sorts map keys, so seat iteration order cannot invalidate the page.
-	data, err := json.Marshal([]any{scope, who, room.ID, since, last, readers})
+	var mediaVersion string
+	if err := tx.QueryRow("SELECT coalesce((SELECT value FROM meta WHERE key='chat_media_revision'),'')").Scan(&mediaVersion); err != nil {
+		return "", err
+	}
+	data, err := json.Marshal([]any{scope, who, room.ID, since, last, readers, mediaVersion})
 	if err != nil {
 		return "", err
 	}
@@ -723,10 +727,16 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		err = tx.QueryRow("SELECT room,text,audience,(SELECT data FROM chat_images WHERE seq=chat_posts.seq)"+chatReferenceFields+"WHERE author=? AND op=?", who, q.Op).Scan(&room, &text, &audience, &data, &mention, &label, &reply)
 		if err == nil {
 			var old []ChatImage
-			if data != nil && json.Unmarshal(data, &old) != nil {
+			pruned := storedChatImageDigest(data)
+			if data != nil && !pruned && json.Unmarshal(data, &old) != nil {
 				return nil, errTeam
 			}
-			if mention != q.Mention || reply != q.ReplyTo || room != q.Room || text != q.Text || audience != q.Audience || !EqualChatImages(old, q.Images) {
+			matches := EqualChatImages(old, q.Images)
+			if pruned {
+				raw, e := json.Marshal(q.Images)
+				matches = e == nil && hash(string(raw)) == string(data)
+			}
+			if mention != q.Mention || reply != q.ReplyTo || room != q.Room || text != q.Text || audience != q.Audience || !matches {
 				return reject("conflict")
 			}
 			v.Recorded = true
@@ -766,7 +776,19 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				if err = tx.QueryRow("SELECT COALESCE(SUM(length(data)),0) FROM chat_images").Scan(&used); err != nil {
 					return nil, err
 				}
-				if used+MaxMessageBody > 512<<20 {
+				limit := 512
+				if team != "" {
+					rules, e := loadStorageRules(tx)
+					if e != nil {
+						return nil, e
+					}
+					var host string
+					if e = tx.QueryRow("SELECT coalesce((SELECT value FROM meta WHERE key='host_peer_id'),?)", HostPeer).Scan(&host); e != nil {
+						return nil, e
+					}
+					limit = rules.For(host).ChatMiB
+				}
+				if used+MaxMessageBody > int64(limit)<<20 {
 					return reject("images_full")
 				}
 			}

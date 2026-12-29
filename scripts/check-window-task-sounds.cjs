@@ -148,7 +148,7 @@ async function run(browser, native) {
     const viewport=page.viewportSize();
     for(const width of [viewport.width,390]){
       await page.setViewportSize({...viewport,width});
-      await page.waitForFunction(()=>Math.abs(document.querySelector('#am-concept').getBoundingClientRect().right-document.querySelector('#notices').getBoundingClientRect().right-16)<1);
+      await page.waitForFunction(()=>Math.abs(document.querySelector('#am-concept').getBoundingClientRect().right-document.querySelector('#notices').getBoundingClientRect().right-24)<1);
       const boxes=await page.locator('.am-notices :is(.am-notice,.am-toast):visible').evaluateAll(nodes=>nodes.map(node=>{
         const {left,right,width}=node.getBoundingClientRect();
         const icon=node.querySelector('.am-notice-icon');
@@ -166,7 +166,7 @@ async function run(browser, native) {
       });
       assert.equal(boxes[0].width,expectedWidth);
       const frame=await page.locator('#am-concept').boundingBox();
-      assert.equal(frame.x+frame.width-boxes[0].right,16);
+      assert.equal(frame.x+frame.width-boxes[0].right,24);
       const spacing=await page.locator('#notice-cards .am-notice').first().evaluate(n=>{
         const row=document.querySelector('.am-sidebar-task');
         const style=getComputedStyle(n), expected=getComputedStyle(row);
@@ -176,7 +176,7 @@ async function run(browser, native) {
       const bar=page.locator('.am-task-toolbar:visible').first();
       if(width===viewport.width && await bar.count()){
         const toolbar=await bar.boundingBox(), notice=await page.locator('#notices').boundingBox();
-        assert.ok(Math.abs(notice.y-toolbar.y-toolbar.height-16)<=1,JSON.stringify({toolbar,notice}));
+        assert.ok(Math.abs(notice.y-toolbar.y-toolbar.height-24)<=1,JSON.stringify({toolbar,notice}));
       }
       const title=cards.nth(1).locator('.am-notice-title');
       assert.equal(await title.getAttribute('title'),'Игра, '+longTitle);

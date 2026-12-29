@@ -17,14 +17,16 @@ const networkManagePath = "/v1/network/manage"
 
 // NetworkManageRequest is sent by a paired device to its pinned broker.
 type NetworkManageRequest struct {
-	Action  string `json:"action"`
-	Device  string `json:"device,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Address string `json:"address,omitempty"`
+	Storage *StorageRequest `json:"storage,omitempty"`
+	Action  string          `json:"action"`
+	Device  string          `json:"device,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	Address string          `json:"address,omitempty"`
 }
 
 // NetworkManageReply is the broker's response to a management request.
 type NetworkManageReply struct {
+	Storage  *StorageView    `json:"storage,omitempty"`
 	BrokerID string          `json:"broker_id"`
 	DeviceID string          `json:"device_id"`
 	HostPeer string          `json:"host_peer,omitempty"`
@@ -137,6 +139,13 @@ func (b *Broker) handleNetworkManage(w http.ResponseWriter, r *http.Request) {
 		HostName: b.currentHostName(),
 	}
 	switch in.Action {
+	case "storage-list", "storage-rules", "storage-clean", "storage-sync":
+		v, err := b.storage(device.ID, in)
+		if err != nil {
+			reply.Problem = err.Error()
+		} else {
+			reply.Storage = &v
+		}
 	case "device-list":
 		devices, err := b.Devices()
 		if err != nil {
@@ -272,6 +281,10 @@ func (s *Service) ManageNetwork(ctx context.Context, req NetworkManageRequest) (
 			HostName: b.currentHostName(),
 		}
 		switch req.Action {
+		case "storage-list", "storage-rules", "storage-clean", "storage-sync":
+			v, err := b.storage(reply.DeviceID, req)
+			reply.Storage = &v
+			return reply, err
 		case "device-list":
 			devices, err := b.Devices()
 			if err != nil {

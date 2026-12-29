@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-594** · Settings → Storage shows dated measurements for each paired computer and the gateway. Network defaults and per-device overrides persist on the gateway. Remote cleanup rechecks the preview on the selected device. Include this with T-586–593 in the next signed release.
+
 **T-593** · Task rows and task/file tabs open on click. Sort handles use grab and switch to grabbing during an actual drag.
 
 **T-592** · Verified package retention for successful and failed publication. Existing archives are swept when the next package replaces the current one.

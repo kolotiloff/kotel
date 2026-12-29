@@ -81,6 +81,7 @@ type transferMailboxRow struct {
 // TransferSnapshot is the full authoritative broker state copied to the
 // elected successor during a server transfer.
 type TransferSnapshot struct {
+	StorageRules  *StorageRules        `json:"storage_rules,omitempty"`
 	CodexContexts map[string]int       `json:"codex_contexts,omitempty"`
 	BrokerID      string               `json:"broker_id"`
 	HostPeer      string               `json:"host_peer"`
@@ -214,6 +215,11 @@ func (b *Broker) ExportTransferSnapshot(targetID, oldHostKeyHash, oldHostName st
 		HostPeer: targetID,
 		Renames:  map[string]string{},
 	}
+	rules, err := loadStorageRules(tx)
+	if err != nil {
+		return TransferSnapshot{}, err
+	}
+	snap.StorageRules = &rules
 	snap.CodexContexts, err = loadCodexContexts(tx)
 	if err != nil {
 		return TransferSnapshot{}, err
@@ -300,6 +306,22 @@ func (b *Broker) ImportTransferSnapshot(snap TransferSnapshot) error {
 	}
 	if _, err := tx.Exec(`DELETE FROM devices; DELETE FROM messages; DELETE FROM device_renames; DELETE FROM meta WHERE key='server_transfer'`); err != nil {
 		return err
+	}
+	if _, err := tx.Exec("DELETE FROM meta WHERE key=? OR key LIKE 'storage_device:%'", storageRulesKey); err != nil {
+		return err
+	}
+	if snap.StorageRules != nil {
+		if !snap.StorageRules.Default.Valid() {
+			return errors.New("invalid storage rules")
+		}
+		for _, p := range snap.StorageRules.Overrides {
+			if !p.Valid() {
+				return errors.New("invalid storage override")
+			}
+		}
+		if err := saveTeamValue(tx, storageRulesKey, snap.StorageRules); err != nil {
+			return err
+		}
 	}
 	if err := saveCodexContexts(tx, snap.CodexContexts); err != nil {
 		return err
