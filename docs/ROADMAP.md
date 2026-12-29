@@ -2,6 +2,11 @@
 
 ## Resume here
 
+**29 December 2026 · T-584.** Ship T-576 through T-583 together as 1.0.59 (360) once the combined checks pass. Preserve the receiver upgrade caveat in [remote updates](UPDATES.md#from-another-computer-of-the-network-t-078-d-100-t-155-d-133).
+
+- [x] Review the coordinator skill and worker instructions against tool routing, addressed messages and actual waiting behavior.
+- [ ] Verify the integrated GitHub run, five native targets, public tag and signed update channel. Keep live agent acceptance deferred.
+
 **Next update · T-583.** Worker mentions, task links and separate notification controls for each chat category are ready for review on `feat/t-583-worker-chat`. See [Project workers](TEAM_CHAT.md#project-workers). Review with T-580–582 and check the combined build before release. Live agent acceptance remains deferred.
 
 **Next update · T-582.** Remote Macs with Kotel open download signed releases directly, including batch requests from an older computer. Isolated tests cover a queued request, an empty cache, a signed release and an invalid signature. The next step is hosted review for T-577, T-578, T-576 and T-582. Keep live upgrades deferred.
@@ -79,7 +84,17 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [ ] If compatible, select the [Muse Glimmer 1.5 30B package](https://github.com/meta-models/muse-inference/blob/main/models.yaml) for the device. The original estimate was about 16.5 GB for CUDA INT4 text weights alone, plus space for the runtime and cache. Check the current size before downloading on PC-1.
 - [ ] Evaluate muse-inference as a local engine with the existing harness selector. Verify discovery, loading on demand, tool calls, cancellation and unloading. Test a fresh read-only task locally and from a paired computer without changing existing model settings.
 
+## Token usage audit (T-585)
+
+**Next priority after 1.0.59, before further test optimization.** Audit costs across coordinator, worker, local and paired workflows. Use isolated fixtures before requesting live measurements.
+
+- [ ] Compare initial prompts, tool definitions and repeated instructions. Inspect chat inboxes, read receipts, event waits, task notes, command output, images, history replay and reports.
+- [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
+- [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
+
 ## Priority 1: Speed up automated checks
+
+Continue this track after T-585.
 
 **T-576.** First optimization pass implemented after T-577 and T-578. The combined [release candidate run](https://github.com/kolotiloff/kotel/actions/runs/52173817528) measured about 25 minutes for `internal/supervisor` on macOS, 23 minutes on Linux, and 9–10 minutes for `internal/core`. The two browser engines ran 62 scenarios serially in about 21 minutes.
 

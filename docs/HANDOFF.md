@@ -4,6 +4,10 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**Next after release.** T-585 covers end-to-end token spend and reduction opportunities before further T-576 test optimization. Start with the chat inbox and wait costs, then compare task prompts, tool schemas, history and evidence. Use no working agents for measurement.
+
+**29 December 2026 · T-584, D-689.** The owner approved one public update after green checks. The 1.0.59 (360) candidate on `integration/t-584-release` includes the heads of #469 through #473. Reviewed 38 external tools, the smaller set of 13 project tools available inside Kotel, worker chat, question delivery and wait modes. Local workers get the same chat guidance for active assignments when supported. A browser fixture now waits for the update progress response before reloading. Check the combined source on main before dispatch, then verify the signed update and public channel. Keep live provider profiles and working machines out of release testing.
+
 **29 December 2026 · T-583, D-688.** `feat/t-583-worker-chat` builds on [PR #472](https://github.com/kolotiloff/kotel/pull/472). Review [worker chat](TEAM_CHAT.md#project-workers) with the other changes in this update. The coordinator guide now covers all advertised project tools and distinguishes the smaller in-app set. Before release, recheck the combined instructions, UI and CI results. Real-agent checks remain deferred. No deployment or working computer changes.
 
 **29 December 2026 · T-582, D-687.** The branch for T-577 also supports direct GitHub downloads on a remote Mac. Three local broker runs used an isolated HTTPS release fixture, a queued task, a previous sender build, no cached package and a bad signature case. The real handoff marker and mocked Swift consumption were checked. Installation and relaunch were simulated. Chromium and WebKit dispatched the Mac request before local installation. Review hosted timings and checks next. No working computer, public signing key or provider account was used.

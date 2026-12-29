@@ -419,6 +419,9 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		if _, ok := opts.Sink.(taskNoteSink); ok {
 			b.WriteString("\n" + tasknotes.Instructions)
 		}
+		if chat, ok := opts.Sink.(projectChatSink); ok && chat.HasProjectChat() && !opts.OwnerChat {
+			b.WriteString("\n" + adapters.ProjectChatInstructions)
+		}
 		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat.")
 		if opts.OwnerChat {
 			b.WriteString(" For an answer-only request use just the text field and omit commentary, checks and other optional fields.")

@@ -114,7 +114,7 @@ func taskPrompt(spec TaskRunSpec) string {
 	case spec.OwnerChat:
 		prompt = directChatPrompt + taskBrandingPrompt
 	}
-	if spec.WorkerRoot != "" {
+	if spec.WorkerRoot != "" && spec.Profile != ProfileMessengerOnly && !spec.OwnerChat {
 		prompt += " " + ProjectChatInstructions
 	}
 	return prompt

@@ -51,13 +51,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (filename==='index.html') body=body.replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
       return route.fulfill({body,contentType:filename.endsWith('.js')?'text/javascript':filename.endsWith('.css')?'text/css':'text/html'});
     });
+    // Each desktop boot reads update progress once. Let the fixture finish
+    // that request before another navigation can abort it under WebKit.
+    async function loadFixture(reload) {
+      const reading = page.waitForResponse(r => r.url() === 'https://messenger.test/api/update-progress');
+      const [response] = await Promise.all([reading, reload ? page.reload() : page.goto('https://messenger.test/#fixture')]);
+      assert.equal(response.status(), 200);
+      assert.equal(await response.finished(), null);
+    }
     const thread = page.locator('#thread');
     // A counter sample with an unchanged cursor should not reconstruct
     // paragraphs from a long live transcript.
     const historyRows=Array.from({length:80},(_,i)=>item('text',2,{author:'worker',text:'Row '+i+' with `code`.'}));
     const longRows=[items[0],...historyRows];
     chatFeed={task,items:longRows,cursor:'long'};
-    await page.goto('https://messenger.test/#fixture');
+    await loadFixture(false);
     await thread.getByText('Row 79',{exact:false}).last().waitFor();
     await page.evaluate(()=>{
       const create=document.createElement.bind(document);
@@ -90,7 +98,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       questionItem('text_delta',9,{run:3,text:'should I update?'}),
     ];
     chatFeed = {task:{...task,keep_open:true,updated_at:at(9)},items:questionItems};
-    await page.goto('https://messenger.test/#fixture');
+    await loadFixture(false);
     const questionCopies = thread.getByText(questionText,{exact:true});
     await questionCopies.last().waitFor();
     assert.equal(await questionCopies.count(),2,'the public text and the earlier run are both visible');
@@ -119,7 +127,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     };
     await page.evaluate(()=>window.messengerRefresh());
     await verifyQuestion();
-    await page.reload();
+    await loadFixture(true);
     await verifyQuestion();
     const waitingCaption = thread.getByText('Ожидает ответа',{exact:true});
     const questionCaption = thread.getByText('Вопрос вам',{exact:true});
@@ -165,7 +173,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       {...item('report',17,{author:'worker',text:clarification,verified:true}),run:0},
     ];
     chatFeed = {task:remoteChat,items:remoteItems};
-    await page.reload();
+    await loadFixture(true);
     await thread.getByText(clarification,{exact:true}).waitFor();
     assert.equal(await thread.getByText(clipped,{exact:true}).count(),0);
     assert.equal(await thread.getByText(clarification,{exact:true}).count(),1);
@@ -183,7 +191,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText(/Координатор может попросить/).waitFor();
     chatFeed = {task,items};
-    await page.reload();
+    await loadFixture(true);
     console.log('Direct replies and coordinator failures passed');
     const history = thread.locator('.am-work-history');
     const openSettings = async () => {
@@ -337,7 +345,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await thread.getByText('Both commands finished.',{exact:true}).count(),1);
     assert.equal(await history.evaluate(details=>details.open),false);
     assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
-    await page.reload();
+    await loadFixture(true);
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
     assert.match(await summary.innerText(),/^Ход работы \d+с$/);
     assert.equal(await history.evaluate(details=>details.open),false);
@@ -484,7 +492,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item('text',3,{text:'Проверяю найденный файл.'}),
       openCommand('long-command',command),
     ]};
-    await page.reload();
+    await loadFixture(true);
     const searchRow=thread.locator('summary.am-action-label').filter({hasText:fileQuery}).first();
     const runningRow=thread.locator('summary.am-tool-group-label').filter({hasText:'Выполняется'});
     const tooltip=page.locator('.am-button-tooltip:popover-open');
@@ -811,7 +819,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:/Ожидание инструмента|Ожидание следующего шага/}).count(),0);
-    await page.reload();
+    await loadFixture(true);
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
 
@@ -843,7 +851,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       harnessStep('local:harness:160:read:56'),finish('runner','',28.4)]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
-      if(replay)await page.reload();
+      if(replay)await loadFixture(true);
       await labels.filter({hasText:'b.txt'}).waitFor({state:'attached'});
       assert.equal((await measured('Запрос к модели 2,4 с')).length,1);
       assert.match(await labels.filter({hasText:'b.txt'}).getAttribute('data-tooltip'),/Шаг 160.*12 мс/s);
@@ -890,7 +898,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       harnessStep('local:harness:3:bash_error:0'),finish('runner','',28.45)]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
-      if(replay)await page.reload();
+      if(replay)await loadFixture(true);
       await labels.filter({hasText:'Запустить скрипт Python'}).waitFor({state:'attached'});
       assert.equal((await measured('Выполнение инструмента 30 мс')).filter(t=>t.includes('Шаг 2')).length,3);
       assert.equal((await measured('Запрос к модели 3,45 с')).length,1);
@@ -910,7 +918,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       finish('runner','',28.46)]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
-      if(replay)await page.reload();
+      if(replay)await loadFixture(true);
       const actions=thread.locator('.am-tool-group').filter({hasText:'solve.py'});
       await actions.waitFor();
       if(!await actions.evaluate(e=>e.open))await actions.locator('summary.am-tool-group-label').click();
@@ -934,7 +942,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       harnessStep('local:harness:2:bash:40'),finish('runner','',28.462)]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
-      if(replay)await page.reload();
+      if(replay)await loadFixture(true);
       const hidden=thread.locator('.am-tool pre').filter({hasText:'Команда скрыта для защиты данных'});
       await hidden.waitFor({state:'attached'});
       assert.equal(await hidden.textContent(),'python -c\nКоманда скрыта для защиты данных');
@@ -954,7 +962,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item('outcome',28.465,{state:'failed',text:'harness_error: '+pipeFailure+'; CLI error output'})]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
-      if(replay)await page.reload();
+      if(replay)await loadFixture(true);
       const group=thread.locator('.am-tool-group').filter({hasText:'check.py'});
       await group.waitFor({state:'attached'});
       assert.deepEqual(await group.locator('pre').allTextContents(),series);
@@ -976,7 +984,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       harnessStep('local:harness:1:workspace::notConfigured'),finish('runner','',28.47)]};
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
-      if(replay)await page.reload();
+      if(replay)await loadFixture(true);
       const refused=thread.locator('div.am-tool').filter({hasText:/Запустить скрипт PythonКоманда отклонена/});
       await refused.waitFor({state:'attached'});
       assert.equal(await refused.count(),1);
@@ -1015,7 +1023,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await phase.filter({hasText:/До первого запроса 813 мс.*Запрос к модели 1,2 с/s}).waitFor({state:'attached'});
     assert.equal(await labels.count(),0);
     assert.equal(await page.locator('#answer-step-budget').getAttribute('hidden'),'');
-    await page.reload();
+    await loadFixture(true);
     await phase.filter({hasText:'813 мс'}).waitFor({state:'attached'});
     await page.locator('#answer-tokens').click();
     await page.locator('[data-telemetry-tab=steps]').click();
@@ -1053,7 +1061,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     chatFeed.task={...chatFeed.task,state:'done',updated_at:at(31),finished_at:at(31)};
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
-    await page.reload();
+    await loadFixture(true);
     await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
     chatFeed.items.at(-1).text=list;
     chatFeed.task.updated_at=at(32);

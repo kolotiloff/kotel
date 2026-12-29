@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-584 — Prepare 1.0.59 and queue the T-585 audit
+
+Codex combined #469–473 in `integration/t-584-release`. Verified all 38 coordinator tool names against dispatch and guidance. Covered live worker, owner, test and local prompt differences. WebKit and Chromium passed the compact work replay after synchronizing the fixture with the startup request. The focused scripts/check.sh race pass completed in 119 seconds. Check the combined GitHub run before publishing. Audit token usage before further test optimization.
+
 ## 2026-12-29 — T-583 — Directed worker conversation and room notification controls
 
 Codex implemented worker addressing, linked replies, task lookup and per-category desktop controls on `feat/t-583-worker-chat` above [PR #472](https://github.com/kolotiloff/kotel/pull/472). Audited coordinator and worker guidance against MCP and waiting modes. Verified with isolated paired and CLI fixtures, Chromium and WebKit chat scenarios, plus scripts/check.sh with the focused Go race selection (67.6 s). Hosted checks and live model acceptance remain separate. No install or release.

@@ -3051,3 +3051,7 @@ A remote request uses the existing queue and the receiver’s GitHub client. The
 ## D-688 — Address one worker in shared history and keep routine alerts quiet (T-583)
 
 Use the existing project room and the participant ID derived from the assigned task. Check membership at send time. Limit agent inbox delivery to the intended recipient and return linked answers to the original asker. Keep human history and unread cursors intact. Resolve task links only on demand within the mapped project. Workers coordinate at safe steps and reserve blocking decisions for task questions. Desktop preferences apply per chat category, with badge-only defaults for Workers and an optional personal alert exception under the global switches.
+
+## D-689 — Verify one combined 1.0.59 candidate (T-584)
+
+The release candidate contains the full change chain for T-576 through T-583. Check the combined tree once before merging. Distinguish the external coordinator, owner-enabled chat, live worker and test prompts. In the compact work UI fixture, wait for the startup progress request before replaying a page reload so WebKit can finish the request. Retain all page error assertions.

@@ -701,6 +701,35 @@ func TestRunnerStopsRepeatedRejectedToolCallsGracefully(t *testing.T) {
 	}
 }
 
+type workerChatPromptSink struct {
+	*fakeSink
+	available bool
+}
+
+func (s workerChatPromptSink) HasProjectChat() bool { return s.available }
+func (workerChatPromptSink) ProjectChat(context.Context, json.RawMessage) (json.RawMessage, error) {
+	panic("building the prompt must never send a chat message")
+}
+
+func TestWorkerProjectChatPrompt(t *testing.T) {
+	sink := workerChatPromptSink{&fakeSink{}, true}
+	for _, tc := range []struct {
+		opts RunOptions
+		want bool
+	}{
+		{RunOptions{Sink: sink}, true},
+		{RunOptions{Sink: workerChatPromptSink{&fakeSink{}, false}}, false},
+		{RunOptions{Sink: sink, Messenger: true}, false},
+		{RunOptions{Sink: sink, Benchmark: true}, false},
+		{RunOptions{Sink: sink, OwnerChat: true}, false},
+	} {
+		prompt := buildSystemPrompt(tc.opts, ProfileForEffort("medium", 0, 0), "")
+		if strings.Contains(prompt, "project_chat(action=inbox)") != tc.want {
+			t.Fatalf("incorrect worker chat guidance: %s", prompt)
+		}
+	}
+}
+
 func TestBuildSystemPromptIncludesUniversalWorkerRules(t *testing.T) {
 	workerPrompt := BuildSystemPrompt(RunOptions{
 		Workspace: t.TempDir(),

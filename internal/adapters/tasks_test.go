@@ -429,6 +429,15 @@ func TestWorkerProjectChatGuidance(t *testing.T) {
 		t.Fatal("unavailable project chat advertised")
 	}
 	worker.WorkerRoot = "paired"
+	for _, other := range []TaskRunSpec{
+		{WorkerRoot: "paired", Profile: ProfileMessengerOnly},
+		{WorkerRoot: "paired", Profile: ProfileWorker, OwnerChat: true},
+		{WorkerRoot: "paired", CoordinatorDB: "coordinator"},
+	} {
+		if strings.Contains(taskPrompt(other), ProjectChatTool) {
+			t.Fatal("worker inbox instruction outside worker mode")
+		}
+	}
 	prompt := taskPrompt(worker)
 	for _, hint := range []string{"project_chat(action=inbox)", "mention", "reply_to", "through", "op_id", "No progress diary", "no blocking wait", "ask_owner", "check_task_notes"} {
 		if !strings.Contains(prompt, hint) {
