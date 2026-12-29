@@ -153,7 +153,7 @@ func seedStreamClient(t *testing.T, mode string) (string, *core.Store) {
 	t.Setenv("MESSENGER_STREAM_FIXTURE", mode)
 	root := t.TempDir()
 	env := mkdir(t, filepath.Join(root, "profile"))
-	st := mustStore(t, root)
+	st := freshQueue(t, filepath.Join(root, dbName))
 	if _, err := st.Register("claude", env, "test-stream", "worker"); err != nil {
 		t.Fatal(err)
 	}

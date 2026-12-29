@@ -32,10 +32,7 @@ func newCodexFixture(t *testing.T) codexFixture {
 	if err := os.WriteFile(f.cli, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	st, err := Open(f.path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := freshQueue(t, f.path)
 	t.Cleanup(func() { st.Close() })
 	f.st = st
 	return f

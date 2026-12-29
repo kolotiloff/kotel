@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/testqueue"
 )
+
+var freshQueue = testqueue.New(Open)
 
 type taskFixture struct {
 	st     *Store
@@ -36,35 +38,6 @@ func allowTempFolders(t *testing.T) {
 	t.Cleanup(func() { TemporaryFolder = old })
 }
 
-// Task and network tests need independent stores, but rebuilding the same
-// empty schema hundreds of times dominates the race suite. Cache only the
-// closed database image, before adding a project, a computer or an agent.
-// Store creation and migration tests still build their own databases.
-var emptyTaskQueue = sync.OnceValues(func() ([]byte, error) {
-	dir, err := os.MkdirTemp("", "task-schema-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir)
-	path := filepath.Join(dir, "queue.sqlite")
-	st, err := Open(path)
-	if err != nil {
-		return nil, err
-	}
-	if err := st.Close(); err != nil {
-		return nil, err
-	}
-	// The last connection must have checkpointed the WAL before copying.
-	if info, err := os.Stat(path + "-wal"); err == nil {
-		if info.Size() != 0 {
-			return nil, errors.New("empty task queue still has uncheckpointed changes")
-		}
-	} else if !os.IsNotExist(err) {
-		return nil, err
-	}
-	return os.ReadFile(path)
-})
-
 func TestTaskFixturesHaveIndependentQueues(t *testing.T) {
 	first := newTaskFixture(t)
 	if err := first.st.Pause(); err != nil {
@@ -84,17 +57,7 @@ func newTaskFixture(t *testing.T) taskFixture {
 	allowTempFolders(t)
 	root := t.TempDir()
 	path := filepath.Join(root, "queue.sqlite")
-	image, err := emptyTaskQueue()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, image, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := freshQueue(t, path)
 	t.Cleanup(func() { st.Close() })
 	folder := realDir(t, mkdir(t, filepath.Join(root, "game")))
 	if err := st.CreateProject("Game", folder); err != nil {

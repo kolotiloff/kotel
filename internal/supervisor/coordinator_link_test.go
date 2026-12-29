@@ -97,7 +97,7 @@ func newLinkFixture(t *testing.T, withClaude bool) linkFixture {
 	isolateUser(t)
 	home, _ := os.UserHomeDir()
 	root := t.TempDir()
-	st := mustStore(t, root)
+	st := freshQueue(t, filepath.Join(root, dbName))
 	old := core.TemporaryFolder
 	core.TemporaryFolder = func(string) bool { return false }
 	t.Cleanup(func() { core.TemporaryFolder = old })

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-576 — Optimize the combined checks before release
+
+Codex reviewed [the combined run](https://github.com/kolotiloff/kotel/actions/runs/52362882171) and the [previous head](https://github.com/kolotiloff/kotel/actions/runs/52361501436). WebKit and Chromium both passed the audience-change check after waiting for the new badge state and holding matching history requests. The same 28 local race tests took 57.13 s before and 18.58 s after fixture reuse. A dry run checked all 62 browser cases, the Windows package partition and failure propagation. The initial local full race suite found one existing queue passed to the fresh-file helper. Restored that test’s existing store open and reran scripts/check.sh with the affected selection (137 passed). Compare the complete hosted runs on #474 before T-584. No release was dispatched.
+
 ## 2026-12-29 — T-584 — Prepare 1.0.59 and queue the T-585 audit
 
 Codex combined #469–473 in `integration/t-584-release`. Verified all 38 coordinator tool names against dispatch and guidance. Covered live worker, owner, test and local prompt differences. WebKit and Chromium passed the compact work replay after synchronizing the fixture with the startup request. The focused scripts/check.sh race pass completed in 119 seconds. Check the combined GitHub run before publishing. Audit token usage before further test optimization.

@@ -15,7 +15,13 @@ concurrency:
 
 jobs:
   window-controls:
-    name: Window controls (fictional data)
+    name: Window controls (fictional data) / ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [first, second]
+    env:
+      KOTEL_WINDOW_GROUP: ${{ matrix.group }}
     runs-on: ubuntu-24.04
     # Keep headroom for system packages, the native frame and busy runners.
     timeout-minutes: 35
@@ -28,6 +34,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/window-tests" --no-save --ignore-scripts playwright@1.62.1
           node "$RUNNER_TEMP/window-tests/node_modules/playwright/cli.js" install --with-deps chromium webkit
       - name: Render the native Linux frame on a virtual display
+        if: matrix.group == 'first'
         run: |
           sudo apt-get install -y --no-install-recommends gir1.2-gtk-3.0 python3-gi-cairo xauth xcompmgr
           xvfb-run -a sh -ec '
@@ -135,6 +142,20 @@ jobs:
           go test -tags kotel_whisper -v -count=1 -timeout=10m ./internal/localui -run '^TestDesktopDictationAcceptance$'
 
 
+  cross:
+    name: Compile targets and test binaries (not runtime acceptance)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.25.0'
+          cache: false
+      - run: bash scripts/check-builds.sh
+
   native:
     name: Tests / ${{ matrix.runner }} / Go ${{ matrix.go }}
     runs-on: ${{ matrix.runner }}
@@ -145,7 +166,6 @@ jobs:
         include:
           - runner: ubuntu-24.04
             go: '1.25.0'
-            cross: true
           - runner: macos-15
             go: '1.25.0'
           - runner: macos-15
@@ -162,10 +182,7 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: false
       - name: Format, module integrity, vet and native race tests
-        run: KOTEL_TEST_SUMMARY="$GITHUB_STEP_SUMMARY" bash scripts/check.sh
-      - name: Compile targets and test binaries (not runtime acceptance)
-        if: matrix.cross == true
-        run: bash scripts/check-builds.sh
+        run: KOTEL_SPLIT_RACE=1 KOTEL_TEST_SUMMARY="$GITHUB_STEP_SUMMARY" bash scripts/check.sh
       - name: Build two Mac preview versions
         if: matrix.package == true
         env:
@@ -231,14 +248,14 @@ jobs:
           go test -count=1 ./internal/adapters -run '^TestExplicitModelEffortArgs$'
           go test -count=1 ./internal/core -run '^Test(DefaultModelUpgradePreservesChoicesAndTasks|EffortSelectionIsRecordedAndExplained)$'
           go test -count=1 ./internal/broker -run '^TestPresenceEffortWithOlderHost$'
-      - name: Whole suite on Windows (information only; many tests use POSIX shell fake CLIs)
+      - name: Remaining packages on Windows (information only, includes POSIX fixtures)
         # Short per-job paths keep local control sockets within platform
         # limits and keep relative-path fixtures on the checkout drive.
         env:
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
         continue-on-error: true
-        run: go test -count=1 -timeout=15m ./... 2>&1 | tail -n 200
+        run: bash scripts/check-windows.sh --remaining 2>&1 | tail -n 200
 
 
   recognizers:

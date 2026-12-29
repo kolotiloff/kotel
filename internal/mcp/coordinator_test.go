@@ -16,7 +16,10 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/testqueue"
 )
+
+var freshQueue = testqueue.New(core.Open)
 
 type coordClient struct {
 	t      *testing.T
@@ -36,10 +39,7 @@ func newCoordinatorStoreAt(t *testing.T, root string) *core.Store {
 	old := core.TemporaryFolder
 	core.TemporaryFolder = func(string) bool { return false }
 	t.Cleanup(func() { core.TemporaryFolder = old })
-	st, err := core.Open(filepath.Join(root, "queue.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := freshQueue(t, filepath.Join(root, "queue.sqlite"))
 	t.Cleanup(func() { st.Close() })
 	cli := filepath.Join(root, exeName("agent"))
 	if err := os.WriteFile(cli, []byte("#!/bin/sh\n"), 0o700); err != nil {

@@ -4,12 +4,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 failures=()
-checks=(
-  frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle team-chat statistics-period api-sources team-status server-transfer
-  message-queue computer-switch project-split chat-work
+# Balanced by observed engine times. Local runs still cover both groups.
+first=(
+  frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle team-chat
+)
+second=(
+  statistics-period api-sources team-status server-transfer message-queue computer-switch project-split chat-work
   stability pictures task-files dictation desktop-dictation
   speech-races task-sounds task-panes workspace polling task-metadata shared-chat archive-list archive-scroll
 )
+case "${KOTEL_WINDOW_GROUP:-all}" in
+  all) checks=("${first[@]}" "${second[@]}") ;;
+  first) checks=("${first[@]}") ;;
+  second) checks=("${second[@]}") ;;
+  *) echo "Invalid KOTEL_WINDOW_GROUP" >&2; exit 2 ;;
+esac
 if (( $# == 0 )); then set -- chromium webkit; fi
 for engine in "$@"; do
   case "$engine" in

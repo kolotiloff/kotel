@@ -615,7 +615,9 @@ func openTest(t *testing.T) (*Store, string) {
 	t.Helper()
 	root := t.TempDir()
 	env := mkdir(t, filepath.Join(root, "cli"))
-	return mustOpen(t, filepath.Join(root, "queue.sqlite")), env
+	st := freshQueue(t, filepath.Join(root, "queue.sqlite"))
+	t.Cleanup(func() { st.Close() })
+	return st, env
 }
 
 func mustOpen(t *testing.T, path string) *Store {

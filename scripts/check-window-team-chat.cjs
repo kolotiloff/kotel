@@ -10,7 +10,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
   try {
     const errors=[],sent=[],pages=[];
     let cursor=500,releasePage,workerImages=0;
-    let entry,opened,selected,delayHistory,typing,typingSignal;
+    let entry,opened,selected,delayHistory,typing,typingSignal,changedHistory;
     const actions=[];
     let events;
 
@@ -65,6 +65,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         }
         if(accepted&&(data.room==='invite'||data.action==='state')){
           if(data.action==='read')cursor=Math.max(cursor,data.read);
+          // Keep the new audience's entire history unavailable, even if a
+          // pending read acknowledgement causes a second refresh.
+          if(data.action==='history'&&changedHistory)await changedHistory;
           let batch=[],start=0,firstUnread=0;
           if(data.action==='history'){
             pages.push(data);
@@ -79,7 +82,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           }
           return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',
             people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],room:data.room,
-            rooms:[{id:'all',people:['a','b'],audience:'everyone',unread:0},
+            rooms:[{id:'all',people:['a','b'],audience:'everyone',unread:changedHistory?1:0},
               {...extra.at(-1),read:cursor,unread:10000-cursor}],
             posts:batch,firstUnread,more:start>1,newer:start+39<10000}});
         }
@@ -825,13 +828,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await feed.locator('article').count(),40);
     // After the hidden badge poll observes a different audience, the old
     // history must stay unavailable until the new page arrives.
+    await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+0');
+    assert.equal(cursor,10000);
     extra.at(-1).audience='changed';
-    const freshState=page.waitForResponse(r=>r.url().endsWith('/api/team-chat')&&r.request().postDataJSON().action==='state');
-    await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
-    await (await freshState).finished();
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     let releaseChanged;
-    delayHistory={room:'invite',start(){},wait:new Promise(resolve=>{releaseChanged=resolve;})};
+    changedHistory=new Promise(resolve=>{releaseChanged=resolve;});
+    await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
+    // Only the changed state carries one unread team post. Wait for the UI
+    // to apply that snapshot, not just for WebKit to receive its bytes.
+    await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+1');
     await page.locator('#team-chat-open').click();
     await feed.locator('.am-archive-loading').waitFor();
     assert.equal(await feed.locator('article').count(),0);

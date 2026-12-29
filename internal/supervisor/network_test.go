@@ -32,7 +32,7 @@ func netComputer(t *testing.T, ctx context.Context, name string) (*Supervisor, s
 	core.TemporaryFolder = func(string) bool { return false }
 	t.Cleanup(func() { core.TemporaryFolder = old })
 	root := t.TempDir()
-	st := mustStore(t, root)
+	st := freshQueue(t, filepath.Join(root, dbName))
 	t.Cleanup(func() { st.Close() })
 	folder, err := filepath.EvalSymlinks(mkdir(t, filepath.Join(root, "game")))
 	if err != nil {

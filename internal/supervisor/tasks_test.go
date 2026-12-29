@@ -19,7 +19,10 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/mcp"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/testqueue"
 )
+
+var freshQueue = testqueue.New(core.Open)
 
 type taskHarness struct {
 	t                    *testing.T
@@ -57,10 +60,7 @@ func newTaskHarness(t *testing.T, mode string, launcher Launcher) *taskHarness {
 	t.Setenv("MESSENGER_TASK_FIXTURE", mode)
 	t.Setenv("MESSENGER_TASK_LOG", filepath.Join(h.logDir, "runs.jsonl"))
 	t.Setenv("MESSENGER_TASK_DIR", h.logDir)
-	st, err := core.Open(filepath.Join(root, dbName))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := freshQueue(t, filepath.Join(root, dbName))
 	t.Cleanup(func() { st.Close() })
 	h.st = st
 	if err := st.CreateProject("Game", h.folder); err != nil {

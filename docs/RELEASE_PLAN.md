@@ -50,7 +50,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-T-584 targets 1.0.59 (360) from one verified revision on main. Include the floating chat, worker messaging and alerts, task notices, coordinator corrections, paired update fixes, direct downloads for supported Macs and check performance improvements. Use the existing signed release workflow after combined checks pass. Confirm the five native install results and public update channel before declaring publication.
+T-584 targets 1.0.59 (360) from one verified revision on main. Complete T-576 and compare full hosted checks first. Include the floating chat, worker messaging and alerts, task notices, coordinator corrections, paired update fixes, direct downloads for supported Macs and check performance improvements. Use the existing signed release workflow only after combined checks pass. Confirm the five native install results and public update channel before declaring publication.
 
 ### Previous release
 

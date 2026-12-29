@@ -13,10 +13,7 @@ func routingStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	root := t.TempDir()
 	env := mkdir(t, filepath.Join(root, "env"))
-	st, err := Open(filepath.Join(root, "queue.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := freshQueue(t, filepath.Join(root, "queue.sqlite"))
 	t.Cleanup(func() { st.Close() })
 	for alias, conversation := range map[string]string{"a": "conv-a", "b": "conv-b"} {
 		if _, err := st.Register("synthetic", env, conversation, alias); err != nil {

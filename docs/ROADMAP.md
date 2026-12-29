@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**29 December 2026 · T-584.** Ship T-576 through T-583 together as 1.0.59 (360) once the combined checks pass. Preserve the receiver upgrade caveat in [remote updates](UPDATES.md#from-another-computer-of-the-network-t-078-d-100-t-155-d-133).
+**29 December 2026 · T-576 first, T-584 second.** Measure the optimized full suite on [PR #474](https://github.com/kolotiloff/kotel/pull/474) before releasing 1.0.59 (360). Keep every native, race, browser and signing gate. Preserve the receiver upgrade caveat in [remote updates](UPDATES.md#from-another-computer-of-the-network-t-078-d-100-t-155-d-133).
 
 - [x] Review the coordinator skill and worker instructions against tool routing, addressed messages and actual waiting behavior.
 - [ ] Verify the integrated GitHub run, five native targets, public tag and signed update channel. Keep live agent acceptance deferred.
@@ -86,7 +86,7 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 ## Token usage audit (T-585)
 
-**Next priority after 1.0.59, before further test optimization.** Audit costs across coordinator, worker, local and paired workflows. Use isolated fixtures before requesting live measurements.
+**T-585 follow-up after 1.0.59.** In an isolated six-worker fixture the roster used 1,492 of 1,616 bytes for an empty inbox. Repeated wait guidance used 860 of 967 bytes. These measurements describe payload sizes only. Compare provider usage before changing delivery.
 
 - [ ] Compare initial prompts, tool definitions and repeated instructions. Inspect chat inboxes, read receipts, event waits, task notes, command output, images, history replay and reports.
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
@@ -94,14 +94,14 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 ## Priority 1: Speed up automated checks
 
-Continue this track after T-585.
+The owner moved the full test speedup ahead of the release. Use hosted job execution times rather than time waiting for a runner.
 
 **T-576.** First optimization pass implemented after T-577 and T-578. The combined [release candidate run](https://github.com/kolotiloff/kotel/actions/runs/52173817528) measured about 25 minutes for `internal/supervisor` on macOS, 23 minutes on Linux, and 9–10 minutes for `internal/core`. The two browser engines ran 62 scenarios serially in about 21 minutes.
 
 - [x] Collect package and top-level durations from the same native race runs and report the slowest tests. Compare build and runner overhead separately in the hosted logs.
 - [x] Remove race runtime exit sleeps in supervisor child fixtures. Six local tests took 48.32 s vs 98.25 s. Keep the parent race runtime and task timeouts unchanged.
 - [x] Run Chromium and WebKit in parallel on CI. Two local scenarios across both engines took 17.97 s vs 32.14 s. Keep local runs serial by default.
-- [ ] Review the hosted slowest cases, duplicate scenarios and informational Windows suite. Preserve required Windows checks.
+- [x] Review hosted bottlenecks, split long race and UI groups, reuse empty queues and remove only full-package Windows repeats. Keep required Windows checks.
 - [ ] Compare wall time and intermittent failures before and after each change. Keep pre-release signing and native update gates.
 
 ## Start any stage

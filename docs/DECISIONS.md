@@ -3055,3 +3055,7 @@ Use the existing project room and the participant ID derived from the assigned t
 ## D-689 — Verify one combined 1.0.59 candidate (T-584)
 
 The release candidate contains the full change chain for T-576 through T-583. Check the combined tree once before merging. Distinguish the external coordinator, owner-enabled chat, live worker and test prompts. In the compact work UI fixture, wait for the startup progress request before replaying a page reload so WebKit can finish the request. Retain all page error assertions.
+
+## D-690 — Finish the full test speedup before publication (T-576, T-584)
+
+Reuse only the closed, checkpointed empty queue image in routine tests. Use an exclusive file per test and the real store open path. Keep creation, upgrade and recovery coverage. On hosted jobs, run complementary top-level filters in independent processes for core and supervisor. Keep other packages together. Divide the browser scenarios across two jobs, build cross targets separately and skip only already completed packages in the informational Windows pass. Local default concurrency and all release requirements stay unchanged.

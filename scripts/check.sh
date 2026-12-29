@@ -30,7 +30,41 @@ case "$("$go_bin" env GOOS)" in
   linux) ;;
   *) printf 'Native race checks are currently accepted only on macOS/Linux.\n' >&2; exit 1 ;;
 esac
-if [[ -n "${KOTEL_TEST_SUMMARY:-}" ]]; then
+if [[ "${KOTEL_SPLIT_RACE:-}" == 1 ]]; then
+  # The two longest packages mutate process-global settings and cannot use
+  # t.Parallel. Split ONLY these packages in separate test processes. Run
+  # and skip are exact complements, including future tests and subtests.
+  : "${KOTEL_TEST_SUMMARY:?split runs need a timing summary}"
+  export CGO_ENABLED=1
+  heavy=(./internal/core ./internal/supervisor)
+  split='^Test([A-O]|Split)'
+  "$go_bin" list ./... > "$ci_tmp/all"
+  "$go_bin" list "${heavy[@]}" > "$ci_tmp/heavy"
+  grep -Fvx -f "$ci_tmp/heavy" "$ci_tmp/all" > "$ci_tmp/rest"
+  other=()
+  while IFS= read -r pkg; do other+=("$pkg"); done < "$ci_tmp/rest"
+  # Compile shared dependencies only once on cold hosted runners.
+  "$go_bin" build -race "${heavy[@]}"
+  part() {
+    local group=$1
+    shift
+    "$go_bin" test -json "${test_args[@]}" "$@" |
+      python3 -u scripts/test-timings.py "$ci_tmp/$group.md"
+  }
+  part first -run="$split" "${heavy[@]}" &
+  first=$!
+  part second -skip="$split" "${heavy[@]}" &
+  second=$!
+  result=0
+  part other -p=2 "${other[@]}" || result=1
+  wait "$first" || result=1
+  wait "$second" || result=1
+  for group in first second other; do
+    echo "## Race checks / $group" >> "$KOTEL_TEST_SUMMARY"
+    cat "$ci_tmp/$group.md" >> "$KOTEL_TEST_SUMMARY"
+  done
+  exit "$result"
+elif [[ -n "${KOTEL_TEST_SUMMARY:-}" ]]; then
   # pipefail keeps failures from either the test suite or the reporter fatal.
   CGO_ENABLED=1 "$go_bin" test -json "${test_args[@]}" ./... | python3 scripts/test-timings.py "$KOTEL_TEST_SUMMARY"
 else
