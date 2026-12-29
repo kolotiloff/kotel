@@ -2,7 +2,7 @@
 
 ## 2026-12-29 — T-591 — Compact task outcomes and open the end of the transcript
 
-Set an intermediate notification width of 24em and restored the neutral surface with distinct outcome icons. An explicit notification click resets the task reading position to the latest message.
+Set an intermediate notification width of 24em and restored the neutral surface with distinct outcome icons. Actionable cards use the existing field hover surface and symmetric icon insets. An explicit notification click resets the task reading position to the latest message.
 
 ## 2026-12-29 — T-592 — Prune superseded update archives
 

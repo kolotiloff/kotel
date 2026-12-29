@@ -365,12 +365,13 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
         if(liveNotice===n)renderNotices();
       });
       if(n.action?.openBody){
+        card.classList.add('am-notice-openable');
         body.tabIndex=0;
         body.setAttribute('role','button');
         const open=()=>{closeNotice(n.key);n.action.run();};
-        if(n.action.meta){
-          card.addEventListener('click',event=>{if(!close.contains(event.target))open();});
-        }else body.addEventListener('click',open);
+        card.addEventListener('click',event=>{
+          if(!event.target.closest('button'))open();
+        });
         body.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
       }
       card.append(icon,body);

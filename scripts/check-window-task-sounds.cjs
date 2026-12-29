@@ -145,7 +145,7 @@ async function run(browser, native) {
         const {left,right,width}=node.getBoundingClientRect();
         const icon=node.querySelector('.am-notice-icon');
         const before=icon.getBoundingClientRect().left-left-node.clientLeft;
-        const after=parseFloat(getComputedStyle(node).paddingLeft);
+        const after=icon.nextElementSibling.getBoundingClientRect().left-icon.getBoundingClientRect().right;
         if(!icon.getClientRects().length)throw Error('missing status icon');
         return {left,right,width,before,after,overflow:node.scrollWidth>node.clientWidth};
       }));
@@ -177,6 +177,16 @@ async function run(browser, native) {
       assert.equal((await title.boundingBox()).height,(await success.locator('.am-notice-title').boundingBox()).height);
     }
     await page.setViewportSize(viewport);
+    const card=success.locator('..'), info=page.locator('#notices .am-toast').first();
+    const surface=n=>n.evaluate(node=>getComputedStyle(node).backgroundColor);
+    await page.mouse.move(1,1);
+    const idle=await surface(card), infoIdle=await surface(info);
+    await success.hover();
+    assert.notEqual(await surface(card),idle,'an actionable card responds to hover');
+    if(native==='mac'&&process.env.NOTICE_CAPTURE)await page.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-hover.png')});
+    await info.hover();
+    assert.equal(await surface(card),idle);
+    assert.equal(await surface(info),infoIdle,'informational cards keep their surface');
     await page.evaluate(()=>window.__kotelLocalAPI.showNotice(null));
     const opening=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/task'&&new URL(r.url()).searchParams.get('id')==='game-3');
     await success.click();
