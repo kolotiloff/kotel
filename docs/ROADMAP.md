@@ -5,19 +5,19 @@
 **29 December 2026 · T-586.** Review [the new Chat entry](TEAM_CHAT.md#floating-chat-layout-t-580) on `feat/t-586-chat-entry` separately from 1.0.59. Keep the sidebar action and its compact fallback together. Investigate the Mac chat time discrepancy (T-587) in the next update. Continue T-585 after the UI review.
 
 - [x] Review the coordinator skill and worker instructions against tool routing, addressed messages and actual waiting behavior.
-- [ ] Verify the integrated GitHub run, five native targets, public tag and signed update channel. Keep live agent acceptance deferred.
+- [x] [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). Keep live agent acceptance deferred.
 
-**Next update · T-583.** Worker mentions, task links and separate notification controls for each chat category are ready for review on `feat/t-583-worker-chat`. See [Project workers](TEAM_CHAT.md#project-workers). Review with T-580–582 and check the combined build before release. Live agent acceptance remains deferred.
+**1.0.59 · T-583.** Worker mentions, task links and separate notification controls for each chat category shipped. See [Project workers](TEAM_CHAT.md#project-workers). Live agent acceptance remains deferred.
 
-**Next update · T-582.** Remote Macs with Kotel open download signed releases directly, including batch requests from an older computer. Isolated tests cover a queued request, an empty cache, a signed release and an invalid signature. The next step is hosted review for T-577, T-578, T-576 and T-582. Keep live upgrades deferred.
+**1.0.59 · T-582.** Remote Macs support direct signed downloads for both individual and batch requests. Older receiving Macs need a local update or transfer to 1.0.59 first. Subsequent requests can download directly while Kotel is open. Isolated tests cover a queued request, an empty cache, a signed release and an invalid signature. Keep live upgrades deferred.
 
-**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). After the chat and notification changes, handle coordinator corrections (T-577), manual Mac update retries (T-578), then [automated check performance](#priority-1-speed-up-automated-checks).
+**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806).
 
-**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page. Desktop badges, conversations and active coordinator waits follow chat events. Confirmed contact wakes queued sends. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
+**1.0.59 · T-580.** Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page. Desktop badges, conversations and active coordinator waits follow chat events. Confirmed contact wakes queued sends. See the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance).
 
-**Next update · T-577.** Implemented default active-turn corrections with explicit `delivery: "queue"` and checkpoint fallback. Tested local MCP, paired delivery, unsupported executors and idempotent retries. Check live provider acceptance when authorized.
+**1.0.59 · T-577.** Implemented default active-turn corrections with explicit `delivery: "queue"` and checkpoint fallback. Tested local MCP, paired delivery, unsupported executors and idempotent retries. Check live provider acceptance when authorized.
 
-**Next update · T-579.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes the text-only chat list, right-aligned unread counts and the task thread background. Team has General chat. Project rooms are Administrators, Coordinators and Workers.
+**1.0.59 · T-579.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes the text-only chat list, right-aligned unread counts and the task thread background. Team has General chat. Project rooms are Administrators, Coordinators and Workers.
 
 **Manual update transfer (T-578).** Interrupted transfers can retry their own partial package. Window receipts and macOS updater readiness are covered in development. Field confirmation on the original MacBook and Mac mini is deferred.
 

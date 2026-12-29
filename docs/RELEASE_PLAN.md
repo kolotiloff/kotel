@@ -50,7 +50,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-T-584 targets 1.0.59 (360) from one verified revision on main. Complete T-576 and compare full hosted checks first. Include the floating chat, worker messaging and alerts, task notices, coordinator corrections, paired update fixes, direct downloads for supported Macs and check performance improvements. Use the existing signed release workflow only after combined checks pass. Confirm the five native install results and public update channel before declaring publication.
+T-584 · [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). T-576–583 include faster checks, floating chat, worker messaging and alerts, task notices, coordinator corrections and paired update fixes. Older receiving Macs need a local update or transfer to 1.0.59 first. Subsequent requests can download directly while Kotel is open.
 
 ### Previous release
 

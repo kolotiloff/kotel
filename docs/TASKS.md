@@ -15,22 +15,6 @@ How to use it:
 
 **T-585 — Audit token use across Kotel** · Preliminary measurements recorded. Continue the [audit](ROADMAP.md#token-usage-audit-t-585) after the combined release. Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery.
 
-**T-584 — Review coordinator and worker skills and ship 1.0.59 (360)** · `integration/t-584-release` · D-689. Combine T-576–583 in one checked revision. Publish only after successful combined checks and all five signed native checks. Verify the public release and update channel. No manual rollout to working computers.
-
-**T-583 — Address project workers and tune chat alerts** · D-688 · `feat/t-583-worker-chat`. Ready for review with the next update. Workers post actionable coordination only. A directed post remains visible in history, worker names link to matching tasks, and each chat category has badge, banner and sound switches. Keep live model checks deferred.
-
-**T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676, D-677, D-679, D-680 and D-681. First priority for review. Recent rooms open from memory. The desktop and active coordinator waits follow authenticated change events. Queued posts resume on confirmed contact. The offline indicator stays inside the conversation. Both clients restarted during a 48-second outage without losing or duplicating messages. The narrower list keeps unread badges visible. Verify native reconnects before release. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
-
-**T-577 — Send coordinator corrections in the active turn** · D-684 · `feat/t-577-coordinator-delivery`. The MCP default requests active delivery. Explicit queue, fallback, confirmation and retries are covered by isolated tests.
-
-**T-579 — Text-only chat list and task conversation background** · D-675 and D-678. Implemented alongside T-580 on `feat/t-580-floating-chat` in [PR #470](https://github.com/kolotiloff/kotel/pull/470). Room names and headings align with the team title across rail widths in [PR #471](https://github.com/kolotiloff/kotel/pull/471). The message area uses the task background in both themes.
-
-**T-581 — Make completed tasks easy to spot and reopen** · `feat/t-581-worker-notices` · D-682. [Task cards](ROADMAP.md#completion-visibility-t-581) share the existing event cursor and notification stack. WebKit and Chromium cover compact equal widths, symmetric icon gaps, single-line task titles, all three outcomes and independent preferences. An isolated native macOS pair verified playback completion and task navigation for each outcome. Repeat on the release candidate.
-
-**T-582 — Direct downloads on remote Macs** · D-687 · `feat/t-577-coordinator-delivery`. The receiving Mac downloads the signed package on its own. Individual and batch requests share the same handler. Tested through the handoff with an isolated release service. Real app replacement remains deferred.
-
-**T-578 — Retry interrupted manual updates** · D-685 · `feat/t-577-coordinator-delivery`. Reproduced a stranded partial archive, fixed exact retries, acknowledged committed window requests and deferred busy macOS handoffs. Three isolated runs passed for both sources of local requests. The specific field incident remains unconfirmed.
-
 **T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
 
 **T-572 — Retire stored project briefs** · [#466](https://github.com/kolotiloff/kotel/pull/466) · D-669. Current project instructions and live task state replace the retired brief. Keep archive search and explicit dispatch holds.
@@ -602,6 +586,22 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+**T-584 — Review coordinator and worker skills and ship 1.0.59 (360)** · [PR #474](https://github.com/kolotiloff/kotel/pull/474) · D-689. [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). No manual rollout to working computers.
+
+**T-583 — Address project workers and tune chat alerts** · [PR #473](https://github.com/kolotiloff/kotel/pull/473) · D-688 · `feat/t-583-worker-chat`. Workers post actionable coordination only. A directed post remains visible in history, worker names link to matching tasks, and each chat category has badge, banner and sound switches. Keep live model checks deferred.
+
+**T-582 — Direct downloads on remote Macs** · [PR #472](https://github.com/kolotiloff/kotel/pull/472) · D-687 · `feat/t-577-coordinator-delivery`. The receiving Mac downloads the signed package on its own. Individual and batch requests share the same handler. Tested through the handoff with an isolated release service. Real app replacement remains deferred.
+
+**T-581 — Make completed tasks easy to spot and reopen** · [PR #471](https://github.com/kolotiloff/kotel/pull/471) · `feat/t-581-worker-notices` · D-682. [Task cards](ROADMAP.md#completion-visibility-t-581) share the existing event cursor and notification stack. WebKit and Chromium cover compact equal widths, symmetric icon gaps, single-line task titles, all three outcomes and independent preferences. An isolated native macOS pair verified playback completion and task navigation for each outcome.
+
+**T-580 — Floating chat and fast reopening** · [PR #470](https://github.com/kolotiloff/kotel/pull/470) · `feat/t-580-floating-chat` · D-676, D-677, D-679, D-680 and D-681. Recent rooms open from memory. The desktop and active coordinator waits follow authenticated change events. Queued posts resume on confirmed contact. The offline indicator stays inside the conversation. Both clients restarted during a 48-second outage without losing or duplicating messages. The narrower list keeps unread badges visible. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
+
+**T-579 — Text-only chat list and task conversation background** · D-675 and D-678. Implemented alongside T-580 on `feat/t-580-floating-chat` in [PR #470](https://github.com/kolotiloff/kotel/pull/470). Room names and headings align with the team title across rail widths in [PR #471](https://github.com/kolotiloff/kotel/pull/471). The message area uses the task background in both themes.
+
+**T-578 — Retry interrupted manual updates** · [PR #472](https://github.com/kolotiloff/kotel/pull/472) · D-685 · `feat/t-577-coordinator-delivery`. Reproduced a stranded partial archive, fixed exact retries, acknowledged committed window requests and deferred busy macOS handoffs. Three isolated runs passed for both sources of local requests. The specific field incident remains unconfirmed.
+
+**T-577 — Send coordinator corrections in the active turn** · [PR #472](https://github.com/kolotiloff/kotel/pull/472) · D-684 · `feat/t-577-coordinator-delivery`. The MCP default requests active delivery. Explicit queue, fallback, confirmation and retries are covered by isolated tests.
 
 **T-576 — Speed up and clean up automated checks** · D-673, D-686 and D-690. [PR #474](https://github.com/kolotiloff/kotel/pull/474). Full optimized checks passed. See the [roadmap timings](ROADMAP.md#priority-1-speed-up-automated-checks).
 
