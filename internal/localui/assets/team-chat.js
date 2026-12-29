@@ -48,10 +48,11 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   head.setAttribute('role','group');
   head.setAttribute('aria-label',tr('Перемещать чат стрелками'));
   head.append(railTitle,back,otherUnread,caption,members,settings,dismiss);
-  title.addEventListener('pointerenter',()=>{
-    if(title.scrollWidth>title.clientWidth)title.title=title.textContent;
-    else title.removeAttribute('title');
-  });
+  function showClippedName({currentTarget:label}){
+    if(label.scrollWidth>label.clientWidth)label.title=label.textContent;
+    else label.removeAttribute('title');
+  }
+  title.addEventListener('pointerenter',showClippedName);
   const status=el('p',undefined,'am-small am-muted');
   status.setAttribute('role','status');status.hidden=true;
   const thread=el('div',undefined,'am-team-conversation');
@@ -119,8 +120,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   workspace.append(drawer);
   // Keep the same room, draft, scroll position and single notification loop.
   let right=24,down=24,drag;
-  const minListWidth=208;
-  let floatWidth,floatHeight,listWidth=224;
+  const minListWidth=152;
+  let floatWidth,floatHeight,listWidth=184;
   function place(x=right,y=down){
     if(drawer.hidden)return;
     const maxX=workspace.clientWidth-drawer.offsetWidth;
@@ -669,9 +670,9 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   // A watch covers the person, including badges in other rooms. A hint
   // carries no content. Always reconcile through the current authorized view.
   async function waitForChanges(){
-    // Only retry quickly while recovering a live chat. Spread retries
-    // across desktops and return to normal intervals on a long outage.
-    if(offline&&view?.state==='active'){
+    // A restart during an outage has no view yet. Recover the first
+    // snapshot promptly even when only the badge is visible.
+    if(offline&&(!view||view.state==='active')){
       if(!reconnectUntil)reconnectUntil=Date.now()+60000;
       if(Date.now()<reconnectUntil){schedule(700+Math.random()*200);return;}
     }
@@ -1130,7 +1131,9 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       row.dataset.room=r.id;
       if(r.id===room)row.setAttribute('aria-current','true');
       if(project)row.setAttribute('aria-label',project+', '+name+(r.unread?', +'+r.unread:''));
-      row.append(el('span',name));
+      const label=el('span',name);
+      label.addEventListener('pointerenter',showClippedName);
+      row.append(label);
       if(r.unread)row.append(unreadBadge(r.unread));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});

@@ -3022,4 +3022,4 @@ Keep the existing indexed chat tables on the gateway or personal network host. I
 
 ## D-681 — Wake the existing chat sender on restored connectivity (T-580)
 
-A failed delivery enables a single wake from chat, team or paired network recovery. Keep the existing serial sender, audience checks, operation lookup and fallback timeout. An active desktop briefly retries failed reads at staggered intervals, then backs off on prolonged outages. Successful reads restore event delivery. Closing the panel keeps unread counts current without reading messages.
+A failed delivery enables a single wake from chat, team or paired network recovery. Keep the existing serial sender, audience checks, operation lookup and fallback timeout. A desktop briefly retries failed initial and active reads at staggered intervals, then backs off on prolonged outages. Successful reads restore event delivery. Closing the panel keeps unread counts current without reading messages.

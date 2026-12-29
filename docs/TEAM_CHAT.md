@@ -48,7 +48,7 @@ The compact team view opens the chat list with the back arrow. At a panel width 
 
 ## Floating chat layout (T-580)
 
-The left list aligns room names with their team and project headings. The current room has a highlighted row, and unread counts sit on the right. The conversation uses the task thread background in both themes (T-579).
+The room list starts at 184 px and can shrink to 152 px. Only the name truncates, leaving room for the unread badge. Hover over a clipped name to see it in full. The left list aligns room names with their team and project headings. The current room has a highlighted row, and unread counts sit on the right. The conversation uses the task thread background in both themes (T-579).
 
 A short connection status appears above cached messages or in the center of the empty conversation. Hover for queue details. Retries keep the list visible and suppress the loading animation until contact returns.
 
@@ -68,7 +68,7 @@ The window remembers four recently viewed rooms with up to 120 posts each. Retur
 
 The wait releases the database transaction before sleeping. With no change it expires after 12 seconds so the next read renews foreground presence and reconciles state. A broken watch schedules a fresh read after one second. Clients without a cursor retain the previous fallback schedule (three seconds with the panel open and eight seconds with an active chat in the background).
 
-**Reconnect (D-681).** When delivery fails, the first successful chat read, team sync or paired inbox recovery wakes the sender. The sender checks each original operation before sending. This also handles a committed message whose receipt was lost. A 15-second fallback remains available if no contact signal arrives. For the first minute after a failed read of an active chat, the desktop retries after 700–900 ms, including when the panel is closed. Longer outages return to the normal fallback intervals. Healthy connections continue using the watch.
+**Reconnect (D-681).** When delivery fails, the first successful chat read, team sync or paired inbox recovery wakes the sender. The sender checks each original operation before sending. This also handles a committed message whose receipt was lost. A 15-second fallback remains available if no contact signal arrives. For the first minute after a failed initial read or a failed read of an active chat, the desktop retries after 700–900 ms, including when the panel is closed. Longer outages return to the normal fallback intervals. Healthy connections continue using the watch.
 
 **48-second interruption, isolated desktop pair.** Two local test clients with separate stores shared a loopback gateway. The window used the real chat API and fixtures for unrelated endpoints. We closed the gateway after two posts, queued six posts on one client and four on the other, then restored it with one panel closed. Times below start when the gateway came back. The last offline send was at 44 seconds in WebKit and 39 in Chromium.
 
@@ -80,6 +80,8 @@ The wait releases the database transaction before sleeping. With no change it ex
 A further WebKit run with the compact status took 868 ms for the badge and 869 ms for the open panel. Both queues drained. After another 16.5 seconds and a reload, both histories agreed on sequence and text with no duplicates. Reading cleared the badge and a thirteenth post arrived normally. These are individual local samples. Native desktop acceptance is still open.
 
 **Conditional history (D-679).** A desktop sends `history-v1:` in the optional history operation field to request a version, then appends that version on later reads. The gateway checks access and returns the current directory, presence and unread counters. For an unchanged page it skips the post and quote queries. A new post, peer read position or membership boundary causes a fresh page. Explicit seeks, paging, typing requests and older gateways keep their ordinary page behavior. A paused history window checks the directory only.
+
+**Restart while disconnected.** Both clients closed their windows, UI processes and supervisors 31 seconds into a 48-second outage. Fresh processes reopened the same two databases with six and four pending operations. The first run preserved every post but took 28,322 ms to refresh the closed panel badge. With first-read recovery, WebKit measured 279 ms for +6 and 284 ms for the full conversation after the gateway returned. Chromium measured 630 and 633 ms. Both queues drained without intervention. After another 16.5 seconds and reopening, both histories still contained the same 12 unique posts in order. A thirteenth message arrived once.
 
 **Initial T-580 fixture measurements before D-679.** WebKit with 650 ms added to each history response. Times run from the click to the first animation frame with message text. The earlier planning probe included automation waits. These paired measurements use the same frame timing on both builds.
 

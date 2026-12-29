@@ -423,6 +423,7 @@ The split-store audit reproduced a provider conversation ID accepted in two proj
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show Projects under the network name. Share history and read positions across paired computers. Keep team history subject to device approval.
+- [x] **11.2 offline restart in isolation (T-580)** Restart both clients with pending messages. Check both histories, unread counters and the first contact after startup.
 - [x] **11.2 gateway recovery in isolation (T-580)** Resume the outbox on contact and reconcile open conversations and hidden counters after a 48-second outage. Keep the offline notice in the conversation.
 - [x] **11.2 event delivery in isolation (T-580)** Signal linked desktops after commit. Check hidden badges, open rooms, duplicate sends, access changes and idle renewal.
 - [x] **11.2 cached navigation in isolation (T-580)** Reuse recent conversations, preserve sync and validate unchanged pages without fetching posts. Keep native window acceptance open.

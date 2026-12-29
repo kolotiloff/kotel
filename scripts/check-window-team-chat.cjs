@@ -156,6 +156,25 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const chat=page.locator('#team-chat'),input=chat.locator('textarea');
     assert(await chat.locator('[data-seq="1"]').isVisible());
     assert.equal(read,0,'preview alone must not advance read receipts');
+    const rail=chat.getByRole('separator',{name:'Ширина списка чатов'});
+    const checkRoomBadge=async width=>{
+      assert.equal(await rail.getAttribute('aria-valuenow'),String(width));
+      const row=chat.locator('#team-chat-list [data-room="studio"]');
+      const name=row.locator('span').first();
+      await name.hover();
+      assert.equal(await name.getAttribute('title'),'Администраторы');
+      assert.equal(await row.locator('.am-team-unread').innerText(),'+1');
+      assert.ok(await row.evaluate(r=>{
+        const label=r.firstElementChild,badge=r.lastElementChild;
+        const text=label.getBoundingClientRect(),pill=badge.getBoundingClientRect();
+        return label.scrollWidth>label.clientWidth&&getComputedStyle(label).textOverflow==='ellipsis'&&
+          text.right<=pill.left&&pill.right<=r.getBoundingClientRect().right&&badge.scrollWidth<=badge.clientWidth;
+      }),'the name must yield space to the entire unread count');
+    };
+    await checkRoomBadge(184);
+    await rail.press('ArrowLeft');await rail.press('ArrowLeft');
+    await checkRoomBadge(152);
+    await rail.press('ArrowRight');await rail.press('ArrowRight');
     releaseFirst();
     await chat.locator('[data-seq="1"].highlight').waitFor();
     assert.equal(await page.locator('#team-chat-open').isVisible(),false);
@@ -176,7 +195,6 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await page.mouse.move(x+dx,y+dy,{steps:4});
       await page.mouse.up();
     };
-    const rail=chat.getByRole('separator',{name:'Ширина списка чатов'});
     const railWidth=()=>chat.locator('.am-team-picker').evaluate(n=>n.offsetWidth);
     const initial=await chat.boundingBox(),initialRail=await railWidth();
     await resize(rail,32,0);
@@ -810,6 +828,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           const state=await new Promise(resolve=>waiters.push(resolve));
           return send({ok:true,result:{state}});
         }
+        // Start offline with the panel closed and no previous directory.
+        if(calls.length===1&&q.action==='state')return send({ok:false,error:'offline'});
         // Lose the first directory response after a hidden watch wakes.
         if(interrupt&&revision===1&&q.action==='state'){
           interrupt=false;
@@ -836,6 +856,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         waiters.shift()('changed');
       };
       await push();
+      assert.deepEqual(calls.slice(0,3),['state','state','watch']);
       await live.locator('.am-team-badge').waitFor({timeout:2000});
       assert.equal(interrupt,false,'missed the offline state');
       assert.equal(through,0);

@@ -67,7 +67,7 @@
 #am-concept .am-team-chat .am-team-project-row.am-team-channel{
   gap:var(--am-gap-control);padding-block:var(--am-space-2);min-height:var(--am-control)
 }
-#am-concept .am-team-channel > :first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#am-concept .am-team-channel > :first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #am-concept .am-team-chat .am-team-project-row[aria-current]{
   background:color-mix(in srgb,var(--am-check) 17%,transparent)
 }

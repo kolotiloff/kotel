@@ -131,6 +131,16 @@ func TestTeamChatOutboxReconnect(t *testing.T) {
 			gateway.Close()
 			post.Op, post.Text = strings.Repeat("b", 32), "offline"
 			check(a.store.ChangeChatOutbox(post, "queue"))
+			// Restart with the gateway still down. Both original operations
+			// must survive closing the database, including the lost receipt.
+			check(a.store.Close())
+			a.store = mustStore(t, a.root)
+			defer a.store.Close()
+			pending, err := a.store.ChatOutbox()
+			check(err)
+			if len(pending) != 2 || pending[0].Request.Op != strings.Repeat("a", 32) || pending[1].Request.Op != post.Op {
+				t.Fatal("restart changed the pending operations")
+			}
 			done := make(chan struct{})
 			go func() { defer close(done); a.runTeamChat(ctx) }()
 			defer func() { cancel(); <-done }()
