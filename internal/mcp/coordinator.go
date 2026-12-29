@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,8 +55,6 @@ const (
 var (
 	coordinatorPoll     = 300 * time.Millisecond
 	coordinatorProgress = 60 * time.Second
-	// coordinatorOS is this computer's system, so tests can ask as Linux.
-	coordinatorOS = runtime.GOOS
 )
 
 // T-161: a background shell session is not a promise to resume an idle chat.
@@ -118,7 +115,7 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - Feedback about Kotel itself: whenever Kotel does something wrong or unclear (an error you cannot explain, a lost or late event, a refusal that makes no sense, a missing feature you needed, or the owner complains about the program), record it at once with report_feedback: what happened, what you expected, the task and computer. Do not wait to be asked. When the owner asks for the feedback, the remarks or the journal, call export_feedback and give them the file's path; it holds this project's remarks from the owner and coordinator that were in no earlier export (all of this project's remarks when none is new). When the owner says they passed the file on and asks to clear the journal, call clear_feedback: it deletes the exported remarks and keeps any written after the export. Never clear it on your own.
 - newest_release in list_agents is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older one. Before reporting a problem in Kotel, check whether those notes already cover it, and tell the owner when a computer that needs the fix has update_available. It is what this computer last downloaded, not a live check; left out when it has none.
 - server: true in list_agents marks the computer that runs the network's server. It takes tasks like any other computer when it has agents; while it restarts or is off, the computers do not reach each other.
-- update_messenger asks Windows, Linux or a remote Mac with a supported Kotel app open to install the latest signed Kotel from GitHub. On the local Mac the owner uses the app. Running tasks are never interrupted: the computer answers queued, takes no new tasks, and installs as soon as none runs. With source local and an explicit peer, send a compatible signed package already cached here. This also supports a Mac with Kotel open. Never substitute a different source without permission. The result comes as a messenger_update event; nothing is retried. Do not call it again for the same computer while it is queued or updating. list_agents shows update_pending on a computer that is waiting.
+- update_messenger asks Windows, Linux or any supported Mac with Kotel open to install the latest signed Kotel from GitHub. Omit computer for this Mac. For a network-wide update, request peers first and this computer last. Running tasks are never interrupted: the computer answers queued, takes no new tasks, and installs as soon as none runs. With source local and an explicit peer, send a compatible signed package already cached here. This also supports a Mac with Kotel open. Never substitute a different source without permission. The result comes as a messenger_update event; nothing is retried. Do not call it again for the same computer while it is queued or updating. list_agents shows update_pending on a computer that is waiting.
 - cancel_messenger_update cancels a queued Kotel update on the computer named by the owner. It leaves running tasks and any installation already started alone. Call wait for the messenger_update event before claiming it was cancelled.
 - full_access on a task of this computer means its worker may run any command (the owner's «Любые команды» switch on «Агенты»). Without it a command that needs approval is refused, and nobody can approve it: tell the owner to turn that switch on and then continue the task. For tasks from other computers it is «И для задач с других компьютеров» under it on «Агенты».
 - contact_lost on an open task of another computer means this computer has no contact with it (offline, left the network, or the network was made again); computer_last_seen is when it last reported. Its outcome there is unknown: do not start it again by yourself; tell the owner, and when that computer is back the task goes on reporting.
@@ -444,14 +441,6 @@ func (c *coordinator) updateMessenger(computer string) (any, error) {
 	}
 	if computer == "" {
 		computer = self
-	}
-	if computer == self && coordinatorOS == "darwin" {
-		return map[string]any{
-			"computer": computer,
-			"state":    core.UpdateRefused,
-			"text":     "This Mac updates with the button in its app: open Kotel here and press «Обновиться». Nothing is retried.",
-			"next":     "Tell the owner. Do not call update_messenger again for this computer.",
-		}, nil
 	}
 	id, err := c.store.RequestNetUpdate(computer, c.project)
 	if err != nil {

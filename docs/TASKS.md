@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-590 — Let coordinators update their own Mac** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Queue a signed self-update through the same supervisor that downloads for a remote Mac. Keep the desktop app open for installation.
+
 **T-589 — Archive on success and notify the owner** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Default both archive delays to immediate. Include successful owner-started tasks in the existing in-window outcome feed. Honor saved preferences.
 
 **T-587 — Preserve chat send times** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Keep the original sender timestamp across offline delivery and retries. The viewer formats it in the current time zone. Existing posts keep their recorded time.

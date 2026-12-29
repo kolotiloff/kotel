@@ -30,7 +30,7 @@ func supportsPackageUpdate(version string) bool {
 // The request and the replies travel through the mailbox like the log
 // requests (T-057). The other computer never interrupts running tasks: when
 // work is still live it answers "queued", takes no new tasks, and installs
-// as soon as none runs. A Mac refuses (it updates in its own app). It
+// as soon as none runs. A supported Mac installs through its open app. It
 // replies at once (queued, updating, or refused) and, after its update
 // helper finished, with the final result (done or failed). Nothing is
 // retried on its own: an unclear result is reported as failed, with the

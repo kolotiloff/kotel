@@ -514,30 +514,16 @@ func TestCoordinatorAcceptsCallsFromOldToolSchema(t *testing.T) {
 	}
 }
 
-// T-155: update_messenger queues this computer, refuses new tasks, tells a
-// Mac to use the button in its app, and never retries.
+// The MCP queues this computer through the supervisor on every supported OS.
 func TestCoordinatorUpdateMessenger(t *testing.T) {
 	st := newCoordinatorStore(t)
 	c := startCoordinator(t, st, "Game")
-	oldOS := coordinatorOS
-	t.Cleanup(func() { coordinatorOS = oldOS })
-
-	coordinatorOS = "darwin"
-	var mac map[string]any
-	if text, ok := c.tool("update_messenger", map[string]any{}, &mac); !ok || mac["state"] != core.UpdateRefused || !strings.Contains(fmt.Sprint(mac["text"]), "Обновиться") {
-		t.Fatalf("mac %+v %s", mac, text)
-	}
-	if pending, _ := st.HasPendingUpdate(); pending {
-		t.Fatal("mac queued an update")
-	}
-
 	id, _, err := st.StartTask(core.StartTaskRequest{Project: "Game", OpID: "o-done", Provider: "claude", Text: "Fix the menu"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	finishRun(t, st, id, core.DispositionReport, "Menu fixed")
 
-	coordinatorOS = "linux"
 	var queued map[string]any
 	if text, ok := c.tool("update_messenger", map[string]any{}, &queued); !ok || queued["state"] != core.UpdateQueued {
 		t.Fatalf("queued %+v %s", queued, text)

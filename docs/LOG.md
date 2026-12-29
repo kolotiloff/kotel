@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-590 — Coordinator Mac self-updates
+
+Removed the unconditional macOS refusal from update_messenger and updated coordinator guidance. Added a local Mac to the isolated paired download and handoff scenarios.
+
 ## 2026-12-29 — T-589 — Archive immediately and show completion cards
 
 Codex changed the initial archive delays and included owner-started reports in the existing outcome feed. The settings still distinguish owner and coordinator delays, and opening a completion card uses the same archived task. Focused race checks covered the two defaults, saved delays, local and remote reports, and restored conversations. The desktop notification scenario passed. WebKit and Chromium passed the chat timezone and task Play scenarios.

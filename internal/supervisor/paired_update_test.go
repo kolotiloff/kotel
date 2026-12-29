@@ -27,7 +27,7 @@ import (
 // Exercise real broker framing, multiple windows, durable request delivery
 // and the idle handoff. No program is executed or installed.
 func TestSignedUpdateOverLocalBroker(t *testing.T) {
-	for _, mode := range []string{"direct", "mac-window", "mac-coordinator", "mac-github", "mac-bad-signature"} {
+	for _, mode := range []string{"direct", "mac-window", "mac-coordinator", "mac-github", "mac-self", "mac-bad-signature"} {
 		t.Run(mode, func(t *testing.T) { checkSignedUpdate(t, mode) })
 	}
 }
@@ -46,7 +46,7 @@ func checkSignedUpdate(t *testing.T, mode string) {
 		buildinfo.Version, buildinfo.Build, buildinfo.UpdatePublicKey, updateOS = version, build, trust, system
 	})
 	buildinfo.Version, buildinfo.Build, buildinfo.UpdatePublicKey, updateOS = "0.0.0-preview.474", "474", base64.StdEncoding.EncodeToString(pub), "linux"
-	github := mode == "mac-github" || mode == "mac-bad-signature"
+	github := mode == "mac-self" || mode == "mac-github" || mode == "mac-bad-signature"
 	// Only the original multi-window case needs a full transfer window.
 	size := 2*updatefeed.ChunkSize + 9
 	if mode == "direct" {
@@ -100,7 +100,7 @@ func checkSignedUpdate(t *testing.T, mode string) {
 	}
 	dir := t.TempDir()
 	if github {
-		checkMacGitHubRequest(t, ctx, host, remote, n.Self, ch, m, downloads, mode == "mac-bad-signature")
+		checkMacGitHubRequest(t, ctx, host, remote, n.Self, ch, m, downloads, mode)
 		return
 	}
 	for name, b := range files {
@@ -242,7 +242,7 @@ func serveTestRelease(t *testing.T, m updatefeed.Manifest, files map[string][]by
 	return &downloads
 }
 
-func checkMacGitHubRequest(t *testing.T, ctx context.Context, host, remote *Supervisor, peer string, ch updatefeed.Channel, m updatefeed.Manifest, downloads *atomic.Int32, invalid bool) {
+func checkMacGitHubRequest(t *testing.T, ctx context.Context, host, remote *Supervisor, peer string, ch updatefeed.Channel, m updatefeed.Manifest, downloads *atomic.Int32, mode string) {
 	t.Helper()
 	updateOS = "darwin"
 	if _, err := ch.Load(); !os.IsNotExist(err) {
@@ -253,15 +253,28 @@ func checkMacGitHubRequest(t *testing.T, ctx context.Context, host, remote *Supe
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, _ := json.Marshal(map[string]string{"device": peer})
-	if _, err = host.Server(ctx, "update", request); err != nil {
-		t.Fatal(err)
+	if mode == "mac-self" {
+		if _, err = remote.store.RequestNetUpdate("", "Game"); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		request, _ := json.Marshal(map[string]string{"device": peer})
+		if _, err = host.Server(ctx, "update", request); err != nil {
+			t.Fatal(err)
+		}
 	}
 	round := func() core.NetUpdate {
 		t.Helper()
 		host.networkRound(ctx)
 		remote.networkRound(ctx)
 		host.networkRound(ctx)
+		if mode == "mac-self" {
+			u, ok, err := remote.store.LocalUpdate()
+			if err != nil || !ok {
+				t.Fatalf("local status %+v %v", u, err)
+			}
+			return u
+		}
 		updates, err := host.store.NetUpdates()
 		if err != nil || len(updates) != 1 || host.networkProblem()+remote.networkProblem() != "" {
 			t.Fatalf("status %+v %v %s %s", updates, err, host.networkProblem(), remote.networkProblem())
@@ -286,7 +299,7 @@ func checkMacGitHubRequest(t *testing.T, ctx context.Context, host, remote *Supe
 	status := round()
 	signalPath := filepath.Join(ch.Directory, "paired-install.json")
 	raw, err := os.ReadFile(signalPath)
-	if invalid {
+	if mode == "mac-bad-signature" {
 		if status.State != core.UpdateFailed || !os.IsNotExist(err) || downloads.Load() != 0 || remote.updateBusy() {
 			t.Fatalf("bad signature accepted: %+v %v", status, err)
 		}

@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-590** · Include coordinator self-updates on macOS with T-586–589 in 1.0.60 (361). Verify the PR revision and signed installations on all five targets.
+
 **T-589** · The next update archives successful tasks immediately by default and shows completion cards for tasks from either source. Explicit delay and card preferences are preserved.
 
 **T-587 and T-588** · [PR #475](https://github.com/kolotiloff/kotel/pull/475) combines sender timestamps, the sidebar Chat entry and a Play action for stopped tasks. Review together for the update after 1.0.59.

@@ -3071,3 +3071,7 @@ Use sender Unix time for newly posted messages, preserving the first enqueue tim
 ## D-693 — Archive successful tasks immediately by default
 
 Both task origins default to immediate archiving. Keep the existing independent delay settings. The starting computer shows the completion card for either origin, with the same task link and sound preference.
+
+## D-694 — Use the signed Mac updater for coordinator self-updates
+
+The MCP queues a local Mac through the existing supervisor update path. The app verifies the signed release and installs after active tasks finish. Request peers first and the coordinator computer last when updating the fleet.
