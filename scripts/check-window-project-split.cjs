@@ -3085,6 +3085,69 @@ if (require.main === module) (async()=>{
       assert.equal(await mac.locator('#thread').getByText('Accepted on ПК-1 $&',{exact:true}).count(),0);
     }finally{await mac.close();}
 
+    // Long sidebar: a refresh or a task click must not move the row under the pointer.
+    {
+      const pair=projects.slice(0,2).map(p=>({...p,title:'Студия'}));
+      const rows=Object.fromEntries(pair.map(p=>[p.name,Array.from({length:32},(_,i)=>
+        makeTask(p.name+'-'+i,p.name,'codex','Задача '+i,180+i))]));
+      let hold,release;
+      const sidebarPage=await open(pair,{width:1200,height:760},'dark',async(url,p)=>{
+        if(['/api/window','/api/project-activity'].includes(url.pathname)){
+          if(hold)await hold;
+          return {json:{...reply(url,p,pair),tasks:rows[p]}};
+        }
+        if(url.pathname==='/api/task'){
+          const task=Object.values(rows).flat().find(t=>t.id===url.searchParams.get('id'));
+          return {json:{task,items:[{kind:'text',at:task.created_at,author:task.agent,text:'Сообщение из '+task.project}]}};
+        }
+      },true);
+      try{
+        await select(sidebarPage,'sidebar-group','По проекту');
+        const sidebar=sidebarPage.locator('#machines');
+        const row=(project,index)=>sidebar.locator('[data-sidebar-focus='+JSON.stringify(JSON.stringify([project,'',project+'-'+index]))+']');
+        const tip=sidebarPage.locator('.am-button-tooltip:popover-open');
+        const frames=()=>sidebarPage.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        const centered=async task=>{
+          await task.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+          await frames();
+          return (await task.boundingBox()).y;
+        };
+        const distance=async(task,y)=>Math.abs((await task.boundingBox()).y-y);
+        const first=row('game',22),other=row('tools',22);
+        await other.waitFor({state:'attached'});
+        const firstY=await centered(first);
+        await first.hover();await tip.waitFor();
+        await tip.evaluate(el=>{window.tooltipClosed=false;el.addEventListener('beforetoggle',e=>{
+          if(e.newState==='closed')window.tooltipClosed=true;
+        });});
+        rows.game.unshift(makeTask('new','game','codex','Новая сверху',1));
+        await sidebar.getByText('Новая сверху',{exact:false}).waitFor({state:'attached'});
+        await frames();
+        assert.equal(await sidebarPage.evaluate(()=>window.tooltipClosed),false);
+        assert.equal(await tip.textContent(),await first.getAttribute('data-tooltip'));
+        assert(await distance(first,firstY)<=1);
+        await first.click();
+        await first.and(sidebarPage.locator('[aria-pressed=true]')).waitFor({state:'attached'});
+        await frames();
+        assert(await distance(first,firstY)<=1);
+        const otherY=await centered(other);
+        hold=new Promise(resolve=>{release=resolve;});
+        await other.click();await frames();
+        assert.equal(await sidebar.locator('.am-sidebar-task').count(),65);
+        assert(await distance(other,otherY)<=1);
+        release();hold=null;
+        await chat(sidebarPage,'tools').waitFor();
+        assert(await distance(other,otherY)<=1);
+
+        await sidebarPage.mouse.move(900,400);
+        await other.hover();await tip.waitFor();
+        const oldHint=await tip.textContent(),position=await sidebar.evaluate(el=>el.scrollTop);
+        await sidebarPage.mouse.wheel(0,320);
+        await sidebarPage.waitForFunction(top=>document.querySelector('#machines').scrollTop>top+120,position);
+        await sidebarPage.waitForFunction(hint=>document.querySelector('.am-button-tooltip:popover-open')?.textContent!==hint,oldHint);
+      }finally{release?.();await sidebarPage.close();}
+    }
+
     let moving=null;
     const taskMotion=await open(projects,{width:1260,height:900},'dark',(url,p)=>{
       if(p!=='game'||!['/api/window','/api/project-activity'].includes(url.pathname))return;
@@ -3199,6 +3262,7 @@ if (require.main === module) (async()=>{
       await group('По проекту');
       const gameFolder=machines.locator('.am-sidebar-folder').filter({has:browserPreview.getByRole('button',{name:'Игра',exact:true})});
       const gameButton=gameFolder.locator('.am-folder-heading');
+      assert.equal(await gameButton.locator('.am-sidebar-task-count:visible').textContent(),'3');
       await checkGroupPlus(gameFolder.locator('.am-folder-row'));
       assert.equal(await browserPreview.locator('#task-draft-project').inputValue(),'game');
       assert.equal(await gameFolder.locator('.am-sidebar-task-title').filter({hasText:'Мак, Экран настроек'}).count(),1);
@@ -3207,7 +3271,7 @@ if (require.main === module) (async()=>{
       assert.equal(await gameButton.locator('.am-sidebar-task-count').textContent(),'3');
       assert.equal(await gameButton.locator('.am-sidebar-task-count').isVisible(),true);
       await gameButton.click();
-      assert.equal(await gameButton.locator('.am-sidebar-task-count').isVisible(),false);
+      assert.equal(await gameButton.locator('.am-sidebar-task-count:visible').textContent(),'3');
       await gameButton.click({button:'right'});
       const projectMenu=browserPreview.locator('#device-menu');
       const projectSettings=projectMenu.getByRole('menuitem',{name:'Настройки проекта'});
@@ -3302,6 +3366,7 @@ if (require.main === module) (async()=>{
       await browserPreview.locator('#task-head').getByText('Экран настроек',{exact:true}).waitFor();
       await group('По проекту и компьютеру');
       const reverseGame=machines.locator('.am-sidebar-folder').filter({has:browserPreview.getByRole('button',{name:'Игра',exact:true})});
+      assert.equal(await reverseGame.locator('.am-folder-heading .am-sidebar-task-count:visible').textContent(),'3');
       const reverseLocal=reverseGame.locator('[data-computer=local]');
       const reversePC=reverseGame.locator('[data-computer=pc1]');
       assert.equal(await reversePC.locator('.am-group-new').count(),0);

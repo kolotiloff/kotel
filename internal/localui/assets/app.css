@@ -18,7 +18,7 @@
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
 :root[data-theme=system] { color-scheme: light dark; }
-html, body { height:100%; overflow:hidden; }
+html, body { height:100%; overflow:hidden; overscroll-behavior-x:none; }
 body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-sizing:border-box; background:light-dark(#fff,#191919); }
 
 @font-face { font-family:Inter; src:url('/fonts/Inter.woff2') format('woff2'); font-weight:100 900; font-display:swap; }
@@ -2271,7 +2271,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept #storage-scope-row { padding-block:0; }
 #am-concept .am-storage-device .am-storage-name { background:transparent; color:inherit; padding:0; min-height:var(--am-control-compact); max-inline-size:100%; overflow-wrap:anywhere; }
 #am-concept .am-storage-rules .am-setting-row { justify-content:space-between; }
-#am-concept .am-storage-rules .am-local-settings-rows .am-setting-row > input { flex:0 1 7em; max-width:42%; text-align:end; font-variant-numeric:tabular-nums; }
+#am-concept .am-storage-rules .am-local-settings-rows .am-setting-row > input { flex:0 1 10em; max-width:42%; text-align:end; font-variant-numeric:tabular-nums; }
 #am-concept .am-storage-rules .am-setting-row { padding-block:var(--am-gap-content); }
 #am-concept .am-storage-rules .am-setting-row:first-child { border-block-start:0; padding-block-start:0; }
 #am-concept .am-storage-rules .am-actions:has(> button:only-child[hidden]) { display:none; }

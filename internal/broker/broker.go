@@ -114,7 +114,7 @@ type Broker struct {
 
 	hostRename       func(string) error
 	manageInviteAddr func() string
-	transferMu       sync.Mutex
+	transferMu       sync.RWMutex
 	transferHostKey  string
 	transferComplete func(ServerRedirect, string, string) error
 

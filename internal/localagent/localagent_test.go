@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
 type fakeSink struct {
@@ -714,18 +716,43 @@ func (workerChatPromptSink) ProjectChat(context.Context, json.RawMessage) (json.
 func TestWorkerProjectChatPrompt(t *testing.T) {
 	sink := workerChatPromptSink{&fakeSink{}, true}
 	for _, tc := range []struct {
-		opts RunOptions
-		want bool
+		opts                 RunOptions
+		wantPrompt, wantTool bool
 	}{
-		{RunOptions{Sink: sink}, true},
-		{RunOptions{Sink: workerChatPromptSink{&fakeSink{}, false}}, false},
-		{RunOptions{Sink: sink, Messenger: true}, false},
-		{RunOptions{Sink: sink, Benchmark: true}, false},
-		{RunOptions{Sink: sink, OwnerChat: true}, false},
+		{RunOptions{Sink: sink}, true, true},
+		{RunOptions{Sink: workerChatPromptSink{&fakeSink{}, false}}, false, false},
+		{RunOptions{Sink: sink, Messenger: true}, false, true},
+		{RunOptions{Sink: sink, Benchmark: true}, false, true},
+		{RunOptions{Sink: sink, OwnerChat: true}, false, true},
 	} {
 		prompt := buildSystemPrompt(tc.opts, ProfileForEffort("medium", 0, 0), "")
-		if strings.Contains(prompt, "project_chat(action=inbox)") != tc.want {
+		if strings.Contains(prompt, adapters.ProjectChatTool) != tc.wantPrompt || strings.Contains(prompt, adapters.BuiltinProjectChatInstructions) != tc.wantPrompt {
 			t.Fatalf("incorrect worker chat guidance: %s", prompt)
+		}
+		if tc.wantPrompt {
+			for _, field := range []string{"op_id", "reply_to", "through"} {
+				if strings.Contains(prompt, field) {
+					t.Errorf("worker startup repeats project_chat argument %q", field)
+				}
+			}
+			for _, policy := range []string{"No progress diary", "check-in hold", "If chat is unavailable"} {
+				if !strings.Contains(prompt, policy) {
+					t.Errorf("missing worker coordination policy %q", policy)
+				}
+			}
+		}
+		box := NewToolbox("", false, false, tc.opts.Messenger, tc.opts.Sink, time.Minute)
+		var listed bool
+		for _, tool := range box.Definitions() {
+			if tool.Function.Name == adapters.ProjectChatTool {
+				listed = true
+				if tool.Function.Description != adapters.ProjectChatDescription || string(tool.Function.Parameters) != adapters.ProjectChatSchema {
+					t.Fatal("tool definition must use the standalone chat guidance")
+				}
+			}
+		}
+		if listed != tc.wantTool {
+			t.Fatal("unexpected project chat tool availability")
 		}
 	}
 }
@@ -968,12 +995,13 @@ func TestFinalDeliveryInstructions(t *testing.T) {
 			ordinary := !tc.benchmark && !tc.messenger
 			prompt := buildSystemPrompt(opts, ProfileForEffort("medium", 0, 0), "")
 			if strings.Contains(prompt, "Reply directly in chat") != (ordinary && tc.owner) ||
-				strings.Contains(prompt, "without a second version in chat") != ordinary ||
+				strings.Contains(prompt, "without a second version in chat") != tc.owner ||
+				strings.Contains(prompt, "Do not repeat your report in chat") != (ordinary && !tc.owner) ||
 				strings.Contains(prompt, "Unless the user requests only the result") != ordinary ||
 				strings.Contains(prompt, "Check it against the request and copy it exactly") != ordinary {
 				t.Fatal(prompt)
 			}
-			if strings.Contains(prompt, "complete answer in report.text") != ordinary || strings.Contains(prompt, "just the text field") != ordinary {
+			if strings.Contains(prompt, "complete answer in report.text") != tc.owner || strings.Contains(prompt, "just the text field") != tc.owner {
 				t.Fatal(prompt)
 			}
 			const request = "Return the names in order."

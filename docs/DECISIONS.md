@@ -3091,3 +3091,79 @@ Every member measures its own disk. The gateway holds the shared policy, optiona
 ## D-698 · 2026-12-29 · Show the notification dismissal deadline (T-595)
 
 Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Fill a straight two-pixel strip at the bottom until dismissal. The rounded card clips its ends. Pause dismissal for pointer hover and keyboard focus. Show the strip only for notices that have a deadline.
+
+## D-699 · 2026-12-29 · Floating chat bounds (T-596)
+
+Center the chat until the user positions it. Use the full workspace as its movement boundary. Reserve the rightmost scroll track for messages and place the width handle immediately beside it. Keep the keyboard focus indicator on each resize handle. Use the task conversation’s down-arrow control in its own space between the chat history and composer so it cannot cover message text.
+
+## D-700 · 2026-12-29 · Worker chat acknowledgement and roster reuse (T-597)
+
+A read confirms the durable cursor and remaining unread count. Inbox and history deliver the roster to each fresh tool session and refresh it when its version changes. Versioning covers room, worker, project route, membership boundaries, visible names and coordinator bindings. Failed requests clear the session version. Previous gateways can return full results. See [Project workers](TEAM_CHAT.md#project-workers).
+
+## D-701 · 2026-12-29 · Per-session wait guidance (T-585)
+
+Each coordinator MCP session returns full waiting instructions on its first delivered wait reply and on a change of delivery mode. Otherwise it returns a short reminder with the current cursor-specific command when supported. Only a successful full response write commits this state. Supersession clears it. Other tools keep their existing guidance.
+
+## D-702 · 2026-12-29 · Conditional task lists and chat policy delivery (T-585)
+
+A matching task-list version requests the short waiting reminder. The first wait still establishes its own guidance and the current chat status is included independently of the task-list version. A managed worker receives the full project chat policy through its mandatory task instructions. The tool description retains the essential usage and addressing rules.
+
+## D-703 · 2026-12-29 · Note status and continuation context (T-585)
+
+A project coordinator can read its recorded note delivery state by operation ID alone. Sending still requires the task and correction text. For a fresh native Antigravity session continuing the same task, send the complete current brief and compact matching fields in the preceding completed turns. Keep changed values, notes, reports and original journal records for recovery.
+
+## D-704 · 2026-12-29 · Shared Antigravity task inputs (T-585)
+
+Advertise run-scoped owner attachment references in the current native brief only when it has inputs. Use the existing read_file call and negotiated image transport. The project computer validates the active task receipt and resolves the exact attachment from this run. Keep attachment content and temporary references out of persistent worker history.
+
+## D-705 · 2026-12-29 · Task counts in project headings (T-598)
+
+Keep the count visible next to a project name when its rows open or close. Count the tasks in that group from the existing sidebar data.
+
+## D-706 · 2026-12-29 · Pictures in shortened history (T-585)
+
+List the count, names and stored IDs of available pictures alongside the verified report or question. An explicit image read uses the task and picture IDs. Keep the existing latest-picture list and positional lookup.
+
+## D-707 · 2026-12-29 · Task sidebar position (T-599)
+
+Keep the visible task in place while opening a conversation or receiving a background update. A hover hint stays with its task when another task changes. Scrolling away dismisses the hint.
+
+## D-708 · 2026-12-29 · Blocking questions from shared Antigravity (T-585)
+
+A coordinator-managed shared Antigravity worker can end a successful CLI turn with an explicit blocking question in its final reply. The project computer advertises and interprets the format, validates the current task receipt and records the existing question disposition. Ordinary final replies retain their report semantics. An answer resumes the task through its existing question ID and continuation mechanism.
+
+## D-709 · 2026-12-29 · Coordinator workflow in an owner-enabled chat (T-585)
+
+Deliver the coordination workflow in the launch prompt of an owner-enabled chat. Its task MCP handshake supplies the project conversation guide. Keep the full handshake for external coordinators, which have no Kotel launch prompt.
+
+## D-710 · 2026-12-29 · Task dispatch acknowledgment guidance (T-585)
+
+Send the full waiting instructions in the first delivered start acknowledgment and when its delivery mode changes. Later acknowledgments carry the current command and a short reminder. Use the coordinator's wait cursor, falling back to a delivered pre-dispatch task-list cursor or zero. Preserve that starting point while dispatches and reports are pending so subsequent listings cannot skip a report.
+
+## D-711 · 2026-12-29 · Worker command output references (T-585)
+
+Show the beginning and end of long combined command output at first delivery. Let the active worker use the existing numbered read tool to retrieve the immutable capture by reference. Keep process status and pending-note signals in the initial response. Bound retention per run, identify any missing bytes and expire handles when the run ends. [Paired measurement and delivery checks](reports/2026-12-29-t585-command-output.md).
+
+## D-712 · 2026-12-29 · File-read evidence in the active model context (T-585)
+
+Keep literal file reads in the worker journal. Shorten overlapping ranges when building the model request, using only matching numbered rows previously shown for the same path in its surviving tool history. Rebuild that view and reset the read loop guard after compaction. External CLIs that manage their own context receive the literal ranges.
+
+## D-713 · 2026-12-29 · Waiting after answers and continuations (T-585)
+
+Track delivery of full waiting guidance per coordinator connection and delivery mode. Answers and continuations can reuse guidance already delivered by a launch, wait, full task listing or earlier follow-up. Always return the current command and a safe cursor. Freeze the pre-dispatch task-list cursor before committing an answer or continuation so a fast report remains available to wait.
+
+## D-714 · 2026-12-29 · Built-in worker startup and tool guidance (T-585)
+
+Use the built-in worker’s advertised tool definitions for reporting fields, attachment limits, chat addressing and read receipts. Keep cross-tool decisions in its startup instructions, including how to finish or pause, how to disclose an unresolved failure and when coordination merits a message. Other worker routes keep their own launch guidance.
+
+## D-715 · 2026-12-29 · Task history after opening a notification (T-600)
+
+Refresh the selected outcome and fill unused transcript space from preceding archive pages. Stop once the viewport is full, the cursor runs out or four pages were requested. The reader can scroll up for more.
+
+## D-716 · 2026-12-29 · Megabytes in size displays (T-601)
+
+Use 1,000,000 bytes per MB throughout the UI, including storage limits. Keep the existing whole-MiB policy on the wire for older clients. Convert an edited limit to the nearest supported threshold and display the saved value to two decimal places. The field’s tooltip gives its exact size in MB. Display measured disk usage directly from bytes.
+
+## D-717 · 2026-12-29 · On-demand network storage measurements (T-602)
+
+A user-initiated refresh creates an identifiable, bounded round on the gateway. Each enrolled computer wakes through its inbox and measures its own disk. The gateway accepts an acknowledgement only for the current unexpired request from that device. Status reads retain the last successful measurement and identify missing or failed responses. Cleanup and the periodic maintenance schedule are independent of this read-only operation.

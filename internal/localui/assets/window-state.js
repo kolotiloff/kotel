@@ -12,6 +12,7 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
     for(const option of ['badge','alerts','sound'])profileKeys.add('kotel-chat-'+group+'-'+option);
   }
   profileKeys.add('kotel-chat-direct');
+  profileKeys.add('kotel-chat-position');
   let preferenceWrite=Promise.resolve(),batch=null;
   // Combine synchronous changes such as the initial import. A newer write
   // cannot overtake a previous request, even if the network response is slow.
@@ -54,7 +55,7 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
     const large=key==='kotel-task-panes'||key==='kotel-pane-layout';
     if(new Blob([value]).size>(large?262144:8192))return false;
     if(key==='kotel-pane-layout'&&['grid','columns','stack'].includes(value))return true;
-    if(large||key==='kotel-conversation-audio'){
+    if(large||key==='kotel-conversation-audio'||key==='kotel-chat-position'){
       try{JSON.parse(value);}catch(_){return false;}
     }
     const select={'messenger-theme':'theme-select','messenger-chat-font':'chat-font-select','messenger-lang':'lang-select'}[key];

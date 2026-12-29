@@ -4,8 +4,16 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
   const status=document.getElementById('storage-status'),refresh=document.getElementById('storage-refresh');
   const scope=document.getElementById('storage-scope');
   const language=document.documentElement.lang||'ru';
-  const unit=new Intl.NumberFormat(language,{maximumFractionDigits:1});
-  const size=n=>n>=1e9?unit.format(n/1e9)+' '+tr('ГБ'):unit.format(n/1e6)+' '+tr('МБ');
+  const size=window.formatMegabytes;
+  // Network policies use whole MiB, including policies saved by older clients.
+  const bytesPerMiB=1048576;
+  const megabytes=mib=>mib*bytesPerMiB/1e6;
+  const roundedMB=mb=>Number(mb.toFixed(2));
+  function displayNumber(input,key,value){
+    if(!key.endsWith('_mib')){input.value=value;return;}
+    const mb=megabytes(value),shown=roundedMB(mb);
+    input.value=shown;input.title=shown===mb?'':size(value*bytesPerMiB,true);
+  }
   let view,selected='',generation=0,pendingTimer,picker;
   let saving=Promise.resolve();
   async function selectScope(id){
@@ -13,37 +21,60 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     selected=id;render();document.getElementById('storage-page').scrollTop=0;
   }
   scope.onchange=()=>selectScope(scope.value);
-  function watchCleanup(){
+  let sendingRefresh=false,unconfirmedRefresh=false,readFailed=false;
+  const refreshPending=()=>view?.devices.some(d=>d.refresh?.status==='pending');
+  function updateRefreshButton(){
+    const busy=sendingRefresh||unconfirmedRefresh||refreshPending();
+    refresh.disabled=!!busy&&!readFailed;
+    refresh.textContent=readFailed?tr('Повторить'):busy?tr('Обновление замеров…'):tr('Обновить');
+  }
+  function acceptMeasurements(next){
+    if(next.network!==view.network)throw Error(tr('Данные изменились. Обновите хранилище.'));
+    // Missing or failed reports must keep the last successful measurement.
+    const previous=new Map(view.devices.map(d=>[d.id,d.report]));
+    view.devices=next.devices.map(device=>({
+      ...device,report:device.report||previous.get(device.id),
+    }));
+    render(true);
+  }
+  function watchStorage(delay){
     clearTimeout(pendingTimer);
-    if(!view.devices.some(d=>d.pending))return;
+    const expectsRefresh=unconfirmedRefresh||refreshPending();
+    if(!expectsRefresh&&!view.devices.some(d=>d.pending))return;
     pendingTimer=setTimeout(async()=>{
       if(document.getElementById('storage-page').hidden||!details.getClientRects().length)return;
       const ticket=generation;
+      let retryDelay;
+      readFailed=false;updateRefreshButton();
       try{
-        const data=await postAPI('/api/server-action',{action:'storage-list'},28000);
-        if(ticket!==generation||data.result.network!==view.network)return;
-        const previous=view.devices.find(d=>d.id===selected),next=data.result.devices.find(d=>d.id===selected);
-        view=data.result;
-        if(previous?.pending&&!next?.pending){
-          const currentRules=details.querySelector('.am-storage-rules');
-          render();
-          if(currentRules&&next)details.querySelector('.am-storage-rules')?.replaceWith(currentRules);
-        }
-      }catch(error){if(ticket===generation)status.textContent=error.message;}
-      if(ticket===generation)watchCleanup();
-    },5000);
+        const data=await postAPI('/api/server-action',{action:'storage-status',storage:{network:view.network}},28000);
+        if(ticket!==generation)return;
+        acceptMeasurements(data.result);
+        // If the original acknowledgement was lost, its outcome is still uncertain.
+        if(!unconfirmedRefresh)status.textContent='';
+        unconfirmedRefresh=false;updateRefreshButton();
+      }catch(error){
+        if(ticket!==generation)return;
+        status.textContent=tr(error.message);retryDelay=5000;readFailed=true;updateRefreshButton();
+      }
+      watchStorage(retryDelay);
+    },delay??(expectsRefresh?1200:5000));
   }
   function button(label,click){
     const b=el('button',label);b.type='button';b.onclick=click;return b;
   }
   async function request(action,device,fields={}){
     const ticket=++generation;
+    sendingRefresh=false;unconfirmedRefresh=false;readFailed=false;clearTimeout(pendingTimer);
     status.textContent=tr('Загрузка…');
     try{
       const data=await postAPI('/api/server-action',{action,device,storage:{network:view?.network||'',revision:view?.revision||'',...fields}},28000);
       if(ticket!==generation)return;
-      view=data.result;status.textContent='';render();watchCleanup();
-    }catch(error){if(ticket===generation)status.textContent=error.message;throw error;}
+      view=data.result;status.textContent='';render();watchStorage();
+    }catch(error){
+      if(ticket===generation){status.textContent=tr(error.message);if(view){updateRefreshButton();watchStorage();}}
+      throw error;
+    }
   }
   async function load(target){
     await saving;
@@ -52,7 +83,27 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     if(target==='network')selected='';
     try{await request('storage-list','');}catch(_){}
   }
-  refresh.onclick=load;
+  refresh.onclick=async()=>{
+    if(readFailed){readFailed=false;updateRefreshButton();watchStorage(0);return;}
+    if(!view){await load();return;}
+    if(sendingRefresh||unconfirmedRefresh||refreshPending())return;
+    sendingRefresh=true;updateRefreshButton();
+    const ticket=++generation,network=view.network;
+    clearTimeout(pendingTimer);status.textContent='';
+    try{
+      await saving;
+      if(ticket!==generation)return;
+      const data=await postAPI('/api/server-action',{action:'storage-refresh',storage:{network}},28000);
+      if(ticket!==generation)return;
+      acceptMeasurements(data.result);
+    }catch(error){
+      if(ticket!==generation)return;
+      status.textContent=tr(error.message);
+      unconfirmedRefresh=error.state==='unconfirmed';
+    }finally{
+      if(ticket===generation){sendingRefresh=false;updateRefreshButton();watchStorage();}
+    }
+  };
   function row(parent,name,control){
     const line=el('div',undefined,'am-setting-row');
     const label=el('label',name,'am-access-text');
@@ -85,8 +136,11 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     }
     function edit(control,key,value){
       const before=values()[key];
-      if(value===before)return;
-      const display=v=>{if(control.type==='number')control.value=v;else control.setAttribute('aria-checked',String(v));};
+      const display=v=>{
+        if(control.type==='number')displayNumber(control,key,v);
+        else control.setAttribute('aria-checked',String(v));
+      };
+      if(value===before){display(before);return;}
       const confirmed=risk(values(),{...values(),[key]:value});
       const apply=()=>{
         const run=async()=>{
@@ -100,7 +154,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
         };
         const operation=saving.then(run);
         control.disabled=true;
-        saving=operation.catch(error=>{display(before);status.textContent=error.message;}).finally(()=>{control.disabled=false;});
+        saving=operation.catch(error=>{display(before);status.textContent=tr(error.message);}).finally(()=>{control.disabled=false;});
         return operation;
       };
       if(confirmed){display(before);confirmRetention(apply);}
@@ -110,12 +164,21 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       const control=toggle(rows,key,name,current[key]);
       control.onclick=()=>edit(control,key,control.getAttribute('aria-checked')!=='true');
     }
-    const fields=[['limit_mib',tr('Лимит Котла, МиБ'),128,1048576],['reserve_mib',tr('Оставлять свободно, МиБ'),128,1048576],['keep',tr('Защищать вложения последних задач'),1,10000]];
-    if(!local||id===view.host)fields.push(['chat_mib',tr('Лимит вложений общего чата, МиБ'),1,512]);
+    const fields=[['limit_mib',tr('Лимит Котла, MB'),128,1048576],['reserve_mib',tr('Оставлять свободно, MB'),128,1048576],['keep',tr('Защищать вложения последних задач'),1,10000]];
+    if(!local||id===view.host)fields.push(['chat_mib',tr('Лимит вложений общего чата, MB'),1,512]);
     for(const [key,name,min,max] of fields){
-      const input=el('input');input.type='number';input.inputMode='numeric';input.step=1;input.min=min;input.max=max;input.required=true;
-      input.id='storage-'+key;input.value=current[key];row(rows,name,input);
-      input.onchange=()=>{if(input.reportValidity())edit(input,key,input.valueAsNumber);};
+      const capacity=key.endsWith('_mib');
+      const input=el('input');input.type='number';input.required=true;
+      input.inputMode=capacity?'decimal':'numeric';input.step=capacity?'any':'1';
+      // Both an exact boundary and its displayed, rounded value can be entered.
+      input.min=capacity?Math.min(megabytes(min),roundedMB(megabytes(min))):min;
+      input.max=capacity?Math.max(megabytes(max),roundedMB(megabytes(max))):max;
+      input.id='storage-'+key;displayNumber(input,key,current[key]);row(rows,name,input);
+      input.onchange=()=>{
+        if(!input.reportValidity())return;
+        const value=input.valueAsNumber;
+        edit(input,key,capacity?Math.round(value*1e6/bytesPerMiB):value);
+      };
       input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.reportValidity())input.blur();}};
     }
     if(local){
@@ -132,16 +195,42 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       tr('Изображения будут удалены с этого компьютера. Текст отчётов сохранится.')+' '+r.count+' ('+size(r.old_images)+').';
     askConfirm(action,device.name+'. '+text,action,()=>request('storage-clean',device.id,{kind,preview:r.preview}));
   }
-  function render(){
-    list.replaceChildren();details.replaceChildren();
+  const refreshLabels=new Map([
+    ['pending',tr('Идёт замер…')],
+    ['fresh',tr('Обновлено')],
+    ['error',tr('Ошибка замера')],
+    ['offline',tr('Не в сети')],
+    ['timeout',tr('Время ожидания истекло')],
+    ['unsupported',tr('Требуется обновление Котла')],
+  ]);
+  function appendRefreshStatus(container,d){
+    const label=refreshLabels.get(d.refresh?.status);
+    if(!label)return;
+    const message=d.refresh.detail&&d.refresh.status==='error'?label+'. '+d.refresh.detail:label;
+    const state=el('div',message,'am-small am-muted');
+    if(d.refresh.detail)state.title=d.refresh.detail;
+    container.append(state);
+  }
+  function render(preserveRules=false){
+    const keepRules=preserveRules&&(!selected||view.devices.some(d=>d.id===selected));
+    const rulesBox=keepRules?details.querySelector('.am-storage-rules'):null;
+    list.replaceChildren();
+    if(rulesBox)details.querySelector(':scope > section:not(.am-storage-rules)')?.remove();
+    else details.replaceChildren();
+    updateRefreshButton();
     if(selected==='local')selected=view.self;
     const roster=document.getElementById('storage-roster');
     if(!view.network)selected=view.self;
     const d=view.devices.find(device=>device.id===selected);
     document.getElementById('storage-scope-row').hidden=!view.network;
-    scope.replaceChildren(new Option(tr('Моя сеть'),''));
-    for(const device of view.devices)scope.add(new Option(device.name,device.id));
-    scope.disabled=false;scope.value=d?.id||'';syncSelects();
+    const sameOptions=preserveRules&&scope.options.length===view.devices.length+1&&view.devices.every((device,i)=>{
+      const option=scope.options[i+1];return option.value===device.id&&option.text===device.name;
+    });
+    if(!sameOptions){
+      scope.replaceChildren(new Option(tr('Моя сеть'),''));
+      for(const device of view.devices)scope.add(new Option(device.name,device.id));
+      scope.disabled=false;scope.value=d?.id||'';syncSelects();
+    }
     roster.hidden=!!d;
     for(const d of view.devices){
       const entry=el('tr',undefined,'am-stats-task am-storage-device');
@@ -149,25 +238,33 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       const name=button(d.name,open);name.className='am-storage-name';
       const first=el('td');first.append(name);
       entry.append(first);entry.onclick=event=>{if(!event.target.closest('button'))open();};
+      const measure=el('td',undefined,'am-muted');
       if(d.report){
         entry.append(el('td',size(d.report.total)),el('td',size(d.report.free)));
-        const time=new Date(d.report.measured),measure=el('td',time.toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit'}),'am-muted');
-        measure.title=time.toLocaleString(language);entry.append(measure);
-      }else{const missing=el('td',tr('Нет замера'),'am-muted');missing.colSpan=3;entry.append(missing);}
-      list.append(entry);
+        const date=new Date(d.report.measured),today=new Date();
+        const format=date.toDateString()===today.toDateString()?{timeStyle:'short'}:{dateStyle:'short',timeStyle:'short'};
+        const time=el('time',date.toLocaleString(language,format));
+        time.dateTime=d.report.measured;time.title=date.toLocaleString(language);measure.append(time);
+      }else{
+        entry.append(el('td','—'),el('td','—'));
+        if(!refreshLabels.has(d.refresh?.status))measure.append(tr('Нет замера'));
+      }
+      appendRefreshStatus(measure,d);
+      entry.append(measure);list.append(entry);
     }
-    if(!d){selected='';details.append(rules());return;}
+    if(!d){selected='';if(!rulesBox)details.append(rules());return;}
     const summary=el('section',undefined,'am-card');
     const head=el('div',undefined,'am-card-head');
     head.append(el('h3',tr('Последний замер'),'am-settings-card-title'));
-    summary.append(head);details.append(summary);
+    summary.append(head);details.insertBefore(summary,rulesBox);
+    appendRefreshStatus(summary,d);
     if(d.report){
       const r=d.report;
       const measured=new Date(r.measured);
       const stamp=el('time',measured.toLocaleString(language,{dateStyle:'short',timeStyle:'short'}),'am-small am-muted');
       stamp.dateTime=r.measured;stamp.title=measured.toLocaleString(language);head.append(stamp);
       const p=view.rules.overrides[d.id]||view.rules.default;
-      if(r.free<p.reserve_mib*1048576||r.total>p.limit_mib*1048576)summary.append(el('p',tr('Достигнут лимит хранения или резерв свободного места.'),'am-warn-text'));
+      if(r.free<p.reserve_mib*bytesPerMiB||r.total>p.limit_mib*bytesPerMiB)summary.append(el('p',tr('Достигнут лимит хранения или резерв свободного места.'),'am-warn-text'));
       for(const [label,n] of [[tr('Занято Котлом'),r.total],[tr('Свободно на диске'),r.free],[tr('Базы данных'),r.databases],[tr('Из них база шлюза'),r.gateway_bytes],[tr('Изображения задач в базах'),r.images],[tr('Изображения общего чата на шлюзе'),r.chat_bytes],[tr('Пакеты обновлений'),r.packages]]){
         if(label===tr('Изображения общего чата на шлюзе')&&d.id!==view.host)continue;
         const line=el('div',undefined,'am-card-head');line.append(el('span',label),el('span',size(n)));summary.append(line);
@@ -180,7 +277,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       }
     }else summary.append(el('p',tr('Нет замера'),'am-small am-muted'));
     if(d.pending||d.result)summary.append(el('p',d.pending?tr('Очистка ожидает подтверждения компьютера'):d.result,'am-small'));
-    details.append(rules(d));
+    if(!rulesBox)details.append(rules(d));
   }
   return load;
 };

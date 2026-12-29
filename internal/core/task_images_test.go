@@ -49,6 +49,17 @@ func TestWorkerPicturesArePublishedWithTheReport(t *testing.T) {
 	if list, err := f.st.TaskImages(id, 4); err != nil || len(list) != 0 {
 		t.Fatalf("pictures before verification: %+v %v", list, err)
 	}
+	pending, err := f.st.TaskFeed(id)
+	if err != nil || len(pending.Items) == 0 {
+		t.Fatalf("read pending feed: %v", err)
+	}
+	saved := pending.Items[len(pending.Items)-1].Images
+	if len(saved) != 1 {
+		t.Fatalf("pending report images: %+v", saved)
+	}
+	if list, err := f.st.PublishedTaskImages(id, &saved[0].ID, 1); err != nil || len(list) != 0 {
+		t.Fatalf("read an unpublished picture by ID: %+v %v", list, err)
+	}
 	if state, err := f.st.FinishTaskRun(r.ID, cleanExit); err != nil || state != "finished" {
 		t.Fatalf("finish %s %v", state, err)
 	}
@@ -82,6 +93,45 @@ func TestWorkerPicturesArePublishedWithTheReport(t *testing.T) {
 	if !found {
 		t.Fatalf("feed lacks the picture: %+v", feed.Items)
 	}
+
+	t.Run("older same-name picture outside latest four", func(t *testing.T) {
+		oldID := list[0].ID
+		if err := f.st.ContinueTask(id, "second", "Update the level", AudienceCoordinator); err != nil {
+			t.Fatal(err)
+		}
+		next := f.launch(t, id, f.sessionOf(t, id))
+		if _, err := f.st.ReadTask(next.ID, next.Receipt, false); err != nil {
+			t.Fatal(err)
+		}
+		updated := testPNG(t, 12, 12)
+		var pictures []TaskImageFile
+		for _, name := range []string{"level.png", "left.png", "right.png", "top.png"} {
+			pictures = append(pictures, TaskImageFile{Name: name, Data: updated})
+		}
+		if err := f.st.RecordDispositionImages(next.ID, next.Receipt, DispositionReport, "Level updated", pictures); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.st.FinishTaskRun(next.ID, cleanExit); err != nil {
+			t.Fatal(err)
+		}
+		latest, err := f.st.TaskImages(id, MaxTaskImages)
+		if err != nil || len(latest) != len(pictures) {
+			t.Fatalf("latest pictures: %+v, %v", latest, err)
+		}
+		for i, img := range latest {
+			if img.Name != pictures[i].Name || img.ID == oldID {
+				t.Fatalf("expected only the new report's pictures: %+v", latest)
+			}
+		}
+		selected, err := f.st.PublishedTaskImages(id, &oldID, 1)
+		if err != nil || len(selected) != 1 || selected[0].ID != oldID {
+			t.Fatalf("selected older picture: %+v, %v", selected, err)
+		}
+		_, data, err := f.st.TaskImageForTask(id, selected[0].ID)
+		if err != nil || !bytes.Equal(data, pic) {
+			t.Fatalf("expected original level.png: %v", err)
+		}
+	})
 }
 
 func TestWorkerPicturesReachTheComputerThatGaveTheTask(t *testing.T) {

@@ -57,6 +57,25 @@ func (s *Store) SendCoordinatorNote(project, task, opID, text string, now bool, 
 	return state, err
 }
 
+// CoordinatorNoteStatus reads a coordinator's recorded operation on a task
+// issued by this project. Operation IDs are unique in its note table.
+func (s *Store) CoordinatorNoteStatus(project, opID string) (string, error) {
+	if project == "" || opID == "" || len(opID) > 128 {
+		return "", fmt.Errorf("%w: a project and a valid note operation id are required", ErrRejected)
+	}
+	scoped, err := s.projectStore(project)
+	if err != nil {
+		return "", err
+	}
+	var state string
+	err = scoped.db.QueryRow(`SELECT n.state FROM task_owner_notes n JOIN tasks t ON t.id=n.task_id
+ WHERE n.op_id=? AND n.author=? AND t.project=? AND t.origin_peer IS NULL`, opID, AudienceCoordinator, project).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("%w: unknown coordinator note", ErrRejected)
+	}
+	return state, err
+}
+
 func (s *Store) addNote(task, project, opID, text, author string, senders ...MessageSender) error {
 	return s.taskTx(task, func(machine, tx *sql.Tx) error {
 		gone := s.gone

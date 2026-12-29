@@ -58,6 +58,15 @@ func OpenJournal(path string) (*SessionJournal, error) {
 	return &SessionJournal{path: path}, nil
 }
 
+// Keep temporary build logs in the private session directory when the
+// worker has one. An in-memory journal uses the OS temporary directory.
+func (j *SessionJournal) spillDirectory() string {
+	if j == nil || j.path == "" {
+		return ""
+	}
+	return filepath.Dir(j.path)
+}
+
 // Load reads existing append-only messages and checks whether any mutating
 // tool intent was left unresolved by a previous interrupted run.
 func (j *SessionJournal) Load() ([]Message, *UnresolvedIntent, error) {

@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
+
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 )
 
 const (
@@ -45,6 +47,10 @@ func imageMIME(mime string) bool {
 	return mime == "image/jpeg" || mime == "image/png" || mime == "image/webp"
 }
 
+func isNativeImage(name string, header []byte) bool {
+	return NativeImagePath(name) || imageMIME(http.DetectContentType(header))
+}
+
 // Valid checks the negotiated wire bounds without decoding the pixels again.
 func (im *NativeImage) Valid() bool {
 	if len(im.Data) > nativeImageBytes || !imageMIME(im.MIME) {
@@ -64,26 +70,27 @@ func readNativeFile(target string) ([]byte, *NativeImage, error) {
 	defer f.Close()
 	r := bufio.NewReader(f)
 	header, _ := r.Peek(16)
-	if !NativeImagePath(target) && !imageMIME(http.DetectContentType(header)) {
+	if !isNativeImage(target, header) {
 		data, err := io.ReadAll(r)
 		return data, nil, err
 	}
-	tooLarge := errors.New("image exceeds 16 MiB. Use a smaller copy")
 	if info, e := f.Stat(); e == nil && info.Size() > nativeImageSource {
-		return nil, nil, tooLarge
+		return nil, nil, errNativeImageSize
 	}
 	data, err := io.ReadAll(io.LimitReader(r, nativeImageSource+1))
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(data) > nativeImageSource {
-		return nil, nil, tooLarge
-	}
 	im, err := nativePreview(data)
 	return nil, im, err
 }
 
+var errNativeImageSize = errors.New("image exceeds " + datasize.MB(nativeImageSource) + ". Use a smaller copy")
+
 func nativePreview(data []byte) (*NativeImage, error) {
+	if len(data) > nativeImageSource {
+		return nil, errNativeImageSize
+	}
 	invalid := errors.New("invalid or unsupported image. Use a static PNG, JPEG or WebP")
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || !imageMIME("image/"+format) {
@@ -127,5 +134,5 @@ func nativePreview(data []byte) (*NativeImage, error) {
 			return &NativeImage{MIME: "image/jpeg", Data: buf.Bytes()}, nil
 		}
 	}
-	return nil, errors.New("cannot fit image preview in 1 MiB")
+	return nil, errors.New("cannot fit image preview in " + datasize.MB(nativeImageBytes))
 }

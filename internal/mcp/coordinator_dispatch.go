@@ -40,6 +40,22 @@ func withFreshPresence(ctx context.Context, check func() error) error {
 	}
 }
 
+// A worker can report as soon as its assignment, answer or continuation
+// commits. Keep a concurrent task listing from advancing past that report.
+func (c *coordinator) dispatch(commit func() error) error {
+	c.out.Lock()
+	c.dispatchesInProgress++
+	c.out.Unlock()
+	err := commit()
+	c.out.Lock()
+	c.dispatchesInProgress--
+	if err == nil {
+		c.dispatchStarted = true
+	}
+	c.out.Unlock()
+	return err
+}
+
 func (c *coordinator) messageSender(model string) core.MessageSender {
 	c.mu.Lock()
 	client := strings.ToLower(strings.TrimSpace(c.clientName))
@@ -86,11 +102,38 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		d.DisallowUnknownFields()
 		return d.Decode(target)
 	}
-	if c.task == nil {
-		_ = c.store.TouchCoordinator(c.project)
-	}
 	if err := c.projectExists(); err != nil {
 		return nil, err
+	}
+	var note struct {
+		TaskID      string `json:"task_id"`
+		OpID        string `json:"op_id"`
+		Text        string `json:"text"`
+		Delivery    string `json:"delivery"`
+		SenderModel string `json:"coordinator_model"`
+	}
+	if p.Name == "note_task" {
+		if err := strict(&note); err != nil {
+			return nil, err
+		}
+		if note.TaskID == "" || strings.TrimSpace(note.Text) == "" {
+			// A status check must be unambiguous and never claim the project
+			// or wake a supervisor, including when the operation is missing.
+			var status struct {
+				OpID string `json:"op_id"`
+			}
+			if err := strict(&status); err != nil {
+				return nil, errors.New("pass op_id alone for status, or task_id, op_id and text to send")
+			}
+			state, err := c.store.CoordinatorNoteStatus(c.project, status.OpID)
+			if err != nil {
+				return nil, err
+			}
+			return coordinatorNoteResult(state), nil
+		}
+	}
+	if c.task == nil {
+		_ = c.store.TouchCoordinator(c.project)
 	}
 	if actingTools[p.Name] {
 		c.claim()
@@ -212,8 +255,10 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			if err != nil {
 				return err
 			}
-			id, created, err = c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
-			return err
+			return c.dispatch(func() error {
+				id, created, err = c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+				return err
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -227,7 +272,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if task, err := c.store.TaskByID(id); err == nil {
 			model = describeTaskModel(task.Model, task.RanModel)
 		}
-		out := map[string]any{"task_id": id, "created": created, "next": "Call wait to receive its report.", "waiting": c.waitingInstructions(), "model_selection": model.ModelSelection}
+		out := map[string]any{"task_id": id, "created": created, "next": "Call wait to receive its report.", "model_selection": model.ModelSelection}
 		if queuedBehind != "" && queuedBehind != id {
 			out["queued_behind"] = queuedBehind
 		}
@@ -301,14 +346,17 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.store.AnswerTask(a.TaskID, a.QuestionID, a.OpID, a.Text, core.AudienceCoordinator, c.messageSender(a.SenderModel)); err != nil {
+		if err := c.dispatch(func() error {
+			return c.store.AnswerTask(a.TaskID, a.QuestionID, a.OpID, a.Text, core.AudienceCoordinator, c.messageSender(a.SenderModel))
+		}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question.", "waiting": c.waitingInstructions()}, nil
+		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question."}, nil
 	case "task_images":
 		var a struct {
-			Index  *int   `json:"index"`
-			TaskID string `json:"task_id"`
+			Index   *int    `json:"index"`
+			ImageID *string `json:"image_id"`
+			TaskID  string  `json:"task_id"`
 		}
 		if err := strict(&a); err != nil {
 			return nil, err
@@ -316,7 +364,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		return c.taskImages(a.TaskID, a.Index)
+		return c.taskImages(a.TaskID, a.Index, a.ImageID)
 	case "task_output":
 		var a struct {
 			TaskID string `json:"task_id"`
@@ -356,10 +404,12 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.store.ContinueTaskWithModel(a.TaskID, a.OpID, a.Text, a.Model, core.CheckWorkerGone, c.messageSender(a.SenderModel)); err != nil {
+		if err := c.dispatch(func() error {
+			return c.store.ContinueTaskWithModel(a.TaskID, a.OpID, a.Text, a.Model, core.CheckWorkerGone, c.messageSender(a.SenderModel))
+		}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"continued": true, "next": "Follow-up submitted. Call wait for the report, question or executor refusal.", "waiting": c.waitingInstructions()}, nil
+		return map[string]any{"continued": true, "next": "Follow-up submitted. Call wait for the report, question or executor refusal."}, nil
 	case "archive_task":
 		var a struct {
 			TaskID  string `json:"task_id"`
@@ -458,48 +508,25 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		}
 		return map[string]any{"hidden": true, "scope": "shared_lists"}, nil
 	case "note_task":
-		var a struct {
-			TaskID      string `json:"task_id"`
-			OpID        string `json:"op_id"`
-			Text        string `json:"text"`
-			Delivery    string `json:"delivery"`
-			SenderModel string `json:"coordinator_model"`
-		}
-		if err := strict(&a); err != nil {
+		if err := c.ownTask(note.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.ownTask(a.TaskID); err != nil {
-			return nil, err
-		}
-		if a.Delivery != "" && a.Delivery != "now" && a.Delivery != "queue" {
+		if note.Delivery != "" && note.Delivery != "now" && note.Delivery != "queue" {
 			return nil, errors.New("delivery must be now or queue")
 		}
-		sender := c.messageSender(a.SenderModel)
+		sender := c.messageSender(note.SenderModel)
 		var state string
 		if err := withFreshPresence(ctx, func() error {
 			var err error
-			state, err = c.store.SendCoordinatorNote(c.project, a.TaskID, a.OpID, a.Text, a.Delivery != "queue", sender)
+			state, err = c.store.SendCoordinatorNote(c.project, note.TaskID, note.OpID, note.Text, note.Delivery != "queue", sender)
 			return err
 		}); err != nil {
 			return nil, err
 		}
-		delivery, next := "unconfirmed", "Delivery is uncertain. Check task_messages before taking further action. Do not resend with another op_id."
-		switch state {
-		case "steer_requested":
-			steerTask = a.TaskID
-			delivery, next = "requested", "Active-turn delivery requested. Await confirmation."
-		case "steer_inflight":
-			delivery, next = "requested", "The active turn has not yet confirmed delivery."
-		case "sent":
-			delivery, next = "submitted", "Sent for remote processing. Delivery is not confirmed. Watch for note_refused."
-		case "pending", "steer_deferred":
-			delivery, next = "queued", "Queued for the next worker checkpoint or follow-up. Do not cancel the task."
-		case "steered", "delivered":
-			delivery, next = "delivered", "Delivered. Call wait as usual."
-		case "undelivered":
-			delivery, next = "undelivered", "The worker did not receive this note. Check task_messages."
+		if state == "steer_requested" {
+			steerTask = note.TaskID
 		}
-		return map[string]any{"noted": true, "delivery": delivery, "state": state, "next": next}, nil
+		return coordinatorNoteResult(state), nil
 	case "cancel":
 		var a struct {
 			TaskID string `json:"task_id"`
@@ -772,4 +799,23 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return c.setMachineState(a.Computer, a.Hold, a.Reason, a.Tags)
 	}
 	return nil, fmt.Errorf("unknown tool %q", p.Name)
+}
+
+func coordinatorNoteResult(state string) map[string]any {
+	delivery, next := "unconfirmed", "Delivery is uncertain. Check task_messages before taking further action. Do not resend with another op_id."
+	switch state {
+	case "steer_requested":
+		delivery, next = "requested", "Active-turn delivery requested. Await confirmation."
+	case "steer_inflight":
+		delivery, next = "requested", "The active turn has not yet confirmed delivery."
+	case "sent":
+		delivery, next = "submitted", "Sent for remote processing. Delivery is not confirmed. Watch for note_refused."
+	case "pending", "steer_deferred":
+		delivery, next = "queued", "Queued for the next worker checkpoint or follow-up. Do not cancel the task."
+	case "steered", "delivered":
+		delivery, next = "delivered", "Delivered. Call wait as usual."
+	case "undelivered":
+		delivery, next = "undelivered", "The worker did not receive this note. Check task_messages."
+	}
+	return map[string]any{"noted": true, "delivery": delivery, "state": state, "next": next}
 }

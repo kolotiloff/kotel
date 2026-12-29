@@ -279,7 +279,8 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 		t.Fatalf("serverInfo = %v", info)
 	}
 	instructions := result["instructions"].(string)
-	for _, want := range []string{"Project: Game", "Team sharing is limited to local models", "Always run the whole task where the CLI is installed", "Do not assign tasks to Team computers"} {
+	checkSharedAgentGuidance(t, instructions)
+	for _, want := range []string{"Project: Game", "Team sharing is limited to local models", "Do not assign tasks to Team computers"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("initialize instructions omit %q", want)
 		}
@@ -331,6 +332,22 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	}
 }
 
+// A fresh coordinator must be able to construct the shared Antigravity route
+// from the roster even when the project PC has no Antigravity installation.
+func checkSharedAgentGuidance(t *testing.T, guide string) {
+	t.Helper()
+	guide = strings.ReplaceAll(guide, "`", "")
+	for _, hint := range []string{
+		"workspace_tools", "without that CLI installed", "start_task", "agent=antigravity",
+		"computer set to the project PC's ID", "agent_computer set to the computer ID from the this=true row",
+		"model copied from that agent's workspace_models",
+	} {
+		if !strings.Contains(guide, hint) {
+			t.Errorf("shared Antigravity guidance omits %q", hint)
+		}
+	}
+}
+
 // Keep the checked-in coordinator guide aligned with the advertised workflow.
 func TestCoordinatorSkillCoverage(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "skills", "messenger-coordinator", "SKILL.md"))
@@ -338,6 +355,7 @@ func TestCoordinatorSkillCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	skill := string(data)
+	checkSharedAgentGuidance(t, skill)
 	for _, tool := range coordinatorTools() {
 		name := tool["name"].(string)
 		if !strings.Contains(skill, "`"+name+"`") {
@@ -616,6 +634,7 @@ func TestCoordinatorNoteDelivery(t *testing.T) {
 	if err := st.BindTaskSession(run, "019a0000-0000-7000-8000-0000000000b1"); err != nil {
 		t.Fatal(err)
 	}
+	observer := startCoordinator(t, st, "Game")
 	send := func(op, mode, want string) {
 		t.Helper()
 		args := map[string]any{"task_id": task.ID, "op_id": op, "text": op}
@@ -627,6 +646,12 @@ func TestCoordinatorNoteDelivery(t *testing.T) {
 		if ok != (want != "") || got.Delivery != want {
 			t.Fatalf("%s: %s, want %s", op, result, want)
 		}
+		if ok {
+			status, found := observer.tool("note_task", map[string]any{"op_id": op}, nil)
+			if !found || status != result {
+				t.Fatalf("status %s: %s, want %s", op, status, result)
+			}
+		}
 	}
 	send("typo", "later", "")
 	send("later", "queue", "queued")
@@ -637,6 +662,10 @@ func TestCoordinatorNoteDelivery(t *testing.T) {
 	if id == "" || err != nil || !strings.HasSuffix(text, "correct") {
 		t.Fatalf("%s %q %v", id, text, err)
 	}
+	var inflight struct{ State, Delivery string }
+	if result, ok := observer.tool("note_task", map[string]any{"op_id": "correct"}, &inflight); !ok || inflight.State != "steer_inflight" || inflight.Delivery != "requested" {
+		t.Fatalf("inflight status: %s", result)
+	}
 	if err := st.ConfirmSteerNote(run, id); err != nil {
 		t.Fatal(err)
 	}
@@ -646,6 +675,49 @@ func TestCoordinatorNoteDelivery(t *testing.T) {
 	}
 	if !st.TaskNotesPending(run) {
 		t.Fatal("queued note vanished")
+	}
+	if err := st.AddOwnerNote(task.ID, "personal-note", "Private owner note"); err != nil {
+		t.Fatal(err)
+	}
+	other := startCoordinator(t, st, "Other")
+	// One independent connection observes every commit made by the lookups,
+	// including heartbeats and coordinator claims.
+	db, err := sql.Open("sqlite", filepath.Join(root, "queue.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	version := func() int {
+		t.Helper()
+		var value int
+		if err := conn.QueryRowContext(t.Context(), "PRAGMA data_version").Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	before := version()
+	if result, ok := other.tool("note_task", map[string]any{"op_id": "correct"}, nil); ok {
+		t.Fatalf("another project obtained note status: %s", result)
+	}
+	for _, args := range []map[string]any{
+		{"op_id": "personal-note"}, {"op_id": "missing"}, {}, {"op_id": ""},
+		{"op_id": "later", "delivery": "now"}, {"op_id": "later", "task_id": task.ID},
+		{"op_id": "later", "text": ""}, {"op_id": "later", "coordinator_model": "model"},
+	} {
+		if result, ok := observer.tool("note_task", args, nil); ok {
+			t.Fatalf("invalid lookup %+v: %s", args, result)
+		}
+	}
+	if result, ok := observer.tool("note_task", map[string]any{"op_id": "correct"}, nil); !ok {
+		t.Fatal(result)
+	}
+	if after := version(); before != after {
+		t.Fatalf("status checks wrote to the database: version %d -> %d", before, after)
 	}
 }
 
@@ -1315,15 +1387,51 @@ func TestWaitCursorRequiresWrittenResponse(t *testing.T) {
 	defer w.Close()
 	c := coordinator{w: w}
 	id := json.RawMessage("1")
-	c.respondWithCursor(id, "lost", nil, 12)
+	c.respondWait(id, map[string]any{}, 12, "")
 	if c.seenKnown {
 		t.Fatal("failed write advanced the cursor")
 	}
+	c.respondTool(id, "tasks", map[string]any{"cursor": int64(11)}, unreadEventNotice{}, "")
+	c.respondTool(id, "start_task", map[string]any{}, unreadEventNotice{}, "")
+	c.respondTool(id, "continue_task", map[string]any{}, unreadEventNotice{}, "")
 	c.w = io.Discard
-	c.respondWithCursor(id, "ok", nil, 10)
-	c.respondWithCursor(id, "older", nil, 9)
+	answered := map[string]any{}
+	c.respondTool(id, "answer", answered, unreadEventNotice{}, "")
+	if answered["waiting"] != activeWaitInstructions || answered["cursor"] != int64(0) {
+		t.Fatalf("failed writes consumed the first follow-up guidance: %v", answered)
+	}
+	started := map[string]any{}
+	c.respondTool(id, "start_task", started, unreadEventNotice{}, "")
+	if started["cursor"] != int64(0) || started["waiting"] != activeWaitInstructions {
+		t.Fatalf("failed writes consumed the launch guidance or advanced the cursor: %v", started)
+	}
+	waited := map[string]any{}
+	c.respondWait(id, waited, 10, "")
+	if waited["waiting"] != activeWaitInstructions {
+		t.Fatalf("failed write consumed the first wait guidance: %v", waited)
+	}
+	c.respondWait(id, map[string]any{}, 9, "")
 	if !c.seenKnown || c.seen != 10 {
 		t.Fatalf("unexpected cursor %d", c.seen)
+	}
+}
+
+// A pending-event notice can be calculated before a concurrent wait writes
+// its reply. Only the notice for the cursor that is still current may follow
+// an acknowledgment on the wire.
+func TestFollowupDropsObsoleteUnreadNotice(t *testing.T) {
+	var wire strings.Builder
+	c := coordinator{w: &wire}
+	id := json.RawMessage("1")
+	c.respondWait(id, map[string]any{}, 7, "")
+	for _, after := range []int64{5, 7} {
+		wire.Reset()
+		reply := map[string]any{}
+		notice := unreadEventNotice{after: after, text: fmt.Sprintf("Test event after %d.", after)}
+		c.respondTool(id, "continue_task", reply, notice, "")
+		if reply["cursor"] != int64(7) || strings.Contains(wire.String(), notice.text) != (after == 7) {
+			t.Fatalf("notice for cursor %d with cursor 7: %s", after, wire.String())
+		}
 	}
 }
 

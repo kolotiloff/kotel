@@ -13,7 +13,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const page = await browser.newPage({viewport: {width: 1120, height: 720}, deviceScaleFactor: 2, colorScheme: 'dark'});
     page.setDefaultTimeout(5000);
     let cursor = 1, mark, wake, releaseCancel, downloadProgress, releaseChecked, holdVersionCheck;
-    let holdServer, desktopSettings=false;
+    let holdServer, desktopSettings=false, serverRevision=0;
     const cancellations=[];
     const updateRequests=[], transfers=[];
     let cancelResponse='ok';
@@ -31,7 +31,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
-      if(url.pathname==='/api/server'&&holdServer)await holdServer;
+      if(url.pathname==='/api/server'){
+        if(holdServer)await holdServer;
+        return route.fulfill({json:server,headers:{'x-fixture-revision':String(serverRevision)}});
+      }
       if(url.pathname==='/api/update-check'){
         if(holdVersionCheck)await holdVersionCheck;
         releaseChecked=true;
@@ -72,7 +75,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         '/api/update-package':{version:packageVersion},
         '/api/update-progress':downloadProgress,
         '/api/sleep-mode':{ok:true,mode:'always',active:true},
-        '/api/server':server,
         '/api/task':{task,items:[]},
       };
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:fixtures[url.pathname] || {ok:true}});
@@ -584,7 +586,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(await positions(),beforeClose);
     async function networkState(host,member){
       Object.assign(server.host,host);server.member=member;
-      const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/server');
+      const revision=String(++serverRevision);
+      // A visibility refresh can share an in-flight poll with the old snapshot.
+      // Wait for this revision, allowing the next 15-second background poll.
+      const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/server'&&
+        response.headers()['x-fixture-revision']===revision,{timeout:20000});
       await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
       await refreshed;
     }

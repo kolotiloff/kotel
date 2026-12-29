@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/storageusage"
@@ -29,7 +30,29 @@ type StorageCommand struct {
 	Preview string `json:"preview"`
 	Issued  int64  `json:"issued"`
 }
+
+// StorageRefresh identifies the particular measurement requested by a manual refresh.
+type StorageRefresh struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+	Issued int64  `json:"issued"`
+}
+
+const (
+	StorageRefreshWake = "storage_refresh"
+	storageRefreshTTL  = 2 * time.Minute
+)
+
+var ErrNoStorageRefresh = errors.New("Для обновления замеров хранилища обновите Котёл на шлюзе.")
+
+func (r *StorageRefresh) awaiting(now time.Time) bool {
+	return r != nil && r.Status == "pending" && now.Before(time.Unix(r.Issued, 0).Add(storageRefreshTTL))
+}
+
 type StorageDevice struct {
+	wake    bool
+	Refresh *StorageRefresh      `json:"refresh,omitempty"`
 	ID      string               `json:"id"`
 	Name    string               `json:"name"`
 	Report  *storageusage.Report `json:"report,omitempty"`
@@ -37,14 +60,16 @@ type StorageDevice struct {
 	Result  string               `json:"result,omitempty"`
 }
 type StorageRequest struct {
-	Network   string               `json:"network"`
-	Revision  string               `json:"revision,omitempty"`
-	Policy    *storageusage.Policy `json:"policy,omitempty"`
-	Kind      string               `json:"kind,omitempty"`
-	Preview   string               `json:"preview,omitempty"`
-	Report    *storageusage.Report `json:"report,omitempty"`
-	Completed *StorageCommand      `json:"completed,omitempty"`
-	Result    string               `json:"result,omitempty"`
+	RefreshID    string               `json:"refresh_id,omitempty"`
+	RefreshError string               `json:"refresh_error,omitempty"`
+	Network      string               `json:"network"`
+	Revision     string               `json:"revision,omitempty"`
+	Policy       *storageusage.Policy `json:"policy,omitempty"`
+	Kind         string               `json:"kind,omitempty"`
+	Preview      string               `json:"preview,omitempty"`
+	Report       *storageusage.Report `json:"report,omitempty"`
+	Completed    *StorageCommand      `json:"completed,omitempty"`
+	Result       string               `json:"result,omitempty"`
 }
 type StorageView struct {
 	Network  string          `json:"network"`
@@ -82,10 +107,12 @@ func (b *Broker) storage(self string, req NetworkManageRequest) (StorageView, er
 	if q == nil || q.Network != b.ID() {
 		return StorageView{}, ErrNetworkChanged
 	}
-	if !b.transferMu.TryLock() {
+	// Transfers exclude storage changes; independent storage requests
+	// share this guard and serialize their updates inside SQLite.
+	if !b.transferMu.TryRLock() {
 		return StorageView{}, ErrNetworkChanged
 	}
-	defer b.transferMu.Unlock()
+	defer b.transferMu.RUnlock()
 	tr, err := b.ServerTransferStatus()
 	if err != nil {
 		return StorageView{}, err
@@ -104,9 +131,18 @@ func (b *Broker) storage(self string, req NetworkManageRequest) (StorageView, er
 			members = append(members, d)
 		}
 	}
-	return storageTransaction(b.db, b.ID(), self, host, members, req)
+	v, err := storageTransaction(b.db, b.ID(), self, host, members, req, b.now())
+	if err == nil {
+		for _, d := range v.Devices {
+			if d.wake {
+				// A full mailbox delays the hint, but storage-sync still carries the durable request.
+				_ = b.Send(self, d.ID, "storage-refresh:"+d.Refresh.ID+":"+d.ID, []byte(`{"kind":"`+StorageRefreshWake+`"}`))
+			}
+		}
+	}
+	return v, err
 }
-func storageTransaction(db *sql.DB, network, self, host string, members []Device, req NetworkManageRequest) (StorageView, error) {
+func storageTransaction(db *sql.DB, network, self, host string, members []Device, req NetworkManageRequest, now time.Time) (StorageView, error) {
 	q := req.Storage
 	v := StorageView{Network: network, Self: self, Host: host}
 	if q == nil || q.Network != network {
@@ -154,7 +190,36 @@ func storageTransaction(db *sql.DB, network, self, host string, members []Device
 	}
 	changed := errors.New("Данные изменились. Обновите хранилище.")
 	switch req.Action {
-	case "storage-list":
+	case "storage-list", "storage-status":
+	case "storage-refresh":
+		// If two windows ask at once, they observe the same measurements.
+		// An offline member can still answer that round when it reconnects.
+		var round string
+		var issued int64
+		for i, d := range v.Devices {
+			if d.Refresh.awaiting(now) && !storageOffline(members[i], self, host, now) {
+				round, issued = d.Refresh.ID, d.Refresh.Issued
+				break
+			}
+		}
+		if round == "" {
+			round, err = randomHex(16)
+			if err != nil {
+				return v, err
+			}
+			issued = now.Unix()
+		}
+		for i := range v.Devices {
+			d := &v.Devices[i]
+			if d.Refresh != nil && d.Refresh.ID == round {
+				continue
+			}
+			d.Refresh = &StorageRefresh{ID: round, Issued: issued, Status: "pending"}
+			if err = saveTeamValue(tx, "storage_device:"+d.ID, d); err != nil {
+				return v, err
+			}
+			d.wake = d.ID != self
+		}
 	case "storage-rules":
 		if q.Revision != v.Revision {
 			return v, changed
@@ -189,11 +254,9 @@ func storageTransaction(db *sql.DB, network, self, host string, members []Device
 				continue
 			}
 			if req.Action == "storage-sync" {
-				if q.Report == nil && q.Completed == nil {
+				updated := d.applyMeasurement(q, now)
+				if !updated && q.Completed == nil {
 					break
-				}
-				if q.Report != nil {
-					d.Report = q.Report
 				}
 				if q.Completed != nil && d.Pending != nil && *d.Pending == *q.Completed {
 					d.Pending = nil
@@ -220,7 +283,60 @@ func storageTransaction(db *sql.DB, network, self, host string, members []Device
 	default:
 		return v, errors.New("Неизвестная операция хранилища")
 	}
+	// Reachability and deadlines are a projection. Reading status never
+	// updates the sample or acknowledges the round on behalf of a device.
+	for i, d := range v.Devices {
+		if d.Refresh == nil || d.Refresh.Status != "pending" {
+			continue
+		}
+		if storageOffline(members[i], self, host, now) {
+			d.Refresh.Status = "offline"
+		} else if !d.Refresh.awaiting(now) {
+			d.Refresh.Status = "timeout"
+		}
+	}
 	return v, tx.Commit()
+}
+
+func storageOffline(d Device, self, host string, now time.Time) bool {
+	if d.ID == self || d.ID == host {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, d.LastSeen)
+	return err == nil && now.Sub(at) > 3*PresenceInterval
+}
+
+func (d *StorageDevice) applyMeasurement(q *StorageRequest, now time.Time) bool {
+	if q.RefreshID != "" {
+		if !d.Refresh.awaiting(now) || q.RefreshID != d.Refresh.ID {
+			return false
+		}
+		if q.RefreshError != "" {
+			detail := []rune(strings.TrimSpace(q.RefreshError))
+			if len(detail) > 256 {
+				detail = detail[:256]
+			}
+			d.Refresh.Status, d.Refresh.Detail = "error", string(detail)
+			return true
+		}
+		if q.Report == nil || q.Report.Measured.IsZero() {
+			return false
+		}
+		d.Report = q.Report
+		d.Refresh.Status = "fresh"
+		return true
+	}
+	// Current clients advertise support on their read. An older client can
+	// upload its usual sample, but it never acknowledges a manual request.
+	if d.Refresh.awaiting(now) && q.Kind == "" && q.Report == nil && q.Completed == nil {
+		d.Refresh.Status = "unsupported"
+		return true
+	}
+	if q.Report != nil && !q.Report.Measured.IsZero() && (d.Report == nil || q.Report.Measured.After(d.Report.Measured)) {
+		d.Report = q.Report
+		return true
+	}
+	return false
 }
 
 // A standalone computer uses the same transaction protocol and a separate
@@ -249,5 +365,5 @@ func (s *Service) Storage(ctx context.Context, req NetworkManageRequest) (Storag
 	if _, err = db.Exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)"); err != nil {
 		return StorageView{}, err
 	}
-	return storageTransaction(db, "", HostPeer, HostPeer, []Device{{ID: HostPeer, Name: "Этот компьютер"}}, req)
+	return storageTransaction(db, "", HostPeer, HostPeer, []Device{{ID: HostPeer, Name: "Этот компьютер"}}, req, time.Now())
 }

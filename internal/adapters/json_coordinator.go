@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -102,6 +103,7 @@ func writeJSONCoordinatorConfig(path string, raw []byte, mode os.FileMode, top, 
 }
 
 func readJSONCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
+	const maxConfigBytes = 1 << 20
 	mode := os.FileMode(0o600)
 	for _, name := range []string{filepath.Dir(path), path} {
 		info, err := os.Lstat(name)
@@ -115,8 +117,8 @@ func readJSONCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
 			return nil, mode, errors.New("MCP config path is a symlink")
 		}
 		if name == path {
-			if !info.Mode().IsRegular() || info.Size() > 1<<20 {
-				return nil, mode, errors.New("MCP config is not a regular file of at most 1 MB")
+			if !info.Mode().IsRegular() || info.Size() > maxConfigBytes {
+				return nil, mode, errors.New("MCP config must be a regular file of at most " + datasize.MB(maxConfigBytes))
 			}
 			mode = info.Mode().Perm()
 		} else if !info.IsDir() {
@@ -131,9 +133,9 @@ func readJSONCoordinatorConfig(path string) ([]byte, os.FileMode, error) {
 		return nil, mode, err
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-	if err == nil && len(raw) > 1<<20 {
-		err = errors.New("MCP config exceeds 1 MB")
+	raw, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
+	if err == nil && len(raw) > maxConfigBytes {
+		err = errors.New("MCP config exceeds " + datasize.MB(maxConfigBytes))
 	}
 	return raw, mode, err
 }

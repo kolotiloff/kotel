@@ -2,7 +2,7 @@
 
 This file is shared by all coding agents working on this repo (Claude Code reads it via `CLAUDE.md`, Grok Build and Codex read `AGENTS.md`). Keep the rules in this one file.
 
-Kotel coordinates coding agents and routes tasks between macOS, Windows and Linux computers. Claude Code, Codex and Grok Build can execute tasks. Those agents and Google Antigravity can coordinate through MCP. Read [docs/HANDOFF.md](docs/HANDOFF.md) for the current state and next task, and [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md) for the overall plan.
+Kotel coordinates coding agents and routes tasks between macOS, Windows and Linux computers. Claude Code, Codex, Grok Build and Google Antigravity can execute tasks and coordinate through MCP. A shared Antigravity CLI can work in a project folder on another paired computer. Read [docs/HANDOFF.md](docs/HANDOFF.md) for the current state and next task, and [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md) for the overall plan.
 
 ## Layout
 

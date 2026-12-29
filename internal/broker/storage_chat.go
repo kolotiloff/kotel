@@ -25,9 +25,12 @@ func (s *Service) StorageChat(ctx context.Context, keep int, expected string) (u
 		}
 		return
 	}
-	b.transferMu.Lock()
-	defer b.transferMu.Unlock()
-	if expected != "" {
+	if expected == "" {
+		b.transferMu.RLock()
+		defer b.transferMu.RUnlock()
+	} else {
+		b.transferMu.Lock()
+		defer b.transferMu.Unlock()
 		transfer, e := b.ServerTransferStatus()
 		if e != nil {
 			err = e

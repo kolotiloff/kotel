@@ -202,8 +202,17 @@ const shots = process.env.SCREENSHOT_DIR;
     await page.goto(fixtureURL);
     const row = (title, windowPage = page) => windowPage.locator('.am-sidebar-task, #task-list .am-task').filter({hasText: title});
     const lostLabel = title => row(title).getByText('Связь потеряна', {exact: true});
-    assert.match(await lostLabel(ownLost.title).getAttribute('title'), /^«ПК-3» не на связи с /);
-    assert.equal(await lostLabel(lost.title).getAttribute('title'), '«ПК-3» больше нет в сети');
+    const tooltip = page.locator('.am-button-tooltip:popover-open');
+    // Avoid scrolling the clipped status label, which dismisses its tooltip.
+    const hoverLost = async title => {
+      const box = await lostLabel(title).boundingBox();
+      assert(box);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await hoverLost(ownLost.title);
+    await tooltip.getByText(/^«ПК-3» не на связи с /).waitFor();
+    await hoverLost(lost.title);
+    await tooltip.getByText('«ПК-3» больше нет в сети', {exact: true}).waitFor();
     const retainedRow = row('Сохранённая карточка').filter({hasText: 'Статус не подтверждён'});
     await retainedRow.getByText('Статус не подтверждён', {exact: true}).waitFor();
     await row(retainedWorker.title).locator('.am-status-run').waitFor();

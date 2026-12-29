@@ -1,8 +1,64 @@
 # Work log
 
+**T-602.** Routed all storage measurement statuses through the translation dictionary and synchronized the update-watch browser fixture with the matching network response. The shared-chat fixture now verifies the rendered connection-loss tooltip. The focused translation test and both browser engines passed locally.
+
+**T-602.** Added a network-wide measurement request, a wake for each computer, and per-device status in Storage. Reading the status of an existing round does not initiate another measurement. A manual scan does not run cleanup.
+
+**T-601.** Network and device storage, picker limits, downloads, speech models, chat, file activity and benchmark sizes now use decimal MB. The existing RU/EN storage test covers old policy round trips, equivalent edits and the smallest allowed chat limit.
+
+**T-600.** Reproduced 391 px of unused space in a 638 px transcript when following a notification in 1.0.60. WebKit and Chromium now load past a folded older page, stop once the viewport is full and keep the latest outcome visible after its images load.
+
+**T-585.** The [whole-task comparison](reports/2026-12-29-t585-combined-task.md) covered all four changes and both the coordinator and workers. Fresh input fell by 9.4% with one worker and 19.6% with six. Both builds delivered all fourteen expected reports across the two workloads.
+
+**T-585.** The [paired worker startup check](reports/2026-12-29-t585-worker-prompt.md) measured 887 → 718 reference tokens in the built-in worker instructions. Both builds delivered all seven distinct file markers to the coordinator.
+
+**T-585.** On the [isolated pair](reports/2026-12-29-t585-followup-wait.md), six answers and six continuations saved 2,136 fresh input tokens across the matched sequences. Both watcher commands delivered six exact reports. An early report and the active-wait fallback also passed.
+
+**T-585.** The [overlapping read comparison](reports/2026-12-29-t585-overlapping-reads.md) saved 657 fresh tokens with an unchanged overlap and 614 with an external edit. Both compaction cases that lost the source returned the full current range. All paired reports arrived exactly once.
+
+**T-585.** The [paired command-output check](reports/2026-12-29-t585-command-output.md) verified 1,314 fewer fresh input tokens with the initial preview, or 1,156 fewer including a request for two omitted lines. Both worker routes retrieved captured stderr and delivered one report per task.
+
+**T-585.** The [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) measured the remaining repeats on the isolated pair. A command preview saved 1,339 fresh tokens per sampled long output, overlapping file reads 614–657 per read, repeated coordinator confirmations 178 per action and shorter instructions 156 per new worker session.
+
+**T-585.** Six `start_task` acknowledgments used 1,447 reference tokens, down from 2,360. The [isolated paired check](reports/2026-12-29-t585-dispatch-acknowledgments.md) delivered all six reports, including an early report during later launches.
+
+**T-585.** Measured [model input on the isolated pair with one and six workers](reports/2026-12-29-t585-worker-activity.md). The short assignment produced 8,364 and 50,181 reference input tokens. Neither idle observation produced a worker model request. Each of six coordinator dispatch acknowledgments repeated the same waiting instructions.
+
+**T-585.** Removed the duplicate coordinator workflow in the owner-enabled chat handshake. [Paired startup measurements](reports/2026-12-29-t585-direct-coordinator-startup.md) show 523 fewer reference tokens through tool discovery.
+
+**T-585.** Reproduced a shared Antigravity question completing the task as a report. Verified the corrected [question and answer path](reports/2026-12-29-t585-native-question.md), including a duplicate answer operation and the final task history.
+
+**T-585.** Measured coordinator and worker [startup context on the isolated pair](reports/2026-12-29-t585-startup-context.md). The managed worker had 155 reference tokens of measured repetition. Captured the same 522-token prefix twice in an owner-enabled coordinator and confirmed a mismatch between native worker guidance and available tools.
+
+**T-599.** Reproduced a WebKit sidebar jump from 976 pixels to the top, and a tooltip close/reopen on an unrelated update. Verified the corrected sidebar in both engines with 108 synthetic tasks, including an insertion above the viewport and a delayed project switch.
+
+**T-585.** The coordinator opened each picture by ID from its shortened report, including two same-name PNGs from different runs. See the [paired check](reports/2026-12-29-t585-clipped-report-pictures.md).
+
+**T-598.** Verified project totals in the task sidebar for expanded, folded, nested and empty projects, during initial loading and after archiving a task.
+
+**T-585.** The shared Antigravity worker opened all eight requested task and correction inputs on the isolated pair. Ordinary briefs contained references only. The empty control retained its previous brief. See the [paired attachment check](reports/2026-12-29-t585-native-attachments.md).
+
+**T-585.** The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) checked advancing and replayed waits, long report history, explicit preview reads, and continuation of a task with attached inputs on the shared Antigravity route. The measurements uncovered gaps in native attachment discovery and clipped report history.
+
+**T-585.** A status-only note lookup used 24 bytes for both note sizes. The third native brief took one page. A coordinator using its own shared Antigravity read and wrote files on the other project peer and received a report. See the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).
+
+**T-585.** Captured seven worker requests on the isolated pair. One shell execution supplied 4,128 bytes of output to six requests. Measured queued and immediate note delivery separately. See the [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md).
+
+**2026-12-29 · T-585.** A repeat task-list check in Codex mode fell from 1162 to 411 bytes. The two-peer check covered worker and private-session unread signals as well as a remote report. Managed worker startup supplied 1809 fewer bytes across its prompt, initialization and tool definitions. [Measurements](reports/2026-12-29-t585-repeated-inputs.md).
+
+**2026-12-29 · T-585.** Measured 36 wait replies across two builds on the isolated pair. In Codex mode a repeated timeout fell from 1,220 to 469 bytes. Mode changes restored the full instructions, and each remote report arrived once. [Results](reports/2026-12-29-t585-wait.md).
+
+**T-596 — Floating chat geometry.** Moved the conversation scrollbar to the panel edge, separated it from the resize handle and removed the broad handle highlight. The compact task down arrow returns to the latest chat message and stays outside the scrolling content. Verified initial centering, header movement to the top edge and position retention across close and reopen in the WebKit and Chromium chat checks.
+
 **T-595 signed update verification** · Verified the real 1.0.59 and signed 1.0.60 packages in isolated Mac profiles. Current and historical clients reopened the queue, the preferences and the coordinator. An unreachable download source produced the exact supported-client error on the paired Mac and preserved its installation and enrollment.
 
+## 2026-12-29 — T-585 — Measure repeated chat and wait payloads
+
+Measured worker and coordinator startup and compared inboxes and read acknowledgements with one and six workers after 1.0.60. The roster contributed 9,066 bytes to a 9,810-byte round of six empty inboxes. See the [audit and provider comparison limits](reports/T-585-token-baseline.md).
+
 ## 2026-12-29 — T-595 — Compact storage selection and notification timer
+
+**T-597 · Worker chat receipts.** Two isolated peers checked a replacement coordinator, addressed posts and idempotent reads across 48 seconds without the gateway. At six workers, two repeated trials measured 684 bytes per empty inbox round, 2,868 bytes for the broadcast round and 222 bytes for six read receipts. First registration and model usage are excluded.
 
 The network roster alignment check now compares the title on the left and the Storage button on the right with the corresponding table cells.
 

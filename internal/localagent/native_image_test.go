@@ -102,7 +102,7 @@ func TestNativeImageLimit(t *testing.T) {
 	if err := os.Truncate(path, nativeImageSource+1); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readNativeFile(path); err == nil || !strings.Contains(err.Error(), "16 MiB") {
+	if _, _, err := readNativeFile(path); err == nil || !strings.Contains(err.Error(), "16.777216 MB") {
 		t.Fatal("source byte limit")
 	}
 }

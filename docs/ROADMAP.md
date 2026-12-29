@@ -1,5 +1,17 @@
 # Kotel roadmap
 
+- [x] **T-602** Request fresh storage measurements from every computer with one click and show the result per device. Keep the last successful measurement when a computer is unavailable.
+
+- [x] **T-601** Use the same decimal megabytes in all size displays, including storage settings for existing networks.
+
+- [x] **T-600** Display available task history when opening its outcome from a notification. Checked on short and long archives.
+
+- [x] **T-599** Preserve task sidebar scroll and tooltip position through refreshes and task selection. Checked in WebKit and Chromium.
+
+- [x] **T-598** Show the current task count next to each project name in the sidebar. Verified project and computer groupings.
+
+**T-596** · Include the floating chat placement, resize and scrollbar fixes in the next functional update.
+
 **T-595 signed update verification** · Resume the existing signed 1.0.60 draft after the release test correction. The application revision stays at 2a12462c.
 
 **T-595 review** · Verified the compact storage scope, immediate saves and settings card headings and the straight lower-edge notification timer. Proceed to combined release checks.
@@ -104,11 +116,37 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 ## Token usage audit (T-585)
 
+**Current step after 1.0.60.** [The signed release is public](https://github.com/kolotiloff/kotel/releases/tag/v1.0.60). The floating-chat follow-up is [PR #478](https://github.com/kolotiloff/kotel/pull/478). The [measured baseline](reports/T-585-token-baseline.md) identified the repeated worker chat traffic addressed by T-597.
+
+- [x] Measure worker and coordinator startup instructions, schemas, empty and busy worker inboxes, read acknowledgements and repeated wait guidance on isolated stores with one and six workers.
+- [x] Separate the archived provider counters into fresh input, cached input and output and record the missing matched chat comparison.
+
 **T-585 follow-up after 1.0.59.** In an isolated six-worker fixture the roster used 1,492 of 1,616 bytes for an empty inbox. Repeated wait guidance used 860 of 967 bytes. These measurements describe payload sizes only. Compare provider usage before changing delivery.
 
-- [ ] Compare initial prompts, tool definitions and repeated instructions. Inspect chat inboxes, read receipts, event waits, task notes, command output, images, history replay and reports.
-- [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
-- [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
+- [x] Shorten repeated coordinator wait guidance. Verified timeouts, remote reports, cursor advancement and mode changes on the [isolated pair](reports/2026-12-29-t585-wait.md).
+- [x] Shorten waiting reminders on unchanged task lists and consolidate worker chat instructions. See the [paired measurements](reports/2026-12-29-t585-repeated-inputs.md).
+
+- [x] Measure repeated task notes and command output. The [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md) distinguishes delivery, explicit rereads and the context carried into later model requests.
+
+- [x] Query note delivery by operation ID and compact native Antigravity continuation history. Verified shared CLI discovery and task completion on a project-only peer in the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).
+
+- [x] Measure report and image replay at the coordinator and native worker boundaries. The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) covers ordinary waits, explicit rereads and the latest-four picture list across several reports from the same task.
+- [x] Restore access to owner-supplied task and correction attachments on the shared Antigravity route. The [paired attachment check](reports/2026-12-29-t585-native-attachments.md) covers the first run, same-name correction inputs, explicit reads, an expired reference and a subsequent continuation.
+- [x] Preserve attachment discovery when coordinator history clips a long report. Verified all five pictures across three reports, including two with the same filename, on the [isolated pair](reports/2026-12-29-t585-clipped-report-pictures.md).
+- [x] [Compare startup instructions and tool catalogs](reports/2026-12-29-t585-startup-context.md) across external and owner-enabled coordinators, managed workers, shared Antigravity and the built-in worker.
+- [x] Deliver the owner-enabled coordinator workflow once at launch. See the [startup comparison and remote dispatch check](reports/2026-12-29-t585-direct-coordinator-startup.md).
+- [x] Measure idle and busy runs with one and six workers on the [isolated pair](reports/2026-12-29-t585-worker-activity.md). Worker request content, local cache measurements, output and coordinator traffic are recorded separately. Whole-task cloud billing remains deferred.
+- [x] Shorten repeated `start_task` waiting instructions while keeping the current command. Verified all six reports in the [paired dispatch comparison](reports/2026-12-29-t585-dispatch-acknowledgments.md).
+- [x] Rank remaining repetitions by fresh and cached input on the isolated pair. See the [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) for per-event savings and six-worker totals.
+- [x] Deliver a short initial result for long commands and let the worker retrieve lines from the captured output. The [paired command-output check](reports/2026-12-29-t585-command-output.md) covers failure diagnostics, isolated references, note acknowledgment, a single command execution and report delivery.
+- [x] Reference already-visible unchanged lines in overlapping file reads. The [paired comparison](reports/2026-12-29-t585-overlapping-reads.md) covers changed rows and loss of the source during compaction. File and task isolation have focused regression coverage.
+- [x] Shorten repeated waiting guidance on coordinator answers and continuations. The [paired follow-up check](reports/2026-12-29-t585-followup-wait.md) measured fresh and cached input and verified delivery of all twelve reports.
+- [x] Consolidate the built-in worker instructions that repeat tool descriptions. The [paired startup check](reports/2026-12-29-t585-worker-prompt.md) measured 887 → 718 reference tokens and verified delivery of each file marker in its task report.
+- [x] Measure all four changes together for the entire coordinator and worker workflow. The [combined task measurement](reports/2026-12-29-t585-combined-task.md) covers one worker and six concurrent workers, including the follow-up reports.
+- [ ] Deferred at the owner’s request: compare whole-task hosted Codex usage on the isolated pair once a test login is available.
+- [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
+
+**T-597 · Worker chat follow-up.** Completed compact receipts and conditional rosters in the worker tool. A two-profile gateway outage, coordinator takeover and directed messages passed the isolated checks. Six warm empty inboxes used 684 bytes; six acknowledgements used 222 bytes. Continue the provider comparison when live trials resume.
 
 ## Priority 1: Speed up automated checks
 

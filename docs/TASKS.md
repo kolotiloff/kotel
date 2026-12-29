@@ -1,5 +1,17 @@
 # Tasks
 
+**T-602 · Network storage measurements.** Request a new sample from each active network member on Refresh. Show individual progress, measurement errors, offline clients, timeouts and older versions while preserving the previous successful sample. Implemented in PR #482. The translation and browser fixes passed targeted local checks. Hosted and signed release checks are pending.
+
+**T-601 · Completed on the development branch.** Use uppercase MB throughout size displays, including limits, downloads and sub-megabyte attachments.
+
+**T-600 · Completed on the development branch.** Fill unused space in an incomplete archive when the owner opens a task notification. Keep the current outcome in view.
+
+**T-599 · Completed on the development branch.** Keep the left task list and its hovered task stable during selection, project switches and background updates.
+
+**T-598 · Completed on the development branch.** Keep the current task count beside each project in the task sidebar, including expanded groups.
+
+**T-596 — Floating chat placement and scrolling.** Implemented initial centering, full-window movement, local position persistence, transparent resize handles, an edge-aligned message scrollbar and the task chat’s down-arrow button.
+
 **T-595 signed update verification** · Verify the existing 1.0.60 draft using the build-specific macOS offline expectation. The queue, preferences and enrolled device survived the isolated signed 1.0.59 to 1.0.60 check.
 
 **T-595 acceptance** · Network and selected-device controls autosave. Original attachment removal retains explicit confirmation. WebKit and Chromium passed scope selection and the lower-edge notification timer, including pause and dismissal. Use a straight clipped strip and shared section typography in settings.
@@ -7,6 +19,8 @@
 **T-595 — Show when transient notifications close.** Use a separate countdown on timed window notifications and pause it during reading. Match storage controls to the shared settings widgets.
 
 **T-594 — Manage network storage from any paired computer.** View member and gateway disk usage, set retention rules and confirm cleanup on the selected device. Branch `feat/t-594-network-storage`.
+
+**T-597 — Reduce repeated worker chat responses.** Compact read acknowledgements and session-scoped roster versions implemented and tested on the isolated pair. See [Project workers](TEAM_CHAT.md#project-workers).
 
 **T-593 — Match cursors to click, drag, pan and resize actions.**
 
@@ -35,7 +49,7 @@ How to use it:
 
 **T-586 — Show Chat below New task** · D-691 · `feat/t-586-chat-entry`. Reviewed light and dark screenshots. Keep the count next to the label, a divider above Projects and one compact fallback. WebKit, Chromium and focused Go checks passed. Include in a future update after 1.0.59.
 
-**T-585 — Audit token use across Kotel** · Preliminary measurements recorded. Continue the [audit](ROADMAP.md#token-usage-audit-t-585) after the combined release. Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery.
+**T-585 — Audit token use across Kotel** · Completed the [initial one- and six-worker baseline](reports/T-585-token-baseline.md) for the [token audit](ROADMAP.md#token-usage-audit-t-585). Separate idle polling and duplicate inputs from cache reads. Verify actual savings before changing delivery. Paired [wait comparison](reports/2026-12-29-t585-wait.md) complete. Follow-up measurements cover [conditional task lists and worker startup](reports/2026-12-29-t585-repeated-inputs.md) and the [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md). Implemented and verified the compact note status lookup, native continuation brief and shared Antigravity launch guidance in the [paired comparison](reports/2026-12-29-t585-status-and-resume.md). Completed the [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md). Restored on-demand reads of owner attachments on shared Antigravity in the [paired attachment check](reports/2026-12-29-t585-native-attachments.md). Verified [picture selection from shortened reports](reports/2026-12-29-t585-clipped-report-pictures.md) across three reports from the same task. The [startup comparison](reports/2026-12-29-t585-startup-context.md) measured role instructions and tool catalogs. The [paired coordinator chat check](reports/2026-12-29-t585-direct-coordinator-startup.md) covers removal of the duplicated startup policy. The [idle and busy comparison](reports/2026-12-29-t585-worker-activity.md) recorded 0 worker requests at idle, and 3 versus 18 on the same assignment per worker. The [six-task dispatch comparison](reports/2026-12-29-t585-dispatch-acknowledgments.md) verified shorter launch acknowledgments and complete report delivery. The [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) ranks four candidates. The [paired command-output check](reports/2026-12-29-t585-command-output.md) verified the first change with successful and failed commands, line retrieval and delivery without a repeated launch. Shared waiting guidance across answers and continuations and verified both paths in the [paired follow-up check](reports/2026-12-29-t585-followup-wait.md). The [overlapping file-read check](reports/2026-12-29-t585-overlapping-reads.md) verified the changed row, compaction recovery and cache counts. Corrected shared Antigravity guidance and [verified the question, answer and final report](reports/2026-12-29-t585-native-question.md) on the isolated pair. Completed the fourth ranked change in the [built-in worker startup check](reports/2026-12-29-t585-worker-prompt.md). The [combined task measurement](reports/2026-12-29-t585-combined-task.md) covers the full local one- and six-worker workloads. Whole-task hosted Codex usage remains deferred.
 
 **T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
 

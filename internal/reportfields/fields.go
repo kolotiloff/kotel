@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	MaxImageBytes      = 5 << 20
 	MaxFiles           = 200
 	MaxDispositionText = 20000
 	MaxText            = 500

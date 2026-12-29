@@ -55,7 +55,7 @@ func TestOwnerChatTaskPromptRequestsOnePublicAnswer(t *testing.T) {
 		t.Fatalf("direct chat prompt: %s", prompt)
 	}
 	coordinator := taskPrompt(TaskRunSpec{OwnerChat: true, CoordinatorDB: "coordinator.db"})
-	if !strings.Contains(coordinator, "Copy that reply verbatim") || !strings.Contains(coordinator, "end the turn silently") {
+	if !strings.Contains(coordinator, CoordinatorRoutingInstructions) || !strings.Contains(coordinator, "Copy that reply verbatim") || !strings.Contains(coordinator, "end the turn silently") {
 		t.Fatalf("coordinator chat prompt: %s", coordinator)
 	}
 	if got := taskPrompt(TaskRunSpec{Profile: ProfileMessengerOnly, OwnerChat: true}); got != TaskTestPrompt {
@@ -439,6 +439,14 @@ func TestWorkerProjectChatGuidance(t *testing.T) {
 		}
 	}
 	prompt := taskPrompt(worker)
+	if strings.Count(prompt, ProjectChatInstructions) != 1 {
+		t.Fatal("worker must receive the full rules once in the startup prompt")
+	}
+	for _, cue := range []string{"inbox", "between major steps", "without polling", "mention", "reply_to", "through", "ask ", "ask_owner"} {
+		if !strings.Contains(ProjectChatDescription, cue) {
+			t.Errorf("missing standalone project chat tool guidance %q", cue)
+		}
+	}
 	for _, hint := range []string{"project_chat(action=inbox)", "mention", "reply_to", "through", "op_id", "No progress diary", "no blocking wait", "ask_owner", "check_task_notes"} {
 		if !strings.Contains(prompt, hint) {
 			t.Errorf("missing worker instruction %q", hint)

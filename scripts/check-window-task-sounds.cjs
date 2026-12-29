@@ -11,8 +11,10 @@ async function run(browser, native) {
   page.setDefaultTimeout(12000);
   const origin = 'http://127.0.0.1:17840';
   const errors = [], reads = [], history = [{seq:5,kind:'report'}], preferences = {};
-  const shortReport=native==='windows';
-  let unavailable = false, releasePictures;
+  const shortReport=Boolean(native);
+  const olderReads=[];
+  let unavailable = false, releasePictures, releaseHistory;
+  const historyGate=new Promise(resolve=>{releaseHistory=resolve;});
   const pictureGate=new Promise(resolve=>{releasePictures=resolve;});
   page.on('pageerror', error => errors.push(error.message));
   await context.addInitScript(native => {
@@ -68,11 +70,20 @@ async function run(browser, native) {
         value.tasks = value.tasks.filter(t => t.id !== 'game-3');
       }
       if (p === '/api/task' && value.task.id === 'game-3') {
-        value.task = {...value.task, archived:!shortReport,keep_open:shortReport};
-        if(shortReport){value.items=[];value.history_before='older';}
+        value.task = {...value.task, archived:native!=='windows',keep_open:native==='windows'};
         value.history_version="archive-page";value.owner_thread=false;
-        for(let i=0;i<(shortReport?0:60);i++)value.items.push({kind:'note',author:'owner',text:'Подробности шага '+i,at:value.task.finished_at});
-        value.items.push({kind:'report',author:'worker',verified:true,at:value.task.finished_at,text:'Архивный отчёт воркера',images:[1,2,3].map(i=>({id:'screenshot-'+i,name:'Снимок '+i}))});
+        const before=url.searchParams.get('before');
+        if(shortReport&&before){
+          olderReads.push(before);
+          await historyGate;
+          value.history_before=before==='older'?'notes':before==='notes'?'oldest':'';
+          value.items=before==='older'?[{kind:'tool',title:'work_plan',text:'План работы',author:'worker',run:1,at:value.task.finished_at}]:
+            Array.from({length:24},(_,i)=>({kind:'note',author:'owner',text:'Предыдущая запись '+i,at:value.task.created_at}));
+        }else{
+          if(shortReport){value.items=[];value.history_before='older';}
+          else for(let i=0;i<60;i++)value.items.push({kind:'note',author:'owner',text:'Подробности шага '+i,at:value.task.finished_at});
+          value.items.push({kind:'report',author:'worker',verified:true,at:value.task.finished_at,text:'Архивный отчёт воркера',images:[1,2,3].map(i=>({id:'screenshot-'+i,name:'Снимок '+i}))});
+        }
       }
       return route.fulfill({json:value});
     }
@@ -208,6 +219,13 @@ async function run(browser, native) {
     if(!shortReport)await atEnd();
     const status=thread.getByText('Отчёт отправлен координатору',{exact:true}).last();
     await status.waitFor();
+    if(shortReport){
+      // A completion notice should fill spare space even when a page adds only folded work.
+      releaseHistory();
+      await thread.getByText('Предыдущая запись 23',{exact:true}).waitFor({state:'attached'});
+      await atEnd();
+      assert.deepEqual(olderReads,['older','notes'],'stop paging after the visible area is filled');
+    }
     if(!native){
       await thread.evaluate(n=>{n.scrollTop=100;});
       await page.locator('#to-bottom').waitFor();
@@ -223,14 +241,15 @@ async function run(browser, native) {
     const statusBottom=await status.evaluate(n=>n.getBoundingClientRect().bottom);
     const inputTop=await page.locator('#compose .am-compose-field').evaluate(n=>n.getBoundingClientRect().top);
     assert.ok(inputTop-statusBottom>=0&&inputTop-statusBottom<80,JSON.stringify({inputTop,statusBottom}));
-    if(!shortReport)await atEnd();
+    await atEnd();
     if(shortReport&&process.env.NOTICE_CAPTURE){
       console.log('Completed report gap: '+(inputTop-statusBottom)+' CSS pixels');
       await page.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-opened-report.png')});
     }
     await thread.evaluate(n=>{n.scrollTop=100;});
     await page.evaluate(()=>window.kotelOpenNotification('game','game-3'));
-    if(!shortReport)await atEnd();
+    await atEnd();
+    if(shortReport)assert.deepEqual(olderReads,['older','notes'],'reopening a filled thread reuses loaded pages');
     assert.equal(await success.count(),0);
     await page.locator('#settings-open').click();
     await page.locator('#settings-dialog .am-settings-nav [data-tab=notifications]').click();

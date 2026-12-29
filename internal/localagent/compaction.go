@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	compactRecapIndex   = 2 // The system and initial user messages stay ahead of the recap.
 	maxOwnerUpdateBytes = 2048
 	compactStart        = "<compacted_history>\nEarlier conversation steps were compacted to preserve context space:\n"
 	compactEnd          = "\n</compacted_history>"
@@ -78,7 +79,7 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 	if keepTail < 2 {
 		keepTail = DefaultCompactionKeepTail
 	}
-	prefixLen := 2 // system prompt + initial user prompt
+	prefixLen := compactRecapIndex
 	if len(history) <= prefixLen+keepTail+1 {
 		return history, "", false, nil
 	}

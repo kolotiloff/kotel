@@ -13,6 +13,7 @@ import (
 
 	brokerapi "github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 )
 
 // Tasks between computers (T-037, D-041). The computer whose coordinator
@@ -302,7 +303,7 @@ func enqueueNetFrom(tx *sql.Tx, self, broker, to, opID, task string, b netBody) 
 		return err
 	}
 	if len(b.Attachments) > 0 && len(raw) > brokerapi.MaxMessageBody {
-		return fmt.Errorf("%w: the network message exceeds %d KiB", ErrRejected, brokerapi.MaxMessageBody>>10)
+		return fmt.Errorf("%w: the network message exceeds %s", ErrRejected, datasize.MB(brokerapi.MaxMessageBody))
 	}
 	_, err = tx.Exec(`INSERT INTO net_outbox(broker,recipient,op_id,kind,task_id,body,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(op_id) DO NOTHING`,
 		broker, to, opID, b.Kind, task, string(raw), now())
@@ -728,7 +729,7 @@ func usesCoordinatorModels(version string) bool {
 func NetDescribe(body []byte) (desc string, progress bool) {
 	var b netBody
 	if json.Unmarshal(body, &b) != nil || b.Kind == "" {
-		return fmt.Sprintf("message of %d bytes", len(body)), false
+		return "message of " + datasize.MB(int64(len(body))), false
 	}
 	parts := []string{b.Kind}
 	if b.Event != "" {

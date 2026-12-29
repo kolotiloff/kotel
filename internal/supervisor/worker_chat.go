@@ -18,7 +18,10 @@ func (s *Supervisor) workerProjectKey(project string) string {
 }
 
 func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string, payload json.RawMessage) (any, error) {
-	var a core.CoordinationRequest
+	var a struct {
+		core.CoordinationRequest
+		KnownRoster string `json:"known_roster,omitempty"`
+	}
 	if s.server == nil || json.Unmarshal(payload, &a) != nil || a.Room != "" || a.Thread != "" || a.Mention != "" && a.Action != "send" {
 		return nil, core.ErrRejected
 	}
@@ -49,14 +52,17 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 	q := broker.ChatRequest{Action: "worker_" + a.Action, Scope: view.Scope, Self: view.Self, Room: room.ID,
 		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}
 	switch a.Action {
-	case "inbox":
-	case "history":
-		q.Before = a.Before
+	case "inbox", "history":
+		q.Op = broker.WorkerRosterOp + a.KnownRoster
+		if a.Action == "history" {
+			q.Before = a.Before
+		}
 	case "read":
 		if a.Read <= 0 {
 			return nil, core.ErrRejected
 		}
 		q.Read = a.Read
+		q.Op = broker.WorkerRosterOp
 	case "send":
 		if strings.TrimSpace(a.Op) == "" || len(a.Op) > 128 || strings.TrimSpace(a.Text) == "" || len(a.Text) > 4096 || a.Reply < 0 {
 			return nil, core.ErrRejected
@@ -76,6 +82,9 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		return nil, core.ErrRejected
 	}
 	r := v.Rooms[0]
+	if a.Action == "read" {
+		return map[string]any{"through": r.Read, "unread": r.Unread, "more": r.Unread > 0}, nil
+	}
 	for i := range v.People {
 		v.People[i].CoordinatorIdentity = projectWorkerRole(v.People[i].ID)
 	}
@@ -83,7 +92,14 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		p := &v.Posts[i]
 		p.CoordinatorIdentity = projectWorkerRole(p.Author)
 	}
-	return map[string]any{"self": v.Self, "project": assignment.Project, "people": v.People, "unread": r.Unread, "through": r.Read, "messages": v.Posts, "more": v.More}, nil
+	result := map[string]any{"self": v.Self, "project": assignment.Project, "unread": r.Unread, "through": r.Read, "messages": v.Posts, "more": v.More}
+	if v.RosterVersion != "" {
+		result["roster_version"] = v.RosterVersion
+	}
+	if v.RosterVersion == "" || v.RosterVersion != a.KnownRoster {
+		result["people"] = v.People
+	}
+	return result, nil
 }
 
 func projectWorkerRole(id string) *broker.CoordinatorIdentity {

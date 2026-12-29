@@ -1058,7 +1058,7 @@ async function assertOpening(loader) {
       await cancelVoice.focus();
       const cancelBeforeTick = await cancelVoice.elementHandle();
       await progress(2958123);
-      assert.match(await speech.getByRole('progressbar',{name:'Загрузка голоса Dmitri'}).textContent(),/Загрузка, 3 из 21\s+МБ \(14\s*%\)/);
+      assert.match(await speech.getByRole('progressbar',{name:'Загрузка голоса Dmitri'}).textContent(),/Загрузка, 2,96 из 21,13\s+MB \(14\s*%\)/);
       assert(await cancelBeforeTick.evaluate(node => node.isConnected && node === document.activeElement && node.matches(':hover')),
         'progress keeps the Cancel button connected, focused and hovered');
       await cancelVoice.click();

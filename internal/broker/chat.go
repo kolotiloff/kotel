@@ -104,8 +104,9 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
-	notify      []string
-	EventCursor string `json:"eventCursor,omitempty"`
+	RosterVersion string `json:"rosterVersion,omitempty"`
+	notify        []string
+	EventCursor   string `json:"eventCursor,omitempty"`
 
 	HistoryVersion string `json:"historyVersion,omitempty"`
 	Unchanged      bool   `json:"unchanged,omitempty"`
@@ -881,6 +882,14 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return nil, e
 		}
 		v.Rooms = []ChatRoom{r}
+		compactWorker := worker && strings.HasPrefix(q.Op, WorkerRosterOp)
+		if compactWorker {
+			v.Room = q.Room
+			v.Rooms[0] = ChatRoom{ID: r.ID, Read: r.Read, Unread: r.Unread}
+			if q.Action == "read" {
+				return v, nil
+			}
+		}
 		if board {
 			if v.Rooms[0].Sessions, e = sessionDirectory(tx, parent, d.Person, who, now); e != nil {
 				return nil, e
@@ -893,6 +902,12 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		for _, id := range r.People {
 			v.People = append(v.People, ChatPerson{ID: id, Name: projectChatName(book, parent, id)})
+		}
+		if compactWorker {
+			v.RosterVersion = workerRosterVersion(q, parent, selected, v.People)
+			if q.Op == WorkerRosterOp+v.RosterVersion {
+				v.People = nil
+			}
 		}
 	} else {
 		for k, item := range book.Devices {

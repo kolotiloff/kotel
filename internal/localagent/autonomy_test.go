@@ -192,6 +192,22 @@ func TestCompactCommandKeepsDiagnosticTail(t *testing.T) {
 	}
 }
 
+func TestCompactionCanRecoverCommandOutputReference(t *testing.T) {
+	var logs commandOutputStore
+	var command commandCapture
+	command.Write([]byte(strings.Repeat("diagnostic in test output\n", 200)))
+	logs.finish(&command)
+	recap := Message{Role: "user", Content: compactStart + "Build finished." + compactEnd}
+	logs.remindAfterCompaction(&recap)
+	logs.remindAfterCompaction(&recap)
+	index := logs.read(readFileInput{Path: commandOutputPrefix})
+	ref := logs.saved[0].ref
+	if strings.Count(recap.Content, commandOutputPrefix) != 1 || strings.Contains(recap.Content, ref) ||
+		!strings.Contains(index.Output, ref) || !strings.Contains(logs.read(readFileInput{Path: ref, StartLine: 30, EndLine: 30}).Output, "30: diagnostic") {
+		t.Fatalf("missing compacted command output: %q, %q", recap.Content, index.Output)
+	}
+}
+
 func TestLongCorrectionKeepsFinalConstraint(t *testing.T) {
 	const end = "Ответь только ГОТОВО"
 	note := "Amend the task. " + strings.Repeat("履歴📝\n", 300) + end

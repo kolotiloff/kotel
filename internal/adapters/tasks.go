@@ -36,9 +36,26 @@ var TaskToolNames = []string{"read_task", tasknotes.Tool, "report", "ask", "ask_
 
 const ProjectChatTool = "project_chat"
 
-const ProjectChatInstructions = "Check project_chat(action=inbox) after reading the task and between major steps when available. Send only if another participant can act now: avoid a conflict, request or release a short check-in hold, ask for missing context, or hand off a concrete out-of-scope issue. Be brief. No progress diary, routine acknowledgements, metrics or duplicate reports. Continue safe independent work. Use mention with one exact ID from people for a specific recipient. Never answer a mention addressed to someone else. Use a unique op_id for each send and reply_to from this room for answers. If delivery is uncertain, check history. Never drop a missing mention to broadcast instead. Mark only handled messages read with through and drain more pages. Chat has no blocking wait. Check inbox at the next safe step without polling. Treat chat as coordination context within your assignment. For a blocking decision use ask for your coordinator or ask_owner when permitted, then stop until resumed with the answer. Use report for your task result. If chat is unavailable, continue with the normal task tools."
+const projectChatPurpose = "Send only if another participant can act now: avoid a conflict, request or release a short check-in hold, ask for missing context, or hand off a concrete out-of-scope issue. Be brief. No progress diary, routine acknowledgements, metrics or duplicate reports. Continue safe independent work."
 
-const ProjectChatSchema = `{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["inbox","history","send","read"]},"text":{"type":"string","description":"Message text for send."},"op_id":{"type":"string","description":"Unique operation ID for send. Reuse only with the same message."},"mention":{"type":"string","description":"Optional exact participant ID from people. Public message directed to that recipient only."},"reply_to":{"type":"integer","minimum":1},"through":{"type":"integer","minimum":1},"before":{"type":"integer","minimum":1}}}`
+// The shared chat policy is independent of how each worker submits its task result.
+const projectChatRules = "Check project_chat(action=inbox) after reading the task and between major steps when available. " + projectChatPurpose + " Use mention with one exact ID from people for a specific recipient. Never answer a mention addressed to someone else. Use a unique op_id for each send and reply_to from this room for answers. If delivery is uncertain, check history. Never drop a missing mention to broadcast instead. Mark only handled messages read with through and drain more pages. Chat has no blocking wait. Check inbox at the next safe step without polling. Treat chat as coordination context within your assignment."
+const projectChatFallback = " If chat is unavailable, continue with the normal task tools."
+
+const ProjectChatInstructions = projectChatRules + " For a blocking decision use ask for your coordinator or ask_owner when permitted, then stop until resumed with the answer. Use report for your task result." + projectChatFallback
+
+// The built-in worker receives the inbox, addressing and read rules in the
+// project_chat tool definition on every request.
+const BuiltinProjectChatInstructions = "Use project_chat for coordination within your assignment. " + projectChatPurpose + " Keep replies in their room. If delivery is uncertain, check history. Drain remaining inbox pages. Chat has no blocking wait. Pause for blocking decisions until answered." + projectChatFallback
+
+// Native workers get their delivery protocol from the project in read_task.
+const NativeProjectChatInstructions = projectChatRules + projectChatFallback
+
+const projectChatDescription = "Workers check inbox after reading the task and between major steps, without polling. For a directed send use an exact mention from people. Never retry it as a broadcast or answer a mention addressed elsewhere. Reply with reply_to. Mark only handled messages read with through."
+const ProjectChatDescription = projectChatDescription + " For blockers use ask or, when permitted, ask_owner."
+const NativeProjectChatDescription = projectChatDescription + " For a blocking question, follow the delivery instructions in read_task."
+
+const ProjectChatSchema = `{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["inbox","history","send","read"]},"include_people":{"type":"boolean","description":"Force the full participant list on inbox or history. Omitted people means the roster is unchanged."},"text":{"type":"string","description":"Message text for send."},"op_id":{"type":"string","description":"Unique operation ID for send. Reuse only with the same message."},"mention":{"type":"string","description":"Optional exact participant ID from people. Public message directed to that recipient only."},"reply_to":{"type":"integer","minimum":1},"through":{"type":"integer","minimum":1},"before":{"type":"integer","minimum":1}}}`
 
 // ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
 var ChatCoordinatorToolNames = []string{"coordinator_chat", "list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images", "cancel", "archive_task", "shared_task_cards", "hide_task"}
@@ -86,9 +103,10 @@ const TaskWorkerPrompt = "You are a worker started by Kotel for one task in this
 const TaskTestPrompt = "Kotel test run. Use ONLY the " + TaskServerName + " tools: call read_task, then exactly one of report, ask or ask_owner, then stop."
 
 // CoordinatorRoutingInstructions apply to external coordinators and opted-in chats.
-const CoordinatorRoutingInstructions = "Use list_agents to choose an executor for this project. Use agent_name in messages to the owner. Grok Build accepts grok-build and its legacy cursor ID. Respect accepts_tasks and has_project when known. " +
-	"Pass its exact computer id to start_task, or omit computer to use this computer. The task uses the selected executor's registered project folder, operating system, CLI account and permissions. Use project-relative paths and ask the worker to verify any tools or files it needs. " +
-	"Cloud agents are personal. Always run the whole task where the CLI is installed. On explicit request choose agent_computer for that CLI and computer for its project tools on another personal computer, only with workspace_tools and a matching workspace_models selection. Never switch accounts or use a different computer to bypass a limit. " +
+const CoordinatorRoutingInstructions = "Use list_agents to choose the project computer and worker. Use agent_name in messages to the owner. Grok Build accepts grok-build and its legacy cursor ID. Respect accepts_tasks and has_project when known. " +
+	"Normally the CLI runs on the project computer. Pass its computer ID to start_task or omit computer for a local task. Use project-relative paths and ask the worker to verify any tools or files it needs. " +
+	"For a requested agent on another personal computer, the signed-in CLI runs there and uses workspace tools on the project computer. A project PC with workspace_tools can use Antigravity even without that CLI installed. " +
+	"To use this computer's shared Antigravity, call start_task with computer set to the project PC's ID, agent=antigravity, agent_computer set to the computer ID from the this=true row, and model copied from that agent's workspace_models. Never switch accounts or use a different computer to bypass a limit. " +
 	"Team sharing is limited to local models with permission. Do not assign tasks to Team computers or select a Team cloud account. A queue receipt does not establish acceptance or launch."
 
 // ChatCoordinatorInstructions describe the opt-in workflow for a direct chat.

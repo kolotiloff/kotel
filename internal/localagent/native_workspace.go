@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,6 +248,86 @@ func PrioritizeTaskBrief(user string) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
+type nativeHistoryBrief struct {
+	fields map[string]json.RawMessage
+	taskID string
+	run    int
+}
+
+func parseNativeHistoryBrief(text string) nativeHistoryBrief {
+	var b nativeHistoryBrief
+	if json.Unmarshal([]byte(text), &b.fields) != nil ||
+		json.Unmarshal(b.fields["task_id"], &b.taskID) != nil || b.taskID == "" ||
+		json.Unmarshal(b.fields["run"], &b.run) != nil || b.run < 1 {
+		return nativeHistoryBrief{}
+	}
+	return b
+}
+
+// The current request is complete. Shorten only consecutive, completed turns
+// of the same task. Stop at an incomplete turn or an older journal format.
+func compactNativeHistory(history []Message, current string) []Message {
+	if len(history) < 2 {
+		return nil
+	}
+	next := parseNativeHistoryBrief(current)
+	var view []Message
+	for i := len(history) - 2; i >= 0 && next.run > 1; i -= 2 {
+		request, reply := history[i], history[i+1]
+		if request.Role != "user" || reply.Role != "assistant" || reply.Content == "" || len(reply.ToolCalls) != 0 {
+			break
+		}
+		prior := parseNativeHistoryBrief(request.Content)
+		if prior.taskID != next.taskID || prior.run != next.run-1 {
+			break
+		}
+		fields := maps.Clone(prior.fields)
+		for _, k := range []string{"task_id", "project", "folder", "title", "task", "rules"} {
+			switch {
+			case bytes.Equal(fields[k], next.fields[k]):
+				delete(fields, k)
+			case fields[k] == nil:
+				// This field first appeared on the following run.
+				fields[k] = json.RawMessage("null")
+			}
+		}
+		var buf strings.Builder
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(fields); err != nil {
+			break
+		}
+		if view == nil {
+			view = slices.Clone(history)
+		}
+		view[i].Content = strings.TrimSuffix(buf.String(), "\n")
+		var held string
+		if json.Unmarshal(next.fields["held_report"], &held) == nil && held == reply.Content {
+			view[i+1].Content = fmt.Sprintf("[See held_report in run %d.]", next.run)
+		}
+		next = prior
+	}
+	return view
+}
+
+// A blocking question occupies the entire successful final reply. An example in
+// a report or a question mark in normal prose must remain ordinary report text.
+func nativeFinalQuestion(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	end := strings.IndexAny(text, " \t\n\r")
+	if end < 0 {
+		end = len(text)
+	}
+	if text[:end] != adapters.NativeQuestionMarker {
+		return "", nil
+	}
+	var question string
+	if json.Unmarshal([]byte(text[end:]), &question) != nil || strings.TrimSpace(question) == "" {
+		return "", errors.New("некорректный вопрос Antigravity: после " + adapters.NativeQuestionMarker + " ожидается один непустой вопрос в формате JSON-строки")
+	}
+	return strings.TrimSpace(question), nil
+}
+
 func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal, history []Message, session, model string, emit func(Event)) (r RunResult, err error) {
 	r.SessionID, r.Model = session, model
 	defer func() {
@@ -254,9 +336,21 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			emit(Event{Type: "failed", Failure: r.Failure, Text: err.Error()})
 		}
 	}()
+	ep := opts.Snapshot.Endpoint
+	splitAntigravity := ep.Engine == "antigravity" && opts.nativeWorkspace() && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-")
+	canAsk := splitAntigravity && opts.Sink != nil && !opts.OwnerChat
+	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
+	box.outputs.spillDir = j.spillDirectory()
+	defer box.outputs.close()
 	user := opts.InitialUser
+	var attachmentPaths []string
 	if opts.Sink != nil {
-		user, err = opts.Sink.ReadTask(true)
+		if sink, ok := opts.Sink.(nativeAttachmentSink); ok && splitAntigravity {
+			user, attachmentPaths, err = sink.ReadNativeTask()
+			box.attachments = sink
+		} else {
+			user, err = opts.Sink.ReadTask(true)
+		}
 		if err != nil {
 			return r, err
 		}
@@ -264,8 +358,6 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if strings.TrimSpace(user) == "" || opts.Messenger || opts.Benchmark {
 		return r, errors.New("задание для сетевого агента недоступно")
 	}
-	ep := opts.Snapshot.Endpoint
-	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
 	box.splitWorkspace = true
 	box.nativeFiles = true
 	var tools []ToolDef
@@ -279,6 +371,13 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	// A follow-up starts a fresh official session. Only visible conversation
 	// messages accompany the current receipt, never credentials or tool state.
+	historyHeading := "Prior conversation (context only):"
+	if opts.Sink != nil && splitAntigravity {
+		if view := compactNativeHistory(history, user); view != nil {
+			history = view
+			historyHeading = "Prior conversation (context only; unchanged task fields match the following run):"
+		}
+	}
 	var prior strings.Builder
 	for _, m := range history {
 		if m.Role == "assistant" || m.Role == "user" {
@@ -289,14 +388,27 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if opts.Sink != nil && len(user) >= 5000 {
 		brief = PrioritizeTaskBrief(user)
 	}
-	if allowed[adapters.ProjectChatTool] {
-		brief += "\n" + adapters.ProjectChatInstructions
+	if len(attachmentPaths) > 0 {
+		// Owner inputs belong to the current run. Keep their references out of
+		// the persistent journal and send file content only on an explicit read.
+		paths, _ := json.Marshal(attachmentPaths)
+		brief = "Owner attachments are listed under attachment_paths. Pass an exact file reference to read_file when needed.\n" + brief +
+			"\n{\"attachment_paths\":" + string(paths) + "}"
 	}
-	if reportAttachments(opts) {
+	if allowed[adapters.ProjectChatTool] {
+		chatInstructions := adapters.ProjectChatInstructions
+		if canAsk {
+			chatInstructions = adapters.NativeProjectChatInstructions
+		}
+		brief += "\n" + chatInstructions
+	}
+	if canAsk {
+		brief = adapters.NativeQuestionInstruction + " " + reportImagePathsInstruction + "\n" + brief
+	} else if reportAttachments(opts) {
 		brief = reportImageInstruction + "\n" + brief
 	}
 	if prior.Len() > 0 {
-		brief = "Current request:\n" + brief + "\nPrior conversation (context only):\n" + prior.String()
+		brief = "Current request:\n" + brief + "\n" + historyHeading + "\n" + prior.String()
 	}
 	if err = j.AppendMessage(Message{Role: "user", Content: user}); err != nil {
 		return r, err
@@ -348,8 +460,17 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			}
 		}
 		if reply.Final != "" {
+			var question string
+			if canAsk {
+				question, err = nativeFinalQuestion(reply.Final)
+				if err != nil {
+					return r, err
+				}
+			}
 			var images []string
-			if reportAttachments(opts) {
+			if question != "" {
+				reply.Final = question
+			} else if reportAttachments(opts) {
 				reply.Final, images, err = splitHarnessImages(reply.Final)
 				if err != nil {
 					return r, err
@@ -359,7 +480,12 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 				return r, err
 			}
 			if opts.Sink != nil && !opts.OwnerChat {
-				if err = opts.Sink.Report(reply.Final, "", "", nil, images); err != nil {
+				if question != "" {
+					err = opts.Sink.Ask(question)
+				} else {
+					err = opts.Sink.Report(reply.Final, "", "", nil, images)
+				}
+				if err != nil {
 					return r, err
 				}
 			}

@@ -1,8 +1,10 @@
 package localagent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,8 +18,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
@@ -40,6 +44,14 @@ type TaskSink interface {
 	Report(text, changes, tests string, files, images []string) error
 	Ask(text string) error
 	AskOwner(text string) error
+}
+
+// NativeAttachmentPrefix identifies a read-only owner input in a native task brief.
+const NativeAttachmentPrefix = "kotel-attachment:"
+
+type nativeAttachmentSink interface {
+	ReadNativeTask() (string, []string, error)
+	ReadNativeAttachment(ref string) ([]byte, error)
 }
 
 type taskNoteSink interface {
@@ -68,23 +80,24 @@ type projectChatSink interface {
 // ProjectChatToolDef is the fixed worker room operation shared with native hosts.
 func ProjectChatToolDef() ToolDef {
 	return ToolDef{Type: "function", Function: ToolFunctionDef{
-		Name: adapters.ProjectChatTool, Description: adapters.ProjectChatInstructions, Parameters: json.RawMessage(adapters.ProjectChatSchema),
+		Name: adapters.ProjectChatTool, Description: adapters.ProjectChatDescription, Parameters: json.RawMessage(adapters.ProjectChatSchema),
 	}}
 }
 
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
-	image        *NativeImage
-	Output       string
-	IsError      bool
-	Terminal     bool   // true after report, ask or ask_owner
-	unchanged    bool   // A successful write found the requested bytes already on disk.
-	fullRead     string // Complete local read for exact comparison with a visible write.
-	reviewHint   string // Local review guidance for the latest saved code.
-	invalidDraft bool   // Rejected locally before a delivery attempt.
-	reportText   string // Set only after the sink accepts a report.
-	Summary      string
-	Detail       string // Bounded activity metadata only, never tool output.
+	image           *NativeImage
+	Output          string
+	IsError         bool
+	Terminal        bool   // true after report, ask or ask_owner
+	unchanged       bool   // A successful write found the requested bytes already on disk.
+	fullRead        string // Complete local read for exact comparison with a visible write.
+	reviewHint      string // Local review guidance for the latest saved code.
+	invalidDraft    bool   // Rejected locally before a delivery attempt.
+	reportText      string // Set only after the sink accepts a report.
+	commandEvidence string // Prior bounded diagnostic used locally by command guards when Output is a preview.
+	Summary         string
+	Detail          string // Bounded activity metadata only, never tool output.
 }
 
 func (o ToolOutcome) commandTimedOut() bool {
@@ -109,12 +122,15 @@ func (o ToolOutcome) failedCommandExit() bool {
 
 // Toolbox holds workspace state and enforces read-only and path policies.
 type Toolbox struct {
+	workerChat     adapters.ProjectChatSession
 	commandLimit   time.Duration // Zero inherits only the parent deadline.
+	outputs        commandOutputStore
 	Workspace      string
 	ReadOnly       bool
 	FullAccess     bool
 	splitWorkspace bool
 	nativeFiles    bool // Only the paired CLI exchanges typed MCP content.
+	attachments    nativeAttachmentSink
 	MessengerOnly  bool
 	ExtraReadRoots []string
 	Sink           TaskSink
@@ -201,7 +217,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "report",
 					Description: reportDescription,
-					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Only the most relevant project-relative paths. Omit this optional list for large changes."},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach PNG, JPEG, GIF or WebP here using project-relative paths, up to 5 MB each. No separate shell command is needed."}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
+					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Only the most relevant project-relative paths. Omit this optional list for large changes."},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach PNG, JPEG, GIF or WebP here using project-relative paths, up to %s each. No separate shell command is needed."}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath, datasize.MB(reportfields.MaxImageBytes))),
 				},
 			},
 			ToolDef{
@@ -238,7 +254,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 			Type: "function",
 			Function: ToolFunctionDef{
 				Name:        "grep",
-				Description: "Search project text files for a regex. Use path and include to narrow large searches. Choose literal for exact text. Skips generated directories, binary files and files over 2 MiB.",
+				Description: "Search project text files for a regex. Use path and include to narrow large searches. Choose literal for exact text. Skips generated directories, binary files and files over " + datasize.MB(maxGrepFileBytes) + ".",
 				Parameters:  json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string","description":"Regex or literal search pattern"},"path":{"type":"string","description":"Optional relative subdirectory or file"},"include":{"type":"string","description":"Optional filename glob, e.g. *.cs"},"literal":{"type":"boolean","description":"Treat pattern as literal text"},"max_matches":{"type":"integer","description":"Maximum matching lines to return"}},"required":["pattern"],"additionalProperties":false}`),
 			},
 		},
@@ -343,7 +359,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	switch name {
 	case adapters.ProjectChatTool:
 		if chat, ok := t.Sink.(projectChatSink); ok && chat.HasProjectChat() {
-			data, err := chat.ProjectChat(ctx, json.RawMessage(tc.Function.Arguments))
+			data, err := t.workerChat.Call(ctx, json.RawMessage(tc.Function.Arguments), chat.ProjectChat)
 			if err != nil {
 				return ToolOutcome{IsError: true, Output: err.Error()}
 			}
@@ -408,6 +424,13 @@ func isKotelOp(name string) bool {
 }
 
 func (t *Toolbox) resolvePath(rel string) (string, error) {
+	cleaned := strings.TrimSpace(rel)
+	if strings.HasPrefix(cleaned, commandOutputPrefix) {
+		return "", errors.New("command output references may only be opened with read_file")
+	}
+	if t.attachments != nil && strings.HasPrefix(cleaned, NativeAttachmentPrefix) {
+		return "", errors.New("owner attachment references may only be opened with read_file")
+	}
 	if strings.TrimSpace(t.Workspace) == "" {
 		return "", errors.New("workspace folder is not set")
 	}
@@ -415,7 +438,6 @@ func (t *Toolbox) resolvePath(rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cleaned := strings.TrimSpace(rel)
 	var target string
 	if cleaned == "" || cleaned == "." {
 		target = root
@@ -539,14 +561,22 @@ func (t *Toolbox) execAsk(raw string, owner bool) ToolOutcome {
 	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "ask"}
 }
 
+type readFileInput struct {
+	Path      string `json:"path"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+}
+
 func (t *Toolbox) execReadFile(raw string) ToolOutcome {
-	var in struct {
-		Path      string `json:"path"`
-		StartLine int    `json:"start_line"`
-		EndLine   int    `json:"end_line"`
-	}
+	var in readFileInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" {
 		return ToolOutcome{Output: "path is required", IsError: true}
+	}
+	if strings.HasPrefix(in.Path, commandOutputPrefix) {
+		return t.outputs.read(in)
+	}
+	if t.attachments != nil && strings.HasPrefix(in.Path, NativeAttachmentPrefix) {
+		return t.readAttachment(in)
 	}
 	target, err := t.resolveReadPath(in.Path)
 	if err != nil {
@@ -565,6 +595,43 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
+	return t.readFileLines(in, target, data)
+}
+
+func (t *Toolbox) readAttachment(in readFileInput) ToolOutcome {
+	data, err := t.attachments.ReadNativeAttachment(in.Path)
+	if err != nil {
+		return ToolOutcome{Output: err.Error(), IsError: true}
+	}
+	if isNativeImage(in.Path, data) {
+		im, err := nativePreview(data)
+		if err != nil {
+			return ToolOutcome{Output: err.Error(), IsError: true}
+		}
+		return ToolOutcome{image: im, Summary: "read_file " + in.Path}
+	}
+	if utf8.Valid(data) && bytes.IndexFunc(data, func(r rune) bool {
+		return r < ' ' && r != '\t' && r != '\r' && r != '\n' || r == 0x7f
+	}) < 0 {
+		return t.readFileLines(in, "", data)
+	}
+	// Each complete row contains 76 base64 characters. Joining the rows
+	// in order recovers the original bytes, including across page boundaries.
+	var encoded []byte
+	for row := range slices.Chunk(data, 57) {
+		encoded = base64.StdEncoding.AppendEncode(encoded, row)
+		encoded = append(encoded, '\n')
+	}
+	out := t.readFileLines(in, "", encoded)
+	if !out.IsError {
+		out.Output = fmt.Sprintf("Binary attachment (%d bytes, base64).\n", len(data)) + out.Output
+	}
+	return out
+}
+
+// An empty target denotes a virtual attachment. Only a workspace file read
+// can grant editing permission or update evidence about a project draft.
+func (t *Toolbox) readFileLines(in readFileInput, target string, data []byte) ToolOutcome {
 	content := string(data)
 	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 	total := len(lines)
@@ -585,16 +652,18 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if end > total {
 		end = total
 	}
-	t.readFiles[target] = true
-	if prior, draft := t.reviewFiles[target]; draft {
-		// A range refreshes evidence for targeted edits only. Keep an earlier
-		// full read valid only while the whole file is still identical.
-		current := fingerprint(data)
-		current.full = start == 1 && end == total || prior != nil && prior.full && prior.digest == current.digest
-		t.reviewFiles[target] = current
-	}
-	if len(t.requestedCalls) > 0 {
-		t.rememberDeclarations(target, content)
+	if target != "" {
+		t.readFiles[target] = true
+		if prior, draft := t.reviewFiles[target]; draft {
+			// A range refreshes evidence for targeted edits only. Keep an earlier
+			// full read valid only while the whole file is still identical.
+			current := fingerprint(data)
+			current.full = start == 1 && end == total || prior != nil && prior.full && prior.digest == current.digest
+			t.reviewFiles[target] = current
+		}
+		if len(t.requestedCalls) > 0 {
+			t.rememberDeclarations(target, content)
+		}
 	}
 
 	var b strings.Builder
@@ -607,8 +676,8 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if len(data) == 0 {
 		n = 0
 	} else if start > 1 || end < n {
-		b.WriteString("Partial read. Check the remaining lines before concluding that text is missing.\n")
-	} else if len(content) > 512 && len(content) <= 64<<10 {
+		b.WriteString(partialReadFooter)
+	} else if target != "" && len(content) > 512 && len(content) <= 64<<10 {
 		fullRead = content
 	}
 	return ToolOutcome{fullRead: fullRead, Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
@@ -896,7 +965,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	if t.splitWorkspace {
 		cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool { return strings.HasPrefix(strings.ToUpper(e), "KOTEL_MODEL_PROXY_") })
 	}
-	var buf commandOutput
+	buf := t.outputs.capture()
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	var waitErr error
@@ -918,50 +987,38 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	} else {
 		waitErr = platform.RunChildGroup(cmdCtx, cmd)
 	}
-	out := buf.String()
-	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	result := ToolOutcome{Summary: in.Command, Detail: "local:exec:0"}
+	var status string
+	switch {
+	case errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
+		result.Detail = fmt.Sprintf("local:command_timeout:%d", timeout/time.Second)
+		status = fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n", timeout)
 		if in.matchesCommand(interactiveDiff) {
-			out = "cm diff can open an interactive window. Inspect the base revision with cm cat and compare files with a non-interactive tool. Do not repeat this command.\n" + out
+			status += "cm diff can open an interactive window. Inspect the base revision with cm cat and compare files with a non-interactive tool. Do not repeat this command.\n"
 		}
-		return ToolOutcome{
-			Output:  fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n%s", timeout, out),
-			IsError: true,
-			Summary: in.Command,
-			Detail:  fmt.Sprintf("local:command_timeout:%d", timeout/time.Second),
-		}
-	}
-	if cmdCtx.Err() != nil {
-		return ToolOutcome{
-			Output:  fmt.Sprintf("command stopped (%v)\n%s", cmdCtx.Err(), out),
-			IsError: true,
-			Summary: in.Command,
-			Detail:  "local:stopped",
-		}
-	}
-	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		return ToolOutcome{
-			Output:  incompleteCommandOutput + " Verify partial effects before continuing.\n" + out,
-			IsError: true,
-			Summary: in.Command,
-			Detail:  "local:exec:-1",
-		}
-	}
-	if waitErr != nil {
+	case cmdCtx.Err() != nil:
+		result.Detail = "local:stopped"
+		status = fmt.Sprintf("command stopped (%v)\n", cmdCtx.Err())
+	case errors.Is(waitErr, exec.ErrWaitDelay):
+		result.Detail = "local:exec:-1"
+		status = incompleteCommandOutput + " Verify partial effects before continuing.\n"
+	case waitErr != nil:
 		code := -1
 		if cmd.ProcessState != nil {
 			code = cmd.ProcessState.ExitCode()
 		}
-		return ToolOutcome{
-			Detail:  fmt.Sprintf("local:exec:%d", code),
-			Output:  fmt.Sprintf("command exited with error: %v\n%s", waitErr, out),
-			IsError: true,
-			Summary: in.Command,
-		}
+		result.Detail = fmt.Sprintf("local:exec:%d", code)
+		status = fmt.Sprintf("command exited with error: %v\n", waitErr)
 	}
-	if strings.TrimSpace(out) == "" {
-		out = "(exit 0, no output)"
+	result.IsError = status != ""
+	result.Output = status + t.outputs.finish(&buf)
+	if buf.previewed() {
+		result.commandEvidence = status + buf.diagnostic()
 	}
-	return ToolOutcome{Output: out, Summary: in.Command, Detail: "local:exec:0"}
+	if !result.IsError && strings.TrimSpace(result.Output) == "" {
+		result.Output = "(exit 0, no output)"
+	}
+	return result
 }
 
 // Keep both ends of diagnostics without retaining an unbounded build log.

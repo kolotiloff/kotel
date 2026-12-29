@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
 func datasetHarness(opts RunOptions) bool {
@@ -23,7 +25,9 @@ func reportAttachments(opts RunOptions) bool {
 	return opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
 }
 
-const reportImageInstruction = "Kotel sends your final reply as the task report. Only when requested, attach up to 4 project images (5 MB each) by adding a final line with KOTEL_IMAGES followed by a JSON array of project-relative paths, e.g. KOTEL_IMAGES [\"out/view.png\"].\n"
+var reportImageInstruction = "Kotel sends your final reply as the task report. " + reportImagePathsInstruction
+
+var reportImagePathsInstruction = "Only when requested, attach up to 4 project images (" + datasize.MB(reportfields.MaxImageBytes) + " each) by adding a final line with KOTEL_IMAGES followed by a JSON array of project-relative paths, e.g. KOTEL_IMAGES [\"out/view.png\"].\n"
 
 const imageMarker = "KOTEL_IMAGES "
 

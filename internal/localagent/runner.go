@@ -399,16 +399,16 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		if opts.Sink != nil {
 			b.WriteString("Follow the current task brief and project rules. ")
 		}
-		b.WriteString("Explore only the files you need and read files before editing. ")
-		if !opts.Benchmark {
-			if opts.Sink != nil {
-				b.WriteString("Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For a verified exact-format or answer-only request, send only the requested output via report_answer with just the text field, even after editing files. Otherwise use report for a concise summary with relevant changes, checks, files and up to 4 attached images. Put project-relative paths in report.images directly, without a separate attachment command. Disclose unresolved failures.\n")
-				b.WriteString(adapters.WorkerProjectRules)
+		if opts.Sink != nil && !opts.Benchmark {
+			b.WriteString("Explore only the files you need. Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For verified exact-format or answer-only requests use report_answer, even after editing. Keep reports concise. Disclose unresolved failures. Do not repeat your report in chat.\n")
+			b.WriteString(adapters.WorkerProjectRules)
+		} else {
+			b.WriteString("Explore only the files you need and read files before editing. ")
+			if opts.Benchmark {
+				b.WriteString("Return your final answer as text.")
 			} else {
 				b.WriteString("\n" + adapters.WorkerProtocolRules)
 			}
-		} else {
-			b.WriteString("Return your final answer as text.")
 		}
 	}
 	b.WriteString("\nFollow the requested output format exactly. Base your answer on tool results. For file changes, use the editing tools. Printing a tool call or file contents in the reply does not write a file. Task restrictions take precedence over default verification advice. Verify changes using only permitted checks before claiming success.")
@@ -420,11 +420,10 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 			b.WriteString("\n" + tasknotes.Instructions)
 		}
 		if chat, ok := opts.Sink.(projectChatSink); ok && chat.HasProjectChat() && !opts.OwnerChat {
-			b.WriteString("\n" + adapters.ProjectChatInstructions)
+			b.WriteString("\n" + adapters.BuiltinProjectChatInstructions)
 		}
-		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat.")
 		if opts.OwnerChat {
-			b.WriteString(" For an answer-only request use just the text field and omit commentary, checks and other optional fields.")
+			b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat. For an answer-only request use just the text field and omit commentary, checks and other optional fields.")
 		}
 	}
 	if !opts.Benchmark {
@@ -528,6 +527,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
+	toolbox.outputs.spillDir = journal.spillDirectory()
+	defer toolbox.outputs.close()
 	steer, _ := opts.Sink.(steerSink)
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
@@ -588,6 +589,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 	history = append(history, userMsg)
 
+	var reads fileReadView
 	var totalUsage UsageMetrics
 	var finalText string
 	var lastPromptTokens int64
@@ -595,7 +597,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	// Auxiliary inferences consume tokens but do not grant more tool steps.
 	recordUsage := func(usage UsageMetrics, action string, runSteps int, entries ...JournalEntry) error {
 		totalUsage.Add(usage)
-		step, snapshot := metrics.observe(usage, action, history, len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
+		step, snapshot := metrics.observe(usage, action, reads.project(history), len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
 		snapshot.RunSteps, snapshot.StepLimit = runSteps, profile.MaxSteps
 		if len(entries) == 0 {
 			// No completed message entered the context.
@@ -658,9 +660,10 @@ stepLoop:
 
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
-		if len(steering) == 0 && ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
+		if len(steering) == 0 && ShouldCompact(reads.project(history), lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
 			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail, ownerUpdate)
 			if ok {
+				toolbox.outputs.remindAfterCompaction(&compacted[compactRecapIndex])
 				var err error
 				if usage != nil {
 					err = recordUsage(*usage, "Сжатие истории", step-1, JournalEntry{Kind: "compaction", Messages: compacted})
@@ -671,6 +674,8 @@ stepLoop:
 					return journalFailure(step-1, err)
 				}
 				history = compacted
+				reads = fileReadView{}
+				calls.forgetTools("read_file")
 				updateCompacted = ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes
 				compactions++
 				lastPromptTokens = 0
@@ -714,7 +719,7 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:    model,
-			Messages: history, Images: images,
+			Messages: reads.project(history), Images: images,
 			ToolChoice:      toolChoice,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
@@ -994,12 +999,7 @@ stepLoop:
 			} else if tc.Function.Name == "read_file" && count == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
-				if previousReadVisible(history, outcome.Output) {
-					if len(outcome.Output) > 512 {
-						header, _, _ := strings.Cut(outcome.Output, "\n")
-						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
-					}
-				} else {
+				if !previousReadVisible(history, outcome.Output) {
 					calls.forget(callSig)
 					count = calls.add(callSig)
 				}
@@ -1185,7 +1185,7 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, sumErr := client.StreamChat(ctx, ChatRequest{
 			Model:           model,
-			Messages:        history,
+			Messages:        reads.project(history),
 			Tools:           nil,
 			ReasoningEffort: profile.Effort,
 		}, StreamCallbacks{

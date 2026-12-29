@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
@@ -26,6 +28,8 @@ type storeTaskSink struct {
 	store      *core.Store
 	run        string
 	receipt    string
+	// Populated when the native brief is built, before its tool server starts.
+	nativeFiles map[string][]byte
 }
 
 func (s *storeTaskSink) HasProjectChat() bool { return s.workerRoot != "" }
@@ -57,6 +61,42 @@ func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 		return "", err
 	}
 	return encodeLocalTaskBrief(brief)
+}
+
+func (s *storeTaskSink) ReadNativeTask() (string, []string, error) {
+	brief, err := s.store.ReadTask(s.run, s.receipt, true)
+	if err != nil {
+		return "", nil, err
+	}
+	raw, err := encodeLocalTaskBrief(brief)
+	if err != nil {
+		return "", nil, err
+	}
+	prefix := fmt.Sprintf("%s%d/", localagent.NativeAttachmentPrefix, brief.Run)
+	files := make(map[string][]byte, len(brief.Attachments))
+	var refs []string
+	for _, file := range brief.Attachments {
+		ref := prefix + file.Path
+		if file.Dir {
+			ref += "/"
+		} else {
+			files[ref] = file.Data
+		}
+		refs = append(refs, ref)
+	}
+	s.nativeFiles = files
+	return raw, refs, nil
+}
+
+func (s *storeTaskSink) ReadNativeAttachment(ref string) ([]byte, error) {
+	if err := s.store.CheckTaskReceipt(s.run, s.receipt); err != nil {
+		return nil, err
+	}
+	data, ok := s.nativeFiles[ref]
+	if !ok {
+		return nil, errors.New("attachment is not a listed file for this run")
+	}
+	return bytes.Clone(data), nil
 }
 
 // Keep binary input out of the task JSON and the agent transcript.
@@ -126,7 +166,7 @@ func reportImages(folder string, paths []string) ([]core.TaskImageFile, error) {
 		}
 		v, err := supervisor.ReadTaskFileForProject(context.Background(), folder, folder, false, path, "preview")
 		if err != nil || v.Format != "image" {
-			return nil, fmt.Errorf("image %d must be a readable project image up to %d MB", i+1, core.MaxTaskImage>>20)
+			return nil, fmt.Errorf("image %d must be a readable project image up to %s", i+1, datasize.MB(core.MaxTaskImage))
 		}
 		out = append(out, core.TaskImageFile{Name: v.Name, Data: v.Data})
 	}

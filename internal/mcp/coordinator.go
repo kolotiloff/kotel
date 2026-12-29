@@ -82,9 +82,9 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - install_harness installs opencode, qwen-code, pi or codex-cli with its dependencies on a single named online computer in My Network, or self. Only install on explicit user request. Do not repeat after an uncertain result.
 - install_agent_cli installs a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network and registers it in Kotel. If it returns waiting or running, pass only request_id to poll status without starting another install. After installation, always share the returned local sign_in_steps with the owner — Kotel never automates interactive OAuth/login.
 - Only an explicit request for OpenAI API uses agent=openai. Use its list_agents entry on the key host and copy the exact model selector. A local ID, even with the codex-cli harness, is not an OpenAI API selector. For openai omit harness to use the default. When asked for a specific harness pass harness (kotel, opencode, pi, qwen-code, codex-cli). For local, use the project computer's model_options from list_agents and list_local_models for the model inventory. Pass the exact local selector as model. Prefer default_harness when true, otherwise kotel, unless a specific harness was requested. Never install a missing harness or substitute another one automatically.
-- start_task takes an optional model. Prefer an explicit selection from that agent's models in list_agents when the list has a suitable option. model_options explains the suggested work, from small edits to hard investigations. Copy selections such as gpt-6.2-astra[effort=high] unchanged. Omit model to use the executor's CLI default in your own network. Never invent IDs, guess effort, retry or switch automatically on rejection. The executor must have CLI account access to the selection.
+- start_task takes an optional model. Prefer an explicit selection from that agent's models in list_agents when the list has a suitable option. model_options explains the suggested work, from small edits to hard investigations. Copy selections such as gpt-6.2-astra[effort=high] unchanged. For a direct CLI task, omit model to use its default. For a shared CLI, select from its workspace_models. Never invent IDs, guess effort, retry or switch automatically on rejection. The executor must have CLI account access to the selection.
 - start_task and tasks distinguish requested_model and requested_reasoning_effort from ran_model and reasoning_effort. model_selection is default or explicit. The first call usually only confirms the task was queued. Read tasks for the executor's model when it becomes available. A missing reported field means Kotel could not confirm it.
-- A report or question that ends with «[N picture(s) attached: read them with task_images]» has pictures from the worker (a screenshot, a chart): look at them with task_images before you judge the result.
+- Check a worker’s attached pictures before judging a report or question. In task_messages, picture_count and pictures survive clipped text; pass the chosen picture’s id to task_images as image_id.
 - A report is the worker's short summary. Its full last message is kept too: when a report or failure ends with «[Messenger] The worker's full final message has N characters», read it with task_output before asking the worker again; it is lost nowhere, even if the worker deleted its file.
 - answer answers a worker's question (pass question_id and a unique op_id); the worker continues in the same session.
 - A worker may ask the owner instead of you, when the project's rules allow it. wait then returns an owner_question event with the question, and owner_answered with the owner's answer once given; the task shows waiting_owner meanwhile. The owner usually answers in the window. When the owner answers it to you in this chat, or asks you to answer for them, call answer with that question; the window shows that you gave the answer. Do not answer it on your own.
@@ -107,7 +107,7 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - answer_refused: the other computer did not accept your answer, and the question is open again (the task waits again); answer it once more if the reason allows, or tell the owner.
 - A computer marked reconnecting was in the network a moment ago and has not reported since a restart: a task for it is accepted and waits on the server until it is back. models_note and limit_note explain an empty models list or a missing limit.
 - list_agents shows each agent's limit when one is known: state ok, warning (close to the limit) or exhausted, used_percent when known, resets_at and observed_at. With source "check", Kotel read it from the agent's account outside any task (Codex, every 10 minutes, without a model call): windows then lists every window with its used_percent and resets_at, such as a five-hour and a weekly one, and the fields above repeat the one used the most. Without source, it is what the agent said at the end of its last run, not a live reading. reset_passed (on the limit or on a window) means that reset time has passed, so it is likely available again; a run that completed on that computer since clears exhausted to ok. A limit is shared by every use of the same account, this chat included. Before choosing where to start a task, look at the limits: prefer an agent whose limit is not exhausted and that has the most left; spread a long queue (an overnight one) so no agent runs out while another sits idle, and give big tasks to an agent with room in its weekly window too. Tell the owner when the one they asked for is close to or at its limit, before or instead of starting it. start_task adds limit_note when the chosen agent's last limit is close or exhausted.
-- For a correction to a running worker on your network, use note_task immediately. Default delivery=now requests the current turn. Use delivery=queue only for a deferred message. If steering is unavailable the note waits for a checkpoint or follow-up. Only delivery=delivered confirms receipt. Check status with identical task_id, op_id and text. Never change op_id for a retry or cancel and restart to force delivery. Use answer for an open question.
+- For a correction to a running worker on your network, use note_task immediately. Default delivery=now requests the current turn. Use delivery=queue only for a deferred message. If steering is unavailable the note waits for a checkpoint or follow-up. Only delivery=delivered confirms receipt. Check status with op_id alone. Never change op_id for a retry or cancel and restart to force delivery. Use answer for an open question.
 - To follow up in a saved worker conversation, use continue_task instead of start_task. To switch worker models, pass model from list_agents for the same agent on the same computer. Omit it to keep the current model. Always omit model for local models, OpenAI API tasks and tasks where the agent runs on a separate computer from the project. Do not cancel a task to switch models. Wait for the current run to finish. Read task_messages first and send what is already done and the next instruction. Finished and stopped tasks can resume if the provider still has the conversation. After an interruption or a blockage, the executor must confirm the old worker has exited before starting another turn. A refusal explains what needs to happen before continuing.
 - Kotel already tells every worker to keep its report to a few lines, to put long details in a file and to follow the owner's rules for this project. A report ends with labelled lines when the worker gave them: «Изменения:» (commit or changeset), «Тесты:» and «Файлы:» (paths to read when needed). Do not ask workers for a «taken» line or a limit line: the task's state shows when it was accepted, and limits come from list_agents.
 - Terminal wait events (report, failed, completed) include ready summary fields when known: duration_sec, duration_text, total_tokens and total_tokens_text. When reporting a finished task to the owner, include a compact parenthetical summary with the commit/changeset (if any), total_tokens_text and duration_text — e.g. (cs:8300, 21.5M tokens, 45m) — using these ready fields from wait without an extra tasks call.
@@ -142,6 +142,15 @@ type coordinator struct {
 	// wait; seenKnown is false until its first wait (T-074).
 	seen      int64
 	seenKnown bool
+	// A tasks snapshot can establish the watch cursor before dispatch. Later
+	// listings may already include reports the coordinator hasn't received.
+	startCursor          int64
+	dispatchesInProgress int
+	dispatchStarted      bool
+	// Full guidance delivered in the current mode, under out. The first
+	// wait and first launch each keep their own complete instructions.
+	deliveredGuidance       string
+	waitGuided, startGuided bool
 	// chat names this coordinator chat; tookOver is a one-time note that it
 	// replaced another chat of the project (T-090).
 	chat     string
@@ -227,19 +236,24 @@ func (c *coordinator) markSeenLocked(cursor int64) {
 	}
 }
 
+type unreadEventNotice struct {
+	after int64
+	text  string
+}
+
 // unreadNotice says how many events came after the chat's last wait, so a
 // chat whose wait the owner interrupted goes back for them (T-074). It never
 // moves the cursor.
-func (c *coordinator) unreadNotice() string {
+func (c *coordinator) unreadNotice() unreadEventNotice {
 	c.out.Lock()
 	seen, known := c.seen, c.seenKnown
 	c.out.Unlock()
 	if !known {
-		return ""
+		return unreadEventNotice{}
 	}
 	events, _, err := c.store.TaskEvents(c.project, core.AudienceCoordinator, seen, coordinatorMaxReturned+1)
 	if err != nil || len(events) == 0 {
-		return ""
+		return unreadEventNotice{}
 	}
 	count := fmt.Sprint(len(events))
 	if len(events) > coordinatorMaxReturned {
@@ -249,7 +263,8 @@ func (c *coordinator) unreadNotice() string {
 	if len(events) == 1 {
 		noun = "event"
 	}
-	return fmt.Sprintf("Kotel: %s new %s of this project's tasks (reports, questions or failures) arrived since your last wait. Finish this step, then call wait with after=%d to read them.", count, noun, seen)
+	text := fmt.Sprintf("Kotel: %s new %s of this project's tasks (reports, questions or failures) arrived since your last wait. Finish this step, then call wait with after=%d to read them.", count, noun, seen)
+	return unreadEventNotice{after: seen, text: text}
 }
 
 // ServeCoordinator runs the coordinator MCP server for one project until in closes.
@@ -322,20 +337,20 @@ func (c *coordinator) serve(in io.Reader) error {
 				c.clientName = p.ClientInfo.Name
 			}
 			c.mu.Unlock()
-			name := "kotel"
-			instructions := c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project
+			// An owner-enabled chat already gets its coordination workflow in the launch prompt.
+			name := "kotel-task"
+			instructions := strings.TrimPrefix(conversationGuide, "\n")
 			if c.task == nil {
+				name = "kotel"
+				instructions = c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project + conversationGuide
 				_ = c.store.TouchCoordinatorClient(c.project, p.ClientInfo.Name)
 				_ = c.store.RefreshCoordinatorProcess(c.project, c.chat, c.self)
-			} else {
-				name = "kotel-task"
-				instructions = adapters.ChatCoordinatorInstructions
 			}
 			c.respond(req.ID, map[string]any{
 				"protocolVersion": p.ProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 				"serverInfo":      map[string]any{"name": name, "version": "0.2.0"},
-				"instructions":    instructions + conversationGuide,
+				"instructions":    instructions,
 			}, nil)
 		case req.Method == "ping":
 			c.respond(req.ID, map[string]any{}, nil)
@@ -352,14 +367,15 @@ func (c *coordinator) serve(in io.Reader) error {
 			}
 			c.respond(req.ID, map[string]any{"tools": list}, nil)
 		case req.Method == "tools/call":
-			if c.task != nil {
+			var tool struct {
+				Name string `json:"name"`
+			}
+			_ = json.Unmarshal(req.Params, &tool)
+			if c.task != nil && slices.Contains(adapters.TaskToolNames, tool.Name) {
 				var params map[string]any
 				_ = json.Unmarshal(req.Params, &params)
-				name, _ := params["name"].(string)
-				if slices.Contains(adapters.TaskToolNames, name) {
-					c.respond(req.ID, taskSession.call(c.task.store, c.task.run, c.task.receipt, params), nil)
-					continue
-				}
+				c.respond(req.ID, taskSession.call(c.task.store, c.task.run, c.task.receipt, params), nil)
+				continue
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			key := string(req.ID)
@@ -367,7 +383,7 @@ func (c *coordinator) serve(in io.Reader) error {
 			c.pending[key] = cancel
 			c.mu.Unlock()
 			wg.Add(1)
-			go func(id, params json.RawMessage) {
+			go func(id, params json.RawMessage, name string) {
 				defer wg.Done()
 				defer func() {
 					c.mu.Lock()
@@ -383,33 +399,20 @@ func (c *coordinator) serve(in io.Reader) error {
 					c.respond(id, coordinatorResult(err.Error(), true), nil)
 					return
 				}
-				var reply map[string]any
-				if pics, ok := result.(imagesResult); ok {
-					reply = pics.reply()
-				} else {
-					raw, _ := json.Marshal(result)
-					reply = coordinatorResult(string(raw), false)
-				}
-				if !isWaitCall(params) {
-					if notice := c.unreadNotice(); notice != "" {
-						reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": notice})
-					}
-				}
 				c.mu.Lock()
 				took := c.tookOver
 				c.tookOver = ""
 				c.mu.Unlock()
-				if took != "" {
-					reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": took})
-				}
-				if m, ok := result.(map[string]any); ok && isWaitCall(params) {
-					if cursor, ok := m["cursor"].(int64); ok {
-						c.respondWithCursor(id, reply, nil, cursor)
-						return
+				if name == "wait" {
+					if m, ok := result.(map[string]any); ok {
+						if cursor, ok := m["cursor"].(int64); ok {
+							c.respondWait(id, m, cursor, took)
+							return
+						}
 					}
 				}
-				c.respond(id, reply, nil)
-			}(req.ID, req.Params)
+				c.respondTool(id, name, result, c.unreadNotice(), took)
+			}(req.ID, req.Params, tool.Name)
 		default:
 			c.respond(req.ID, nil, map[string]any{"code": -32601, "message": "Method not found"})
 		}
@@ -420,14 +423,6 @@ func (c *coordinator) serve(in io.Reader) error {
 	}
 	c.mu.Unlock()
 	return scanner.Err()
-}
-
-func isWaitCall(params json.RawMessage) bool {
-	var p struct {
-		Name string `json:"name"`
-	}
-	_ = json.Unmarshal(params, &p)
-	return p.Name == "wait"
 }
 
 func coordinatorResult(text string, isError bool) map[string]any {
@@ -554,7 +549,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 				result["budget_warnings"] = bw
 			}
 			c.attachChatStatus(ctx, result)
-			return c.withWatch(result, cursor), nil
+			return result, nil
 		}
 		if board == nil {
 			board = conversationSignal(watchCtx, c.dataRoot, c.project, c.chat, nil)
@@ -568,7 +563,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
 				res["budget_warnings"] = bw
 			}
-			return c.withWatch(res, after), nil
+			return res, nil
 		case state := <-board:
 			if c.superseded() {
 				continue
@@ -580,7 +575,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			}
 			result := map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": false}
 			state.attach(result)
-			return c.withWatch(result, after), nil
+			return result, nil
 		case <-signal:
 			signal = nil
 		case <-tick.C:
@@ -601,10 +596,116 @@ func (c *coordinator) notify(method string, params any) {
 }
 
 func (c *coordinator) respond(id json.RawMessage, result any, rpcErr any) {
-	c.respondWithCursor(id, result, rpcErr, -1)
+	c.out.Lock()
+	defer c.out.Unlock()
+	c.writeResponseLocked(id, result, rpcErr)
 }
 
-func (c *coordinator) respondWithCursor(id json.RawMessage, result any, rpcErr any, cursor int64) {
+func appendTakeoverNote(reply map[string]any, note string) {
+	if note != "" {
+		reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": note})
+	}
+}
+
+func shortenWaitingReminder(result map[string]any) {
+	if result["watch"] != nil {
+		result["waiting"] = "If monitoring continues, handle pending events and arm this watch once before ending the turn."
+	} else {
+		result["waiting"] = "Stay in this turn and wait again while monitoring. An empty timeout is not completion."
+	}
+}
+
+// Record the mode only once the entire reply has reached the client.
+func (c *coordinator) recordGuidance(mode, tool string) {
+	if c.deliveredGuidance != mode {
+		c.deliveredGuidance = mode
+		c.waitGuided, c.startGuided = false, false
+	}
+	switch tool {
+	case "wait":
+		c.waitGuided = mode != ""
+	case "start_task":
+		c.startGuided = true
+	}
+}
+
+// Keep guidance, the cursor printed in the command and their delivery in wire order.
+func (c *coordinator) respondTool(id json.RawMessage, name string, result any, unread unreadEventNotice, takeover string) {
+	c.out.Lock()
+	defer c.out.Unlock()
+	var guidance string
+	switch name {
+	case "start_task", "answer", "continue_task":
+		m := result.(map[string]any)
+		cursor := c.startCursor
+		if c.seenKnown {
+			cursor = c.seen
+		}
+		m["cursor"] = cursor
+		c.withWatch(m, cursor)
+		if m["watch"] == nil {
+			next := fmt.Sprintf("Call wait with after=%d, timeout_seconds 30 and if_owner true.", cursor)
+			if name == "continue_task" {
+				next += " Check for the report, question or executor refusal."
+			}
+			m["next"] = next
+		}
+		guidance = m["waiting"].(string)
+		if guidance == c.deliveredGuidance && (name != "start_task" || c.startGuided) {
+			shortenWaitingReminder(m)
+		}
+	}
+	var reply map[string]any
+	if pics, ok := result.(imagesResult); ok {
+		reply = pics.reply()
+	} else {
+		raw, _ := json.Marshal(result)
+		reply = coordinatorResult(string(raw), false)
+	}
+	// A parallel wait may have delivered the events since the lookup.
+	if unread.text != "" && unread.after == c.seen {
+		reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": unread.text})
+	}
+	appendTakeoverNote(reply, takeover)
+	if c.writeResponseLocked(id, reply, nil) {
+		if guidance != "" {
+			c.recordGuidance(guidance, name)
+		}
+		if name == "tasks" {
+			m := result.(map[string]any)
+			if full, ok := m["waiting"].(string); ok && m["unchanged"] != true {
+				c.recordGuidance(full, name)
+			}
+			if !c.dispatchStarted && c.dispatchesInProgress == 0 {
+				c.startCursor = m["cursor"].(int64)
+			}
+		}
+	}
+}
+
+func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cursor int64, takeover string) {
+	c.out.Lock()
+	defer c.out.Unlock()
+	var guidance string
+	if result["superseded"] != true {
+		c.withWatch(result, cursor)
+		guidance = result["waiting"].(string)
+		if guidance == c.deliveredGuidance && c.waitGuided {
+			shortenWaitingReminder(result)
+		}
+	}
+	raw, _ := json.Marshal(result)
+	reply := coordinatorResult(string(raw), false)
+	appendTakeoverNote(reply, takeover)
+	if c.writeResponseLocked(id, reply, nil) {
+		c.recordGuidance(guidance, "wait")
+		if result["superseded"] != true {
+			c.markSeenLocked(cursor)
+		}
+	}
+}
+
+func (c *coordinator) writeResponseLocked(id json.RawMessage, result any, rpcErr any) bool {
 	msg := map[string]any{"jsonrpc": "2.0", "id": id}
 	if rpcErr != nil {
 		msg["error"] = rpcErr
@@ -612,12 +713,9 @@ func (c *coordinator) respondWithCursor(id json.RawMessage, result any, rpcErr a
 		msg["result"] = result
 	}
 	raw, _ := json.Marshal(msg)
-	c.out.Lock()
-	defer c.out.Unlock()
 	line := append(raw, '\n')
-	if n, err := c.w.Write(line); cursor >= 0 && err == nil && n == len(line) {
-		c.markSeenLocked(cursor)
-	}
+	n, err := c.w.Write(line)
+	return err == nil && n == len(line)
 }
 
 // CoordinatorMain is the entry for `messenger coordinator --project NAME`.
