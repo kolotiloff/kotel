@@ -2,9 +2,9 @@
 
 ## Resume here
 
-**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). Start the next update with [automated check performance](#priority-1-speed-up-automated-checks) and chat opening performance.
+**28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). Finish chat performance first, then resume [automated check performance](#priority-1-speed-up-automated-checks).
 
-**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
+**Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page and keep background checks on schedule. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.
 
 **Next update · T-577.** Give the coordinator the same two choices the owner has for a running task. Keep regular `note_task` delivery at a worker checkpoint. Add an explicit send-now option through the same active-turn delivery mechanism as the window button where the worker supports it. Update the coordinator skill and MCP tool description. Check local and paired delivery, unsupported workers, and repeat requests with the same operation ID. Report whether the note was queued or delivered. Keep the existing cancellation command separate from this flow.
 
@@ -423,6 +423,7 @@ The split-store audit reproduced a provider conversation ID accepted in two proj
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show Projects under the network name. Share history and read positions across paired computers. Keep team history subject to device approval.
+- [x] **11.2 cached navigation in isolation (T-580)** Reuse recent conversations, preserve sync and validate unchanged pages without fetching posts. Keep native window acceptance open.
 - [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
 - [x] **11.2 isolated** Seek the first unread post and quoted posts directly. Load earlier and later pages on demand and cap the displayed history.

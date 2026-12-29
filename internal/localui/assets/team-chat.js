@@ -445,7 +445,10 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
           if(pictureCache.size>=64)pictureCache.delete(pictureCache.keys().next().value);
           pictureCache.set(seq,request({...identity(),action:'images',room,seq}).then(r=>r.images));
         }
-        images=await pictureCache.get(seq);
+        // Touch even on a hit so a switch retains the pictures just viewed.
+        const loaded=pictureCache.get(seq);
+        pictureCache.delete(seq);pictureCache.set(seq,loaded);
+        images=await loaded;
         if(!group.isConnected)return;
       }
       if(!images?.length)throw Error();
@@ -596,12 +599,18 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   // Retain at most four recently viewed pages in this window.
   // Never reuse one across a membership change or advance receipts from it.
   const previews=new Map();
+  let historyVersion='';
   function rememberRoom(){
     const r=current();
-    if(view?.state!=='active'||view.room!==room||!r?.audience||!scrollSignature)return;
+    if(view?.state!=='active'||!r?.audience||!scrollSignature)return;
+    if(view.room!==room&&previews.get(room)?.posts!==posts)return;
     previews.delete(room);
     if(previews.size>=4)previews.delete(previews.keys().next().value);
-    previews.set(room,{audience:r.audience,posts,more,newer,firstUnread,
+    // Keep rendered text pages, but never pin image blobs or a paging loader.
+    const nodes=!paging&&!view.outbox?.length&&!feed.querySelector('.am-pictures')?[...feed.children]:null;
+    // Keep at most eight compressed responses per room, never decoded images.
+    const images=[...pictureCache].slice(-8);
+    previews.set(room,{audience:r.audience,posts,more,newer,firstUnread,historyVersion,nodes,scrollSignature,images,
       outbox:view.outbox,top:atBottom()?null:feed.scrollTop});
   }
   function prunePreviews(next){
@@ -610,7 +619,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     }
   }
   function reset(keepPreviews=false){
-    signature=listSignature=scrollSignature='';posts=[];more=newer=false;firstUnread=lastRead=intent=0;
+    signature=listSignature=scrollSignature=historyVersion='';posts=[];more=newer=false;firstUnread=lastRead=intent=0;
     clearTimeout(readTimer);paging?.remove();paging=null;jump.hidden=true;jump.disabled=false;showLatest=false;
     feed.replaceChildren();roster.replaceChildren();roster.hidden=true;
     listing=false;thread.inert=false;picker.hidden=true;
@@ -639,6 +648,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
   }
   function close(){
     rememberRoom();saveDraft();drawer.hidden=true;trigger.hidden=false;trigger.setAttribute('aria-expanded','false');trigger.focus();
+    for(const page of previews.values())page.images=[];
     reset(true);focusSeq=0;refresh();
   }
   drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(listing)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
@@ -669,8 +679,8 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       const writing=history&&!view.local&&typingUntil>Date.now()&&visible()&&input===document.activeElement&&
         current()?.audience&&drafts.get(room)?.audience===current().audience;
       const next=await request(history&&!paused?{action:'history',...identity(),room,
-        ...(writing?{op:'typing-v1',audience:current().audience}:{}),
-        seq:focusSeq||undefined,fromUnread:!showLatest&&!posts.length&&!focusSeq||undefined}:{action:enter&&!drawer.hidden?'open':'state'});
+        ...(writing?{op:'typing-v1',audience:current().audience}:{op:'history-v1:'+(showLatest?'':historyVersion)}),
+        seq:focusSeq||undefined,fromUnread:!showLatest&&!historyVersion&&!posts.length&&!focusSeq||undefined}:{action:enter&&!drawer.hidden?'open':'state'});
       if(next.state==='join'&&view?.state==='link'&&next.scope===view.scope)next.state='link';
       if(token!==generation)return;
       if(enter&&!history&&['rejected','standalone','join'].includes(next.state))next.state='upgrade';
@@ -707,6 +717,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
         next.room=room;
         next.paused=true;
       }
+      if(history&&!paused)historyVersion=next.historyVersion||'';
       const teamChanged=!!next.team!==!!view?.team;
       view=next;
       if(teamChanged)size();
@@ -966,7 +977,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     }
     if(view.room!==room||(view.local&&room==='all'))return;
     showTyping(view.typing);
-    if(!view.paused){
+    if(!view.paused&&!view.unchanged){
       const latest=view.posts||[];
       if(!posts.length||!latest.length||latest[0].seq>posts.at(-1).seq){
         if(posts.length&&view.more&&!atBottom()){
@@ -1010,11 +1021,24 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       // The notification carries text only. Fetch quotes, pictures and context.
       paint([target.latest]);
     }else if(cached){
+      for(const [seq,loaded] of cached.images)pictureCache.set(seq,loaded);
       if(seeking)paint(cached.posts);
       else{
-        ({posts,more,newer,firstUnread}=cached);
+        ({posts,more,newer,firstUnread,historyVersion}=cached);
+        if(cached.nodes){
+          feed.replaceChildren(...cached.nodes);
+          scrollSignature=cached.scrollSignature;
+          jump.hidden=!newer;
+        }
         paint();
-        if(cached.top!==null)feed.scrollTop=cached.top;
+        feed.scrollTop=cached.top??feed.scrollHeight;
+        if(!opening&&!offline&&!target.unread&&!cached.outbox?.length){
+          // Supersede any previous room response without pushing back the
+          // periodic sync deadline on each switch.
+          generation++;
+          if(!due)schedule(3000);
+          return;
+        }
       }
     }
     focusSeq=seq;
@@ -1205,7 +1229,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
     const older=direction==='older',later=direction==='newer';
     const cursor=older?{before:posts[0].seq}:later?{after:posts.at(-1).seq}:seq?{seq}:{};
     const token=++generation;
-    clearTimeout(timer);intent=0;
+    clearTimeout(timer);due=0;intent=0;
     const row=feed.querySelector('[data-direction="'+direction+'"]');
     const loader=activityLoader(row?'am-archive-loading':'am-history-loader-top',tr('Загружаем…'));
     paging=loader;
@@ -1217,6 +1241,7 @@ window.initTeamChat=function({syncDictation,finishDictation,activityLoader,popMe
       if(r.state!=='active'||r.room!==room||r.self!==view.self||r.scope!==view.scope){
         saveDraft();reset();schedule(0);return;
       }
+      historyVersion='';
       const batch=r.posts||[];
       const top=feed.getBoundingClientRect().top;
       const anchor=[...feed.querySelectorAll('[data-seq]')].find(n=>n.getBoundingClientRect().bottom>top);

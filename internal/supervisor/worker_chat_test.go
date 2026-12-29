@@ -123,7 +123,16 @@ func TestProjectWorkerChat(t *testing.T) {
 	reply := core.CoordinationRequest{Action: "send", Text: "Worker response", Op: "reply", Reply: posts[1].Seq}
 	worker(remote, second, reply)
 	worker(remote, second, reply)
+	conditional := history
+	conditional.Op = "history-v1:"
+	conditional.Op += admin(conditional).HistoryVersion
+	if v := admin(conditional); !v.Unchanged || len(v.Posts) > 0 {
+		t.Fatal("idle workers poll fetched history")
+	}
 	worker(remote, second, core.CoordinationRequest{Action: "read", Read: posts[1].Seq})
+	if v := admin(conditional); v.Unchanged || len(v.Posts) != 3 || v.Posts[0].ReadBy == 0 {
+		t.Fatal("worker read did not refresh the administrator's receipt")
+	}
 	if v := worker(remote, second, inbox).(map[string]any); v["unread"] != 0 {
 		t.Fatal("unread cursor changed for own post", v)
 	}

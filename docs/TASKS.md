@@ -11,9 +11,9 @@ How to use it:
 
 ## Now
 
-**T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. First development task after 1.0.58. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
+**T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676, D-677 and D-679. First priority for review. Recent rooms open from memory and idle polls skip unchanged history. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
 
-**T-580 — Floating chat and fast reopening** · `feat/t-580-floating-chat` · D-676. Implemented for review. See [layout controls](TEAM_CHAT.md#floating-chat-layout-t-580) and [preview behavior](TEAM_CHAT.md#chat-opening-performance).
+**T-576 — Speed up and clean up automated checks** · `docs/t-576-check-performance` · D-673. Resume after chat performance. Record per-test durations, improve the slowest fixtures, split browser engine checks if the measured savings justify it, and review redundant or informational runs. See the [roadmap](ROADMAP.md#priority-1-speed-up-automated-checks).
 
 **T-577 — Let coordinators send a note immediately to a running worker** · D-674. Include in the update after 1.0.58. Expose both checkpoint delivery and explicitly requested active-turn delivery through MCP. Teach the coordinator skill when to use each mode and how to verify the result.
 

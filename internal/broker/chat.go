@@ -94,6 +94,9 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
+	HistoryVersion string `json:"historyVersion,omitempty"`
+	Unchanged      bool   `json:"unchanged,omitempty"`
+
 	Typing      string       `json:"typing,omitempty"`
 	Images      []ChatImage  `json:"images,omitempty"`
 	NetworkName string       `json:"networkName,omitempty"`
@@ -223,6 +226,44 @@ func chatAudience(g chatGroup) (ids []string, stamp string) {
 	slices.Sort(ids)
 	slices.Sort(audience)
 	return ids, hash(g.ID + "/" + strings.Join(audience, "/"))
+}
+
+// A desktop can validate its latest page using the existing optional operation
+// field. Older gateways ignore this marker and return the normal history page.
+const historyVersionOp = "history-v1:"
+
+// Posts and their references are append-only. A later post (even from another
+// device of the same person), a changed membership boundary or a peer receipt
+// can change the page. Presence and the viewer's read cursor only affect the
+// directory, which is returned even on a hit.
+func chatHistoryVersion(tx *sql.Tx, scope, who string, room, parent chatGroup) (string, error) {
+	var last int64
+	since := room.Seats[who].Since
+	if err := tx.QueryRow("SELECT coalesce(max(seq),0) FROM chat_posts WHERE room=? AND seq>?", room.ID, since).Scan(&last); err != nil {
+		return "", err
+	}
+	readers := make(map[string][2]int64, len(room.Seats))
+	for id, s := range room.Seats {
+		if id != who && s.Since >= 0 {
+			readers[id] = [2]int64{s.Since, s.Read}
+		}
+	}
+	if WorkerChatRoom(room.ID) {
+		// Receipts also count workers that are no longer online.
+		for _, s := range parent.Seats {
+			if s.Since >= 0 {
+				for id, worker := range s.Workers {
+					readers[id] = [2]int64{s.Since, max(s.Since, worker.Read)}
+				}
+			}
+		}
+	}
+	// JSON sorts map keys, so seat iteration order cannot invalidate the page.
+	data, err := json.Marshal([]any{scope, who, room.ID, since, last, readers})
+	if err != nil {
+		return "", err
+	}
+	return hash(string(data)), nil
 }
 
 func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) (*ChatView, error) {
@@ -870,6 +911,16 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		v.Room = q.Room
 		var rows *sql.Rows
 		var e error
+		if !agent && !worker && q.Action == "history" && q.Before == 0 && q.After == 0 && q.Seq == 0 && strings.HasPrefix(q.Op, historyVersionOp) {
+			v.HistoryVersion, e = chatHistoryVersion(tx, v.Scope, who, selected, parent)
+			if e != nil {
+				return nil, e
+			}
+			if !q.FromUnread && q.Op == historyVersionOp+v.HistoryVersion {
+				v.Unchanged = true
+				return v, nil
+			}
+		}
 		// Timeline notices are for people only. They must never wake a
 		// coordinator or look like an incoming question.
 		filter := ""
@@ -957,6 +1008,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 					return nil, e
 				}
 			}
+		}
+		if v.Newer {
+			v.HistoryVersion = ""
 		}
 		if !inbox && !forward {
 			slices.Reverse(v.Posts)

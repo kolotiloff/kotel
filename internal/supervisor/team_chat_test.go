@@ -775,14 +775,23 @@ func TestTeamChatNetworkProjects(t *testing.T) {
 	if r := call(reader, open); !r.Local || r.Self != v.Self || r.Scope != v.Scope || r.NetworkName != "North" {
 		t.Fatal("different identity")
 	}
-	h := call(reader, history)
-	if len(h.Posts) != 2 || h.Posts[1].Text != "reply" || h.Rooms[1].Board.Unread != 1 {
+	conditional := history
+	conditional.Op = "history-v1:"
+	h := call(reader, conditional)
+	if h.HistoryVersion == "" || len(h.Posts) != 2 || h.Posts[1].Text != "reply" || h.Rooms[1].Board.Unread != 1 {
 		t.Fatal("missing earlier history or unread")
 	}
 	read := history
 	read.Action, read.Read = "read", h.Posts[1].Seq
 	call(reader, read)
+	conditional.Op += h.HistoryVersion
+	if r := call(source, conditional); !r.Unchanged || len(r.Posts) != 0 || r.Rooms[1].Board.Unread != 0 || r.Rooms[1].Board.Read != read.Read {
+		t.Fatal("conditional network poll lost the shared cursor")
+	}
 	post(reader, "2", "follow-up")
+	if r := call(source, conditional); r.Unchanged || len(r.Posts) != 3 || r.Posts[2].Text != "follow-up" {
+		t.Fatal("conditional network poll missed a linked desktop post")
+	}
 	for _, s := range []*Supervisor{host, source, reader} {
 		h := call(s, history)
 		if len(h.Posts) != 3 || h.Posts[2].Text != "follow-up" || h.Rooms[1].Board.Unread != 0 || h.Rooms[1].Board.Read != read.Read {

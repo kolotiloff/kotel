@@ -9,7 +9,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
   const browser=await playwright[engine].launch({headless:true});
   try {
     const errors=[],sent=[],pages=[];
-    let cursor=500,releasePage;
+    let cursor=500,releasePage,workerImages=0;
     let entry,opened,selected,delayHistory,typing,typingSignal;
     const actions=[];
     let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
@@ -19,6 +19,10 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       const send=json=>route.fulfill({json});
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
+        if(data.action==='images'&&data.room==='w:studio'){
+          workerImages++;
+          return send({ok:true,result:{images:[{mimeType:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}]}});
+        }
         if(data.op==='typing-v1')typingSignal=data;
         if(data.action==='history'&&data.room===delayHistory?.room){
           const pause=delayHistory;delayHistory=null;
@@ -78,12 +82,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         if(data.action==='read')read=Math.max(data.read,read);
         if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
+        const workers=data.room==='w:studio'&&data.action==='history';
+        const unchanged=workers&&data.op==='history-v1:worker-page';
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
           typing:data.op==='typing-v1'?typing:undefined,projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
             {id:'studio',name:'Работа',online:2,unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
-             workers:{id:'w:studio',name:'Работа',people:['a','b','c:b'],unread:0,audience:'workers'},
+             workers:{id:'w:studio',name:'Работа',online:unchanged?2:1,people:['a','b','c:b'],unread:0,audience:'workers'},
              board:{id:'c:studio',name:'Работа',online:2,offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
-          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
+          historyVersion:workers?'worker-page':undefined,unchanged,
+          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:workers?(unchanged?undefined:[{author:'b',text:'Worker room',imageCount:1,seq:10,at:1700000000}]):data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'Mock',projects:[{name:'Mock',folder:'/demo'}],agents:[],tasks:[],shared:[],tasks_enabled:true},
@@ -247,6 +254,34 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await channel('c:studio').click();
     await chat.locator('.am-coordinator-post').waitFor();
     assert.equal(await chat.locator('#team-chat-members').innerText(),'3 участника, 2 в сети');
+    await channel('w:studio').click();
+    const workerPicture=chat.locator('[data-seq="10"] img');
+    await workerPicture.waitFor();
+    assert.equal(workerImages,1);
+    // In one event turn a scheduled poll cannot be mistaken for a click request.
+    const warm=await page.evaluate(()=>{
+      const fetch=window.fetch,requests=[],seen=[];
+      window.fetch=(url,options)=>{
+        if(url==='/api/team-chat')requests.push(JSON.parse(options.body).action);
+        return fetch(url,options);
+      };
+      try{
+        for(const id of ['studio','c:studio','w:studio','studio','c:studio','w:studio']){
+          document.querySelector('.am-team-picker button[data-room="'+id+'"]').click();
+          seen.push(document.querySelector('.am-team-feed article[data-seq]')?.dataset.seq);
+        }
+      }finally{window.fetch=fetch;}
+      return {requests,seen};
+    });
+    assert.deepEqual(warm,{requests:[],seen:['1','7','10','1','7','10']});
+    // A real background poll must still run and refresh presence without a page.
+    const validation=await page.waitForRequest(r=>r.url().endsWith('/api/team-chat')&&r.postDataJSON().op==='history-v1:worker-page');
+    assert.equal(validation.postDataJSON().room,'w:studio');
+    await chat.locator('#team-chat-members').getByText('3 участника, 2 в сети').waitFor();
+    assert.equal(await chat.locator('[data-seq="10"]').isVisible(),true);
+    await workerPicture.waitFor();
+    assert.equal(workerImages,1,'returning to a room redownloaded the picture');
+    await channel('c:studio').click();
     await chat.locator('#team-chat-members').click();
     await roster.waitFor();
     await channel('all').click();
@@ -276,6 +311,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await openList();
       const tab=channel(room);
       await tab.click();
+      // Trigger background validation explicitly if the room was cached.
+      if(await chat.locator('.am-team-feed article[data-seq]').count())
+        await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
       await Promise.race([requested,page.waitForTimeout(2000).then(()=>{throw Error('Missing history request');})]);
       assert.equal(await chat.locator('.am-team-caption span').innerText(),name);
       assert.equal(await input.isVisible(),true);

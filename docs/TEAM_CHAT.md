@@ -58,9 +58,13 @@ Close (×) returns chat to its toolbar icon with the current unread count. The p
 
 The chat header, room list and composer should stay in place while the conversation loads. Show available messages immediately when the current identity, scope, room and audience match. Refresh new messages in the background and load older history in bounded pages on demand. Use a loading indicator in the history area when no authorized page is available. Drop cached pages if access changes.
 
-The window remembers up to four recently viewed rooms with up to 120 posts each. Closing the panel releases loaded pictures. Reopening rebuilds the visible page and checks history in the background. A notification can supply its text while the full message and surrounding history load. Preview text alone cannot advance read receipts. A successful read covering the latest known message clears its counter without an immediate extra history fetch.
+Team history has its own indexed tables in the gateway's `broker.sqlite`. A paired computer requests authorized pages through its network host. Without a team, the network host stores project chat in its machine store. Linked desktops share read positions. Each desktop has a local outgoing queue. Neither path replicates an entire database to every desktop.
 
-**T-580 fixture measurements.** WebKit with 650 ms added to each history response. Times run from the click to the first animation frame with message text. The earlier planning probe included automation waits. These paired measurements use the same frame timing on both builds.
+The window remembers four recently viewed rooms with up to 120 posts each. Returning to a read room in the open panel restores text, scroll position and the draft without starting a history request. A pending send, a notification, unread messages, a prior connection error or reopening the panel triggers immediate reconciliation. Pictures load on demand. A room preview retains up to eight recent compressed picture responses while the panel stays open. Closing releases those responses. Preview text alone cannot advance read receipts.
+
+**Background checks (D-679).** The open panel keeps its three-second sync schedule across room switches. A desktop sends `history-v1:` in the optional history operation field to request a version, then appends that version on later polls. The gateway checks access and returns the current directory, presence and unread counters. For an unchanged page it skips the post and quote queries. A new post, peer read position or membership boundary causes a fresh page. Explicit seeks, paging, typing requests and older gateways keep their ordinary page behavior. A paused history window checks the directory only.
+
+**Initial T-580 fixture measurements before D-679.** WebKit with 650 ms added to each history response. Times run from the click to the first animation frame with message text. The earlier planning probe included automation waits. These paired measurements use the same frame timing on both builds.
 
 | Action | 1.0.58 | T-580 | History requests before / after |
 | --- | ---: | ---: | ---: |
@@ -70,6 +74,15 @@ The window remembers up to four recently viewed rooms with up to 120 posts each.
 | Return to the project | 197 ms | 163–192 ms | 1 / 1 |
 
 The first two cases display text before the history response. An uncached room with no notification text still waits for the server. These local fixture samples cover one baseline run and two runs of the updated assets.
+
+**Repeated room switches (T-580, D-679).** A separate WebKit fixture cycled through Administrators, Coordinators and Workers, each with 40 text messages and a 650 ms history delay. Both runs used the same scheduling priority. The table measures the first frame with the destination message after 18 warm switches per build. It excludes the first visit and does not estimate native window or live network latency.
+
+| Build | Median | Range | History requests during the 18 switches |
+| --- | ---: | ---: | ---: |
+| Before D-679 | 8 ms | 5–10 ms | 18 |
+| With D-679 | 7 ms | 4–11 ms | 0 |
+
+Cold visits still needed one page each (665–669 ms with the artificial delay). The warm sequence finished before the next scheduled poll. The browser test separately waits for that poll and checks that updated presence arrives without replacing the worker post or downloading its picture again.
 
 ## Project coordinator conversations
 

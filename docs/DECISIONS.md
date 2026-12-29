@@ -3011,3 +3011,7 @@ Retain at most four room pages across close and reopen, reusing the existing 120
 ## D-678 — Use one floating chat layout and name rooms by role (T-579, T-580)
 
 Keep General chat under Team. Label the project discussion Administrators alongside Coordinators and Workers. The existing room retains its membership, messages and unread state. The panel floats inside the main window. Move it by dragging the header or using arrow keys while the header has focus. Use the same theme background for the conversation and task threads.
+
+## D-679 — Reuse recent conversations and validate the latest page on schedule (T-580)
+
+Keep the gateway or personal network host authoritative. Use the existing indexed chat tables and the four-room window cache. Reuse a matching page on navigation, preserve the normal sync deadline and validate the latest page after checking membership. Include changes from linked devices and receipt changes in the version. An older gateway can still return a full page. Reopening checks access again. Keep previews in memory only.

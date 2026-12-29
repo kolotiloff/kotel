@@ -238,11 +238,24 @@ func TestTeamChatAudience(t *testing.T) {
 	if call(c, pic).State != "rejected" || call(b, ChatRequest{Action: "images", Room: "all", Seq: pic.Seq}).State != "rejected" {
 		t.Fatal("cross-room image")
 	}
+	conditional := hist
+	conditional.Op = historyVersionOp
+	first := call(a, conditional)
+	if first.HistoryVersion == "" || first.Unchanged || len(first.Posts) != 1 {
+		t.Fatal("missing initial versioned history")
+	}
+	conditional.Op += first.HistoryVersion
+	if hit := call(a, conditional); !hit.Unchanged || len(hit.Posts) != 0 || len(hit.Rooms) == 0 {
+		t.Fatal("unchanged page lost directory or fetched posts")
+	}
 	if call(a, hist).Posts[0].ReadBy != 0 {
 		t.Fatal("delivery or own device counted as a read")
 	}
 	if call(b, ChatRequest{Action: "read", Read: x.Posts[0].Seq, Room: g.ID}).Rooms[1].Unread != 0 {
 		t.Fatal("read cursor")
+	}
+	if v := call(a, conditional); v.Unchanged || v.HistoryVersion == first.HistoryVersion || len(v.Posts) != 1 || v.Posts[0].ReadBy != 1 {
+		t.Fatal("stale peer receipt")
 	}
 	for _, client := range []*Service{a, second} {
 		if call(client, hist).Posts[0].ReadBy != 1 {
@@ -397,6 +410,32 @@ func TestTeamChatHistoryWindow(t *testing.T) {
 	tail := call(ChatRequest{Action: "history", FromUnread: true})
 	if tail.FirstUnread != 0 || !tail.More || tail.Newer || tail.Posts[39].Seq != 4000 {
 		t.Fatal("missing latest page")
+	}
+	if tail.HistoryVersion != "" {
+		t.Fatal("legacy request received a version")
+	}
+	probe := ChatRequest{Action: "history", Op: historyVersionOp}
+	probe.Op += call(probe).HistoryVersion
+	if v := call(probe); !v.Unchanged || len(v.Posts) != 0 {
+		t.Fatal("idle poll returned history")
+	}
+	for _, q := range []ChatRequest{{Before: 2000}, {After: 2000}, {Seq: 6}, {FromUnread: true}} {
+		q.Action, q.Op = "history", probe.Op
+		if v := call(q); v.Unchanged || len(v.Posts) == 0 {
+			t.Fatal("conditional poll suppressed explicit navigation")
+		}
+	}
+	for _, room := range []string{"other", "all"} {
+		if _, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,'Me',?,'all','Post',4001)", room, self, room); err != nil {
+			t.Fatal(err)
+		}
+		v := call(probe)
+		if room == "other" && !v.Unchanged {
+			t.Fatal("another room invalidated the page")
+		}
+		if room == "all" && (v.Unchanged || len(v.Posts) != 40 || v.Posts[39].Seq != 4002 || v.Rooms[0].Unread != 0) {
+			t.Fatal("missed a post from a linked device")
+		}
 	}
 }
 
