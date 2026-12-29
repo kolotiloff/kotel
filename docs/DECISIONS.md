@@ -3035,3 +3035,7 @@ Size the notification stack once so mixed cards keep both edges stable as they a
 ## D-684 — Default to active-turn coordinator corrections (T-577)
 
 Supersedes D-674. The owner wants immediate corrections by default. Keep the queue available through `delivery: "queue"`. Store a single note and request steering atomically only on creation. Unsupported workers use checkpoint delivery. Keep coordinator attribution, allow status checks with the original operation and never replay an uncertain write. The sender distinguishes a request from confirmation.
+
+## D-685 — Retry only a matching partial package (T-578)
+
+A retry after source failure or timeout may name the former transfer ID on the same broker and sender. Keep the receiver busy gate for unrelated or queued installations and verify the replacement package normally. A window receipt acknowledges persistence only. On macOS let transient checks finish within the existing 90-second deadline and dismiss idle cached offers before checking the pinned feed.

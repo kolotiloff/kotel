@@ -12,7 +12,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 **29 December 2026 · T-579, D-675 and D-678.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes text-only chat navigation and the task background behind messages and the composer. The panel is floating only. The project discussion is now called Administrators. Checked the light and dark themes in WebKit. Include with T-580 in the next combined update.
 
-**28 December 2026 · T-578.** The owner reported a manual MacBook-to-Mac mini update transfer failure. The Mac mini accepts the coordinator's update according to the same report. Compare the paths on an isolated pair. The cause, versions and point of failure still need evidence.
+**29 December 2026 · T-578, D-685.** On the branch for T-577, local-package retries can replace their own partial transfer. Window and coordinator requests reached the macOS handoff on the isolated broker. Swift readiness checks used a stub. A real install and the original Mac mini incident remain unverified. Older receivers need this patch to handle the replacement.
 
 **29 December 2026 · T-577, D-684.** Implemented immediate coordinator corrections on `feat/t-577-coordinator-delivery` after #471. MCP, paired and adapter fixtures passed. Provider accounts and working computers were not used. Check manual update retries next, then T-576.
 

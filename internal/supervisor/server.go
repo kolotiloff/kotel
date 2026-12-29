@@ -53,6 +53,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, serverNetworkTimeout)
 	defer cancel()
+	var transferID string
 	var paired *broker.NetworkTeam
 	var network broker.Network
 	switch action {
@@ -267,7 +268,9 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			return nil, err
 		}
 	case "send-update":
-		if _, err := s.store.RequestPackageUpdate(in.Device, ""); err != nil {
+		var err error
+		transferID, err = s.store.RequestPackageUpdate(in.Device, "")
+		if err != nil {
 			return nil, err
 		}
 	case "update":
@@ -284,6 +287,11 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		select {
 		case s.networkWake <- struct{}{}:
 		default:
+		}
+		// New windows accept a durable receipt and load the roster separately.
+		// An unrelated status read must not turn a committed send into a failure.
+		if action == "send-update" && in.Source == "receipt" {
+			return core.NetUpdate{Computer: in.Device, ID: transferID, State: core.UpdateWaiting, UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)}, nil
 		}
 		if action == "cancel-update" {
 			// The action is durably queued. Status reads have a separate

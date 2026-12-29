@@ -10,7 +10,7 @@
 
 **Next update · T-579.** [PR #470](https://github.com/kolotiloff/kotel/pull/470) includes the text-only chat list, right-aligned unread counts and the task thread background. Team has General chat. Project rooms are Administrators, Coordinators and Workers.
 
-**Open bug · T-578.** The owner reports that sending a Kotel update manually from the MacBook to the Mac mini fails, while the Mac mini accepts the coordinator's update. Compare both request paths for the same target and version. Identify where manual delivery diverges, fix that path and verify that the sender sees the target's actual acceptance or rejection. The cause and affected versions are unconfirmed.
+**Manual update transfer (T-578).** Interrupted transfers can retry their own partial package. Window receipts and macOS updater readiness are covered in development. Field confirmation on the original MacBook and Mac mini is deferred.
 
 **27 December 2026 · Priority 1 · T-567 and T-570.** [PR #460](https://github.com/kolotiloff/kotel/pull/460) combines gateway recovery and notes in an active run. The [paired fixture](reports/T-567-gateway-reconnect.md#coordinator-note-during-a-gateway-outage-t-570) covers note delivery and reporting across a 48-second interruption. Keep historical stage 1.2 and 1.3 incidents and live acceptance open.
 

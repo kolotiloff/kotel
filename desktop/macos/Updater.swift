@@ -111,15 +111,29 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         guard endpoint != nil, paired == nil,
               let raw = try? Data(contentsOf: url), raw.count < 1024,
               let request = try? JSONDecoder().decode(PairedInstall.self, from: raw),
-              request.until >= Int64(Date().timeIntervalSince1970),
               request.id.range(of: "^upd-p[0-9a-f]{16}$", options: .regularExpression) != nil,
               request.digest.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return false }
+        // Preserve the supervisor's original deadline while Sparkle finishes
+        // another check. Never install a cached offer under the paired request.
+        let expired = request.until < Int64(Date().timeIntervalSince1970)
+        if !expired {
+            if !running, !fetching, let reply = pendingChoice {
+                pendingChoice = nil
+                reply(.dismiss)
+                scheduleLocalCheck()
+                return true
+            }
+            guard !running, !fetching, !updater.sessionInProgress, updater.canCheckForUpdates else {
+                scheduleLocalCheck()
+                return true
+            }
+        }
         do { try FileManager.default.removeItem(at: url) } catch { return false }
-        lastManifest = manifestData()
-        guard !running, !fetching, !updater.sessionInProgress, updater.canCheckForUpdates else {
+        if expired {
             reportPairedFailure(request)
             return true
         }
+        lastManifest = manifestData()
         paired = request
         running = true
         startRun()

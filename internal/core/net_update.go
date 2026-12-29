@@ -167,8 +167,8 @@ func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (st
 		if p.UpdatePending {
 			return fmt.Errorf("%w: компьютер «%s» уже ждёт обновления и не берёт новых задач", ErrRejected, p.Name)
 		}
-		var state, created string
-		err = tx.QueryRow(`SELECT state,created_at FROM net_updates WHERE peer=? AND broker=?`, computer, broker).Scan(&state, &created)
+		var state, created, previous string
+		err = tx.QueryRow(`SELECT state,created_at,id FROM net_updates WHERE peer=? AND broker=?`, computer, broker).Scan(&state, &created, &previous)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -192,6 +192,11 @@ func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (st
 		if offer != nil {
 			id = "upd-p" + r[:16]
 			kind = packageOffer
+			// A failed source read or an expired request can leave a partial
+			// archive on the receiver. Only supersede that exact transfer.
+			if IsPackageUpdate(previous) && (state == UpdateFailed || state == UpdateWaiting) {
+				offer.Replaces = previous
+			}
 			if err := rememberOffer(tx, computer, id, offer.versions); err != nil {
 				return err
 			}

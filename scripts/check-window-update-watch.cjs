@@ -42,7 +42,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if (body.cursor === String(cursor)) await new Promise(resolve => {wake = resolve;});
           return route.fulfill({json:{ok:true,result:{broker:'fixture', self:'host', cursor:String(cursor), marks:mark?{'dev-pc':mark}:{}}}});
         }
-        if (body.action === 'send-update') transfers.push(body.device);
+        if (body.action === 'send-update') {
+          transfers.push(body.device);
+          if(transfers.length===1){
+            assert.equal(body.source,'receipt');
+            reply('waiting',undefined,'upd-package');
+            return route.fulfill({json:{ok:true,result:server.updates[0]}});
+          }
+          if(transfers.length===2)return route.abort();
+        }
         if (body.action === 'update') {
           updateRequests.push(body.device);
           publish('waiting');
@@ -130,7 +138,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator(version==='1.0.41'?'#confirm-go':'#confirm-cancel').click();
       await page.locator('#confirm-dialog').waitFor({state:'hidden'});
     }
+    await card.getByRole('button',{name:'Отменить обновление'}).waitFor();
+    assert.deepEqual(transfers,['dev-pc']);
+    server.updates=[];
     peer.version='1.0.41';
+    await refreshServer();
+    await card.getByRole('button',{name:'Отменить обновление'}).waitFor({state:'detached'});
+    await header.click({button:'right'});
+    await menu.getByRole('menuitem',{name:'Передать обновление',exact:true}).click();
+    await page.locator('#confirm-go').click();
+    const unknown=page.locator('#notices .am-notice-warning').filter({hasText:'результат неизвестен'});
+    await unknown.waitFor();
+    await unknown.locator('.am-close-x').click();
+    assert.deepEqual(transfers,['dev-pc','dev-pc'],'an unknown result must not trigger another send');
     await refreshServer();
     await header.click({button:'right'});
     const transfer=menu.getByRole('menuitem',{name:'Передать обновление',exact:true});
@@ -141,7 +161,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     mark=undefined;cursor++;wake?.();
     await transfer.waitFor();
     await page.keyboard.press('Escape');
-    assert.deepEqual(transfers,['dev-pc']);
+    assert.deepEqual(transfers,['dev-pc','dev-pc']);
     assert.deepEqual(updateRequests,[]);
     peer.version=oldVersion;
     await refreshServer();

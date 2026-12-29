@@ -17,11 +17,17 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Exercise real broker framing, multiple windows, durable request delivery
 // and the idle handoff. No program is executed or installed.
 func TestSignedUpdateOverLocalBroker(t *testing.T) {
+	for _, mode := range []string{"direct", "mac-window", "mac-coordinator"} {
+		t.Run(mode, func(t *testing.T) { checkSignedUpdate(t, mode) })
+	}
+}
+func checkSignedUpdate(t *testing.T, mode string) {
 	home := t.TempDir()
 	for _, name := range []string{"HOME", "XDG_DATA_HOME", "LocalAppData"} {
 		t.Setenv(name, home)
@@ -85,6 +91,9 @@ func TestSignedUpdateOverLocalBroker(t *testing.T) {
 	if err := WriteProgramPath(remote.root, program); err != nil {
 		t.Fatal(err)
 	}
+	if mode != "direct" {
+		updateOS = "darwin"
+	}
 	starts := 0
 	remote.startUpdate = func(path string, r RemoteUpdate) error {
 		starts++
@@ -95,9 +104,27 @@ func TestSignedUpdateOverLocalBroker(t *testing.T) {
 		r.State = core.UpdateDone
 		return FinishRemoteUpdate(remote.root, r)
 	}
-	id, err := host.store.RequestPackageUpdate(n.Self, "")
-	if err != nil {
-		t.Fatal(err)
+	var id string
+	if mode == "mac-window" {
+		request, _ := json.Marshal(map[string]string{"device": n.Self, "source": "receipt"})
+		result, err := host.Server(ctx, "send-update", request)
+		receipt, ok := result.(core.NetUpdate)
+		if err != nil || !ok || receipt.State != core.UpdateWaiting || receipt.Computer != n.Self || !core.IsPackageUpdate(receipt.ID) {
+			t.Fatalf("missing receipt: %+v %v", result, err)
+		}
+		id = receipt.ID
+		if _, err := host.Server(ctx, "send-update", request); err == nil {
+			t.Fatal("second click started another transfer")
+		}
+	} else {
+		project := ""
+		if mode == "mac-coordinator" {
+			project = "Game"
+		}
+		id, err = host.store.RequestPackageUpdate(n.Self, project)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	// One upload per network turn, including sends during a fetch and
 	// sends made while collecting replies. The receiver still gets all parts.
@@ -125,6 +152,20 @@ func TestSignedUpdateOverLocalBroker(t *testing.T) {
 		updates, err := host.store.NetUpdates()
 		if err != nil {
 			t.Fatal(err)
+		}
+		if mode != "direct" && len(updates) == 1 && updates[0].State == core.UpdateUpdating {
+			raw, err := os.ReadFile(filepath.Join(ch.Directory, "paired-install.json"))
+			var signal struct {
+				ID, Digest string
+				Until      int64
+			}
+			job, ok := readUpdateFile(filepath.Join(remote.root, remoteUpdateMarker))
+			if err != nil || json.Unmarshal(raw, &signal) != nil || signal.ID != id || signal.Digest != m.SHA256 ||
+				signal.Until <= time.Now().Unix() || !ok || job.ID != id || job.Digest != m.SHA256 ||
+				updates[0].ID != id || !checked || starts != 0 {
+				t.Fatalf("incorrect macOS handoff: signal=%+v job=%+v status=%+v starts=%d err=%v", signal, job, updates, starts, err)
+			}
+			return
 		}
 		if len(updates) == 1 && updates[0].State == core.UpdateDone && updates[0].ID == id && updates[0].Version == m.Version && starts == 1 {
 			if !checked {

@@ -26,6 +26,7 @@ func IsPackageUpdate(id string) bool { return packageID.MatchString(id) }
 
 type updatePacket struct {
 	versions map[string]string
+	Replaces string           `json:"replaces,omitempty"`
 	Offer    updatefeed.Offer `json:"offer,omitempty"`
 	Digest   string           `json:"digest,omitempty"`
 	Offset   int64            `json:"offset,omitempty"`
@@ -174,7 +175,8 @@ func receivePackage(tx *sql.Tx, from netLink, b netBody, c updatefeed.Channel, b
 		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pending_updates UNION ALL SELECT 1 FROM net_update_requests)").Scan(&busy); err != nil {
 			return err
 		}
-		if busy || in.ID != "" && !in.Ready && !updateStale(in.Created) {
+		replaces := in.ID != "" && in.ID == b.Package.Replaces && in.ID != from.task && in.Peer == from.peer && in.Broker == from.broker
+		if busy || in.ID != "" && !in.Ready && !updateStale(in.Created) && !replaces {
 			return send(UpdateRefused, "На компьютере уже идёт обновление")
 		}
 		t, err := c.Select(b.Package.Offer, build)

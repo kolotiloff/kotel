@@ -21,7 +21,7 @@ How to use it:
 
 **T-581 — Make completed tasks easy to spot and reopen** · `feat/t-581-worker-notices` · D-682. [Task cards](ROADMAP.md#completion-visibility-t-581) share the existing event cursor and notification stack. WebKit and Chromium cover compact equal widths, symmetric icon gaps, single-line task titles, all three outcomes and independent preferences. An isolated native macOS pair verified playback completion and task navigation for each outcome. Repeat on the release candidate.
 
-**T-578 — Manual update transfer to a Mac mini fails.** The owner reports that the Mac mini accepts the coordinator's update but the manual transfer from the MacBook fails. Compare the sender paths and receiver result on an isolated pair. See the [roadmap](ROADMAP.md#resume-here).
+**T-578 — Retry interrupted manual updates** · D-685 · `feat/t-577-coordinator-delivery`. Reproduced a stranded partial archive, fixed exact retries, acknowledged committed window requests and deferred busy macOS handoffs. Three isolated runs passed for both sources of local requests. The specific field incident remains unconfirmed.
 
 **T-575 — Verify and publish the combined 1.0.58 update** · `integration/t-575-release` · D-672. Check the combined revision and signed update on five native targets. Publication is approved after successful checks.
 

@@ -42,7 +42,7 @@ func TestPairedUpdateTransfer(t *testing.T) {
 	if _, err := sender.CacheTarget(context.Background(), target, dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"single", "split", "same-version", "newer-peer", "regular-preview", "changed", "wrong-key", "old", "legacy"} {
+	for _, scenario := range []string{"single", "split", "retry-manual", "retry-coordinator", "same-version", "newer-peer", "regular-preview", "changed", "wrong-key", "old", "legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			p := newUpdatePair(t)
 			if scenario == "split" {
@@ -98,7 +98,28 @@ func TestPairedUpdateTransfer(t *testing.T) {
 			if scenario == "old" {
 				build = 475
 			}
-			for step := 0; step < 10; step++ {
+			retry := strings.HasPrefix(scenario, "retry-")
+			for step := 0; step < 12; step++ {
+				if retry && step == 2 {
+					// A second click while transfer is in progress cannot enqueue another offer.
+					if _, err := p.a.st.requestPackage("dev-b", "", sender); err == nil {
+						t.Fatal("duplicate transfer accepted")
+					}
+				}
+				if retry && step == 4 {
+					if u := netUpdate(t, p.a.st, "dev-b"); u.State != UpdateFailed {
+						t.Fatalf("expected sender failure, got %+v", u)
+					}
+					project := ""
+					if scenario == "retry-coordinator" {
+						project = "Game"
+					}
+					previous := id
+					id, err = p.a.st.requestPackage("dev-b", project, sender)
+					if err != nil || id == previous {
+						t.Fatalf("retry %q: %v", id, err)
+					}
+				}
 				from, to, peer, c := p.a.st, p.b.st, HostPeerID, receiver
 				if step%2 == 1 {
 					from, to, peer, c = p.b.st, p.a.st, "dev-b", sender
@@ -119,6 +140,10 @@ func TestPairedUpdateTransfer(t *testing.T) {
 					b, ok := decodeNetIncoming(in)
 					if !ok || b.Task != id {
 						t.Fatal("malformed packet")
+					}
+					if retry && step == 3 {
+						// Lose the source between windows. The receiving client still has a partial archive.
+						c = channel()
 					}
 					if b.Kind == "update" {
 						if err := to.ApplyNet(testBroker, in); err != nil {
@@ -157,9 +182,9 @@ func TestPairedUpdateTransfer(t *testing.T) {
 			if _, err := receiver.Load(); err == nil {
 				t.Fatal("activated before idle")
 			}
-			if scenario == "single" || scenario == "split" || scenario == "regular-preview" {
-				if len(reqs) != 1 {
-					t.Fatalf("expected one complete request, got %v", reqs)
+			if retry || scenario == "single" || scenario == "split" || scenario == "regular-preview" {
+				if len(reqs) != 1 || reqs[0].ID != id {
+					t.Fatalf("expected one complete request, got %v (sender: %+v)", reqs, netUpdate(t, p.a.st, "dev-b"))
 				}
 				digest, err := p.b.st.PackageDigest(reqs[0])
 				if err != nil || digest != m.SHA256 {

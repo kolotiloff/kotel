@@ -2503,10 +2503,26 @@ window.kotelWindowReady=(async () => {
   async function requestUpdate(peer,action='update'){
     const network=updateNetwork();
     try{
-      const answer=await postAPI('/api/server-action',{action,device:peer.id},28000);
-      if(answer?.result&&network===updateNetwork())server=answer.result;
+      const body={action,device:peer.id};
+      if(action==='send-update')body.source='receipt';
+      const {result}=await postAPI('/api/server-action',body,28000);
+      if(result&&network===updateNetwork()){
+        if(action==='send-update'&&result.request_id&&result.computer===peer.id){
+          serverGen++;
+          const updates=server.updates||[];
+          if(!updates.some(u=>u.request_id===result.request_id)){
+            server.updates=[...updates.filter(u=>u.computer!==peer.id),result];
+          }
+          void refreshServer();
+        }else server=result; // Older clients return a complete roster.
+      }
       return '';
     }catch(error){
+      if(action==='send-update'&&error.state==='unconfirmed'){
+        addNotice('transfer-'+peer.id+'-'+Date.now(),'warning',peer.name||tr('Компьютер'),error.message);
+        void refreshServer();
+        return error.message;
+      }
       addNotice('refused-'+peer.id+'-'+Date.now(),'bad',(peer.name||'')+tr(' не обновлён'),capital(error.message));
       return capital(error.message);
     }finally{renderMachines();}

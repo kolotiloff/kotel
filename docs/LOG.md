@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-578 — Retry a manual update after a lost source
+
+Both request paths reproduced a busy rejection after losing the source mid-transfer. Three runs of paired transfer and local broker tests passed after the fix, including the signed macOS handoff. Chromium and WebKit passed the window receipt and missing-response cases. The native Swift sources typechecked and an isolated stub verified busy, pending offer, once-only and expired signals. No real installation or production profile was used.
+
 ## 2026-12-29 — T-577 — Prioritize coordinator corrections
 
 Codex implemented active-turn delivery by default in MCP and the coordinator skill. Paired and local tests cover steering, queue selection, fallback, long text and retry identity. No working profiles were used.
