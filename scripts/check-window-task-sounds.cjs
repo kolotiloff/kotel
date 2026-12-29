@@ -126,6 +126,15 @@ async function run(browser, native) {
     assert.ok((await cards.nth(1).innerText()).includes('Задача не выполнена'));
     assert.ok((await cards.nth(2).innerText()).includes('Ждёт моего ответа'));
     if(native==='mac'&&process.env.NOTICE_CAPTURE)await page.locator('#notice-cards').screenshot({path:process.env.NOTICE_CAPTURE});
+    const colors=await cards.evaluateAll(items=>items.map(item=>{
+      const style=getComputedStyle(item.parentElement);
+      return {outline:style.borderTopColor,background:style.backgroundColor};
+    }));
+    assert.equal(new Set(colors.map(color=>color.outline)).size,3);
+    assert.equal(new Set(colors.map(color=>color.background)).size,1);
+    if(native==='mac'&&process.env.NOTICE_CAPTURE){
+      await page.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-window.png')});
+    }
     await page.evaluate(()=>window.__kotelLocalAPI.showNotice('Готово'));
     const viewport=page.viewportSize();
     for(const width of [viewport.width,390]){
@@ -133,8 +142,9 @@ async function run(browser, native) {
       const boxes=await page.locator('.am-notices :is(.am-notice,.am-toast):visible').evaluateAll(nodes=>nodes.map(node=>{
         const {left,right,width}=node.getBoundingClientRect();
         const icon=node.querySelector('.am-notice-icon');
-        const before=icon.getBoundingClientRect().left-left-node.clientLeft;
-        const after=icon.nextElementSibling.getBoundingClientRect().left-icon.getBoundingClientRect().right;
+        const before=icon.nextElementSibling.getBoundingClientRect().left-left-node.clientLeft;
+        const after=parseFloat(getComputedStyle(node).paddingLeft);
+        if(icon.getClientRects().length)throw Error('unexpected status icon');
         return {left,right,width,before,after,overflow:node.scrollWidth>node.clientWidth};
       }));
       assert.equal(boxes.length,4);
@@ -142,9 +152,10 @@ async function run(browser, native) {
       assert.ok(boxes.every(b=>b.before>0&&b.before===b.after),JSON.stringify(boxes));
       const expectedWidth=await page.locator('#notices').evaluate(n=>{
         const style=getComputedStyle(n);
-        return Math.min(27*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.insetInlineEnd));
+        return Math.min(27*parseFloat(style.fontSize),innerWidth-2*parseFloat(style.getPropertyValue('--am-space-4')));
       });
       assert.equal(boxes[0].width,expectedWidth);
+      assert.ok(Math.abs(boxes[0].left+boxes[0].right-width)<1);
       const title=cards.nth(1).locator('.am-notice-title');
       assert.equal(await title.getAttribute('title'),'Игра, '+longTitle);
       assert.ok(await title.evaluate(n=>n.scrollWidth>n.clientWidth&&n.clientWidth===n.parentElement.clientWidth&&

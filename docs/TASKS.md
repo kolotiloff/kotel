@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-591 — Center outcome notices below the title bar** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Use colored outlines and short outcome labels in the global stack.
+
 **T-590 — Let coordinators update their own Mac** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Queue a signed self-update through the same supervisor that downloads for a remote Mac. Keep the desktop app open for installation.
 
 **T-589 — Archive on success and notify the owner** · [PR #475](https://github.com/kolotiloff/kotel/pull/475). Default both archive delays to immediate. Include successful owner-started tasks in the existing in-window outcome feed. Honor saved preferences.

@@ -19,7 +19,7 @@
 :root[data-theme=dark] { color-scheme: dark; }
 :root[data-theme=system] { color-scheme: light dark; }
 html, body { height:100%; overflow:hidden; }
-body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff,#191919); }
+body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-sizing:border-box; background:light-dark(#fff,#191919); }
 
 @font-face { font-family:Inter; src:url('/fonts/Inter.woff2') format('woff2'); font-weight:100 900; font-display:swap; }
 @font-face { font-family:'Source Sans 3'; src:url('/fonts/SourceSans3.woff2') format('woff2'); font-weight:200 900; font-display:swap; }
@@ -856,7 +856,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 
 /* Composer and the error chips above it */
 #am-concept .am-chat-footer { position:absolute; bottom:0; left:var(--am-pane-inset); right:var(--am-pane-inset); background:var(--am-bg); }
-#am-concept .am-notices { position:fixed; z-index:30; inset-block-start:calc(var(--am-control) + var(--am-gap-content)); inset-inline-end:var(--am-pane-inset); display:flex; flex-direction:column; gap:var(--am-gap-control); inline-size:min(27em,calc(100% - 2 * var(--am-pane-inset))); pointer-events:none; }
+#am-concept .am-notices { position:fixed; z-index:30; inset-block-start:calc(max(var(--am-navigation-bottom,0px),var(--am-window-inset) + var(--am-caption-height)) + var(--am-gap-content)); inset-inline:0; margin-inline:auto; display:flex; flex-direction:column; gap:var(--am-gap-control); inline-size:min(27em,calc(100% - 2 * var(--am-pane-inset))); pointer-events:none; }
 #am-concept .am-notice-cards { display:flex; flex-direction:column; gap:var(--am-gap-control); min-inline-size:0; max-inline-size:100%; }
 #am-concept #restart-wait-status { max-inline-size:100%; }
 #am-concept .am-notice { position:relative; display:flex; align-items:center; flex-shrink:0; gap:var(--am-gap-control); border:1px solid var(--am-line); border-radius:var(--am-radius-m); background:var(--am-composer); color:var(--am-text); line-height:1.35; box-shadow:var(--am-shadow-s); overflow:hidden; overflow-wrap:anywhere; }
@@ -885,6 +885,15 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-notices .am-toast-text { flex:1; }
 #am-concept .am-notices .am-toast { inline-size:100%; max-width:100%; position:relative; pointer-events:auto; }
 #am-concept .am-toast { display:inline-flex; align-items:center; gap:var(--am-gap-control); max-width:min(560px,100%); padding:var(--am-notice-padding); border:1px solid var(--am-line); border-radius:var(--am-radius-m); background:var(--am-composer); color:var(--am-text); line-height:1.35; box-shadow:var(--am-shadow-s); }
+/* Top-center notifications pair outcome text with a colored outline. */
+#am-concept .am-notices :is(.am-notice,.am-toast) {
+  --am-notice-tint:var(--am-check);
+  background:var(--am-composer);
+  border-color:var(--am-notice-tint);
+}
+#am-concept .am-notices .am-notice-warning { --am-notice-tint:var(--am-wait); }
+#am-concept .am-notices .am-notice-bad { --am-notice-tint:var(--am-bad); }
+#am-concept .am-notices :is(.am-notice,.am-toast) > .am-notice-icon:not(.am-update-progress-glyph) { display:none; }
 #am-concept .am-toast-text { min-width:0; overflow-wrap:anywhere; }
 #am-concept .am-toast button:not(.am-close-x) { flex:none; min-height:var(--am-control-chip); padding:var(--am-text-nudge) var(--am-space-2) 0; font-size:var(--am-text-s); white-space:nowrap; }
 #am-concept .am-compose { padding-top:var(--am-space-3); flex-shrink:0; }
@@ -1380,7 +1389,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-queue-panel > .am-splitter:is(:hover,:focus-visible,.am-dragging) { box-shadow:inset 2px 0 var(--am-muted); outline:none; }
 body.am-resizing { cursor:col-resize; user-select:none; }
 
-body.am-native { padding:0; }
+body.am-native { --am-window-inset:0px; }
 body.am-native #am-concept { max-width:none; margin:0; }
 body.am-native #am-concept .am-window { border:0; border-radius:0; }
 body.am-transparent-window { background:transparent; }

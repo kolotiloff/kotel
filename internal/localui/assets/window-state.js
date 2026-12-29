@@ -177,11 +177,11 @@ window.createPaneWorkspace=function({recall,remember}){
   return {readTabs,save,geometry,trimPaneTree,paneGroup,mapPaneTree};
 };
 
-// Shared corner notifications. Chat-local messages use the same glyphs
+// Shared window notifications. Chat-local messages use the same glyphs
 // and dismissal policy without joining the global stack.
 window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateProgressIcon,
   noticeDuration,getTab,getMode,closeIcon}){
-  // Keep global notifications strictly in the top-right floating layer (#notices),
+  // Keep global notifications strictly in the top-center floating layer (#notices),
   // never relocating or duplicating them into .am-chat-footer.
   function placeNoticesLayer(){
     const box=$('notices');if(!box)return;
@@ -191,7 +191,7 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
       protectDialogClose();
     }
   }
-  // Preserve the right edge and every card already above the close button.
+  // Preserve horizontal alignment and every card already above the close button.
   // Move only the colliding card and those below it past the control.
   function protectDialogClose(){
     const box=$('notices');
@@ -211,6 +211,16 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     cards.forEach((card,i)=>{card.style.top=offsets[i]?offsets[i]+'px':'';});
   }
   const notices=[],noticeSince=Date.now(),noticeHome=$('notices').parentNode;
+  // The classic layout places a wrapping navigation row below the title bar.
+  const navigation=document.querySelector('#am-concept .am-tabs');
+  if(navigation){
+    const alignBelowNavigation=()=>{
+      const rect=navigation.getBoundingClientRect();
+      $('notices').style.setProperty('--am-navigation-bottom',rect.top<innerHeight/3?rect.bottom+'px':'0px');
+    };
+    new ResizeObserver(alignBelowNavigation).observe(navigation);
+    window.addEventListener('resize',alignBelowNavigation);
+  }
   new ResizeObserver(()=>{protectDialogClose();updateNoticeTooltips();}).observe($('notices'));
   window.addEventListener('resize',protectDialogClose);
   function closedNotices(){try{return JSON.parse(localStorage.getItem('messenger-notices-closed')||'{}')||{};}catch(_){return {};}}

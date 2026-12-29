@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-591** · The release candidate includes centered notification cards with colored outlines with the existing task links.
+
 **T-590** · Include coordinator self-updates on macOS with T-586–589 in 1.0.60 (361). Verify the PR revision and signed installations on all five targets.
 
 **T-589** · The next update archives successful tasks immediately by default and shows completion cards for tasks from either source. Explicit delay and card preferences are preserved.

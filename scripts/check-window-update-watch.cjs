@@ -388,17 +388,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const noticeStack=page.locator('#notices');
     await page.locator('#settings-open').click();
     const noticeInsideSettings=await noticeStack.boundingBox();
-    assert.equal(noticeInsideSettings.y,44);
-    assert.equal(noticeInsideSettings.x+noticeInsideSettings.width,1120-16);
+    assert.ok(noticeInsideSettings.y>=56);
+    assert.ok(Math.abs(noticeInsideSettings.x+noticeInsideSettings.width/2-560)<1);
     // Only a real collision with the close button should displace the notice.
     await page.setViewportSize({width:820,height:640});
     await page.waitForFunction(()=>{
       const button=document.getElementById('settings-close').getBoundingClientRect();
       const card=document.querySelector('#notice-cards .am-notice').getBoundingClientRect();
-      return Math.abs(innerWidth-16-card.right)<1 && card.top>=button.bottom;
+      return Math.abs(innerWidth-card.left-card.right)<1 && (card.right<=button.left || card.top>=button.bottom);
     });
     await page.setViewportSize({width:1120,height:720});
-    await page.waitForFunction(()=>document.getElementById('notices').getBoundingClientRect().right===innerWidth-16);
+    await page.waitForFunction(()=>{const r=document.getElementById('notices').getBoundingClientRect();return Math.abs(r.left+r.right-innerWidth)<1;});
     assert.deepEqual(await noticeStack.boundingBox(),noticeInsideSettings);
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'manual-local-current.png')});
     await page.locator('#settings-close').click();

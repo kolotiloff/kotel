@@ -3075,3 +3075,7 @@ Both task origins default to immediate archiving. Keep the existing independent 
 ## D-694 — Use the signed Mac updater for coordinator self-updates
 
 The MCP queues a local Mac through the existing supervisor update path. The app verifies the signed release and installs after active tasks finish. Request peers first and the coordinator computer last when updating the fleet.
+
+## D-695 — Center floating notices below the title bar
+
+Center the stack in the window. Leave a content gap below the caption. Distinguish success, warning and failure using blue, amber and red outlines on the neutral composer background and the existing status text.

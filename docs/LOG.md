@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-29 — T-591 — Center and outline notification cards
+
+Updated the global notification stack in 1.0.60 and verified its desktop layout on fictional task outcomes.
+
 ## 2026-12-29 — T-590 — Coordinator Mac self-updates
 
 Removed the unconditional macOS refusal from update_messenger and updated coordinator guidance. Added a local Mac to the isolated paired download and handoff scenarios.

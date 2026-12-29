@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**T-591** · Verify centered notification cards together with the other 1.0.60 changes.
+
 **T-590** · Include coordinator self-updates on macOS with T-586–589 in 1.0.60 (361). Verify the PR revision and signed installations on all five targets.
 
 **T-589** · The next update archives successful tasks immediately by default and shows completion cards for tasks from either source. Explicit delay and card preferences are preserved.

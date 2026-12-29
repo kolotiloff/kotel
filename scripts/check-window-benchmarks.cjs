@@ -310,20 +310,15 @@ const errors = [];
     const secondRect=await otherInstall.boundingBox(),cross=await page.locator('#settings-close').boundingBox();
     assert.ok(secondRect.y>=firstRect.y+firstRect.height+8);
     for(const r of [firstRect,secondRect]){
-      assert.ok(Math.abs(r.x+r.width-1496)<1);
+      assert.ok(Math.abs(r.x+r.width/2-1512/2)<1);
       assert.ok(r.x>=cross.x+cross.width || r.y>=cross.y+cross.height || r.y+r.height<=cross.y);
     }
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice-stack.png')});
     await otherInstall.locator('.am-close-x').click();
     await page.mouse.move(2,2);
     await page.setViewportSize(desktopSize);
-    const noticeInsets=await failedInstall.evaluate(card=>{
-      const rect=card.getBoundingClientRect();
-      const icon=card.querySelector('.am-notice-icon').getBoundingClientRect();
-      const cross=card.querySelector('.am-close-x svg').getBoundingClientRect();
-      return [icon.x+icon.width/2-rect.left,rect.right-cross.x-cross.width/2];
-    });
-    assert.ok(Math.abs(noticeInsets[0]-noticeInsets[1])<=1,JSON.stringify(noticeInsets));
+    assert.equal(await failedInstall.locator('.am-notice-icon').isVisible(),false);
+    assert.ok(await failedInstall.locator('.am-close-x').isVisible());
     if(process.env.SCREENSHOT_DIR)await failedInstall.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice.png')});
     await failedInstall.waitFor({state:'detached',timeout:10500});
     await page.selectOption('#notice-dismissal','manual',{force:true});
