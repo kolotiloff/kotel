@@ -16,9 +16,9 @@ import (
 )
 
 // Updating this computer at another computer's request (T-078, D-100,
-// T-155, D-133). The client answers a request at once: it refuses on a Mac
-// (Sparkle updates it in its own app), when it does not know the program
-// file the owner installed, or while another update is going on. Running
+// T-155, D-133). A signed Mac app installs through Sparkle after the
+// client verifies the package. Other platforms require the installed
+// program path. Only one update runs at a time. Running
 // tasks are never interrupted: while live work remains the request is
 // queued, this computer takes no new tasks, and the helper starts as soon
 // as none runs. Otherwise it answers "updating" and starts the update
@@ -585,7 +585,10 @@ func (s *Supervisor) sendUpdateResult() string {
 	}
 	fi, err := os.Lstat(marker)
 	if err == nil && updateOS == "darwin" {
-		if job, ok := readUpdateFile(marker); ok && core.IsPackageUpdate(job.ID) {
+		if job, ok := readUpdateFile(marker); ok {
+			if !core.IsPackageUpdate(job.ID) && job.Digest == "" {
+				return s.finishMacDownload(marker, job)
+			}
 			if installedPackage(job) {
 				job.State = core.UpdateDone
 				if e := FinishRemoteUpdate(s.root, job); e != nil {

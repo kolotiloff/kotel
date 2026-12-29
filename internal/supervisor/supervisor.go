@@ -131,6 +131,7 @@ type Supervisor struct {
 	// startUpdate starts the update helper for another computer's request
 	// (T-078); nil when this client cannot be updated that way.
 	startUpdate UpdateStarter
+	macDownload <-chan RemoteUpdate // consumed only by the network loop
 	// findUpdate looks for a newer release for automatic updates (T-277);
 	// nil when this client cannot update itself.
 	findUpdate UpdateFinder

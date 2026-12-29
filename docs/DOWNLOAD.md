@@ -74,7 +74,7 @@ Keep existing coordinator entries while using chats with saved permissions. If t
 3. If two computers cannot find each other by six digits, try the long `am1:…` invitation with a server address the other computer can reach. Six-digit discovery needs UDP 47100 on the local network, and the connection itself uses the chosen TCP port (47100 by default). Check Windows Firewall on the server computer and make sure the systems are on the intended network. Guest Wi-Fi isolation can block discovery.
 4. On each worker computer, set its project folder and check **Settings → Permissions → Accept tasks from other computers**.
 
-The sidebar shows each computer’s status. Right-click its name to see its installed version and request an available Windows or Linux update.
+The sidebar shows each computer’s status. Right-click its name to see its installed version and request an available update on Windows, Linux or a supported Mac. Keep Kotel open on the target Mac. Older Mac receivers need one local update or a paired transfer before they can download remotely.
 
 For computers in different networks, use a reachable address in **Интернет** (Internet) mode and the long invitation, or a shared VPN. A home router or a VPS firewall may need an inbound TCP rule for the server port. [Network and invitation details](BROKER.md#computers-in-different-places)
 

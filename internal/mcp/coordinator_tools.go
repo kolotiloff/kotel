@@ -138,7 +138,7 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{})},
 		{"name": "clear_feedback", "description": "Delete this project's remarks that already went into an export; remarks written after the last export stay. Only when the owner asks, after they passed the exported file on.",
 			"inputSchema": obj(map[string]any{})},
-		{"name": "update_messenger", "description": "Install a Kotel update after active tasks finish. Default uses GitHub on Windows or Linux. With source local send an already signed cached package to a paired computer, including a Mac with Kotel open. Await messenger_update. Do not retry automatically.",
+		{"name": "update_messenger", "description": "Install a Kotel update after active tasks finish. Default uses GitHub on Windows, Linux or a remote Mac with a supported Kotel app open. With source local send an already signed cached package to a paired computer, including a Mac with Kotel open. Await messenger_update. Do not retry automatically.",
 			"inputSchema": obj(map[string]any{
 				"source":   str("github (default) or local (signed package from this computer, remote target required)"),
 				"computer": str("computer id from list_agents in your own network; omit for this computer"),

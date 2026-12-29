@@ -48,5 +48,5 @@ Use `coordinator_chat` with `room=workers` for the whole project's working conve
 ## Maintain Kotel
 
 - Use `report_feedback` for a Kotel problem. Use `export_feedback` when the owner requests the journal and `clear_feedback` only when they ask after passing on the export.
-- On your own network, `update_messenger` queues a Windows or Linux Kotel update until the computer has finished its tasks. macOS updates from the app. Follow the `messenger_update` event and use `cancel_messenger_update` to cancel a queued update at the owner's request.
+- On your own network, `update_messenger` queues a Kotel update until the computer has finished its tasks. Windows, Linux and supported remote Macs download directly from GitHub. Keep Kotel open on the target Mac. On this Mac the owner updates from the app. Use source `local` only when asked to transfer a cached signed package. Follow the `messenger_update` event and use `cancel_messenger_update` to cancel a queued update at the owner's request.
 - If a computer stops responding, use `list_agents` and `tasks` to check the last reported state. Remote restart is currently unavailable through Kotel MCP. An update request is only for installing a newer version. Report the missing contact and leave uncertain tasks open.

@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**Next update · T-582.** Remote Macs with Kotel open download signed releases directly, including batch requests from an older computer. Isolated tests cover a queued request, an empty cache, a signed release and an invalid signature. The next step is hosted review for T-577, T-578, T-576 and T-582. Keep live upgrades deferred.
+
 **28 December 2026 · T-575.** [1.0.58 (359)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.58) shipped after [all five signed update targets passed](https://github.com/kolotiloff/kotel/actions/runs/52182429806). After the chat and notification changes, handle coordinator corrections (T-577), manual Mac update retries (T-578), then [automated check performance](#priority-1-speed-up-automated-checks).
 
 **Next update · Priority 1 · T-580.** Implemented on `feat/t-580-floating-chat` for review. Chat floats over Kotel, with separate panel and list resizing. Reopening restores available messages during refresh. Cached room switches reuse the loaded page. Desktop badges, conversations and active coordinator waits follow chat events. Confirmed contact wakes queued sends. Check the [floating layout](TEAM_CHAT.md#floating-chat-layout-t-580) and [chat performance rule](TEAM_CHAT.md#chat-opening-performance) in the next release candidate.

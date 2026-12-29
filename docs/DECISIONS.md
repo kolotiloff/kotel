@@ -3043,3 +3043,7 @@ A retry after source failure or timeout may name the former transfer ID on the s
 ## D-686 — Measure the existing tests and shorten fixture exit time (T-576)
 
 The supervisor test parent retains its usual race shutdown. Child fixtures skip the default one-second post-exit delay unless explicitly configured. Keep race detection and process timeout assertions. Run both engines concurrently only on CI and collect both exit statuses. Use the existing native test stream for timings. Serialize the coordinator wait response and cursor update so the next request observes completed delivery.
+
+## D-687 — Use the receiving Mac’s signed feed for explicit remote updates (T-582)
+
+A remote request uses the existing queue and the receiver’s GitHub client. The download runs outside the network loop. Only the matching request can signal the app and the digest stays pinned through the handoff. Keep the timer-based update preference separate. Preserve the explicit paired transfer for offline receivers. Older Mac clients require one upgrade before honoring direct requests.
