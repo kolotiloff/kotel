@@ -2033,10 +2033,11 @@ if (require.main === module) (async()=>{
           const rosterCard=screen.getByRole('region',{name:'Компьютеры моей сети'});
           assert.deepEqual(await rosterCard.evaluate(card=>{
             const heading=card.querySelector('h3').getBoundingClientRect();
+            const storageButton=card.querySelector('#network-storage-open').getBoundingClientRect();
             const row=card.querySelector('tbody tr');
             const first=row.cells[0], last=row.cells[row.cells.length-1];
             return [first.firstElementChild.getBoundingClientRect().left-heading.left,
-              heading.right-last.getBoundingClientRect().right+parseFloat(getComputedStyle(last).paddingInlineEnd),
+              storageButton.right-last.getBoundingClientRect().right+parseFloat(getComputedStyle(last).paddingInlineEnd),
               row.nextElementSibling.getBoundingClientRect().top-row.getBoundingClientRect().top];
           }),[0,0,33]);
           const computer=name=>roster.getByRole('row').filter({hasText:name});

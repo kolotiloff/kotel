@@ -2,6 +2,8 @@
 
 ## 2026-12-29 — T-595 — Compact storage selection and notification timer
 
+The network roster alignment check now compares the title on the left and the Storage button on the right with the corresponding table cells.
+
 Moved storage scope selection above the measurement card. The selector shows plain device names. The device card places the measurement timestamp next to its heading. Replaced the seconds below the notification close control with a straight strip clipped by the lower corners. Settings card headings reuse the chat section weight and ordinary cards separate the heading from the first row by 16 px. Both browser engines passed scope selection, autosave, the cleanup confirmation and timed notification checks.
 
 ## 2026-12-29 — T-595 — Storage scope and immediate changes
