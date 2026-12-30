@@ -26,7 +26,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
   function updateRefreshButton(){
     const busy=sendingRefresh||unconfirmedRefresh||refreshPending();
     refresh.disabled=!!busy&&!readFailed;
-    refresh.textContent=readFailed?tr('Повторить'):busy?tr('Обновление замеров…'):tr('Обновить');
+    refresh.textContent=readFailed?tr('Повторить'):busy?tr('Обновление замеров…'):tr('Проверить место');
   }
   function acceptMeasurements(next){
     if(next.network!==view.network)throw Error(tr('Данные изменились. Обновите хранилище.'));
@@ -76,11 +76,9 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       throw error;
     }
   }
-  async function load(target){
+  async function load(){
     await saving;
     if(!picker)picker=enhanceSelect(scope);
-    if(target==='local')selected='local';
-    if(target==='network')selected='';
     try{await request('storage-list','');}catch(_){}
   }
   refresh.onclick=async()=>{

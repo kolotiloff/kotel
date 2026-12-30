@@ -211,11 +211,21 @@ func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
 		}
 		slices.SortFunc(peers, func(a, b TeamSource) int { return strings.Compare(a.ID, b.ID) })
 		writeJSON(w, 200, peers)
-	case "poll":
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout))
-		p := b.pollJob(w, r, d.hub, id)
-		if p == nil {
-			return
+	case "poll", "poll-now":
+		var p *modelProxyPending
+		if r.Header.Get("X-Action") == "poll-now" {
+			// The forwarding host has no waiting slot. Still serve queued work.
+			var ready bool
+			if p, ready = d.hub.dequeue(r.Context(), id); !ready {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		} else {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout))
+			p = b.pollJob(w, r, d.hub, id)
+			if p == nil {
+				return
+			}
 		}
 		if !b.activeMember(member) || !b.activeMember(p.job.FromPeer) {
 			w.WriteHeader(403)
@@ -322,6 +332,15 @@ func (b *Broker) handleNetworkAI(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
 		w.WriteHeader(405)
 		return
+	}
+	// Forwarded waits occupy a connection here as well as at the gateway.
+	if r.Header.Get("X-Action") == "poll" {
+		release := b.polls.reserve(r)
+		if release == nil {
+			r.Header.Set("X-Action", "poll-now")
+		} else {
+			defer release()
+		}
 	}
 	if r.Header.Get("X-Action") == "identity" {
 		c, err := b.teamConnection()

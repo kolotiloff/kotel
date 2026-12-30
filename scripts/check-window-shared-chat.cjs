@@ -257,6 +257,7 @@ const shots = process.env.SCREENSHOT_DIR;
     assert.equal(await composer.isVisible(), false, 'hide the composer while opening the chat');
     await page.waitForFunction(() => document.querySelector('.am-pane-loading:not([hidden])'));
     await message('Сообщение 29').waitFor();
+    assert.equal(await thread.locator('.am-shared-chat-messages article:last-child .am-meta-author').innerText(),'ПК-2, Codex');
     assert.equal(requests.filter(q=>q.task===task.id&&!q.known).length,2,'retry the opening timeout once');
     assert.equal(await retry.count(),0,'a transient timeout needs no manual retry');
     await opening.waitFor({state:'hidden'});

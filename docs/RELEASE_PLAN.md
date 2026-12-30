@@ -50,6 +50,8 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
+**1.0.63 (build 364), candidate.** Follow [1.0.62 (363)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.62) with T-604. Verify the signed installations and then check team membership, administrator visibility and connection stability under public-address load.
+
 **1.0.61 (build 362), candidate.** Combine T-585 and T-596 through T-602 after 1.0.60 (build 361). The release covers floating chat, compact worker receipts and coordinator instructions, on-demand Antigravity inputs and command output, the task sidebar, task history from notifications, decimal MB and network storage refresh. Publish from the integrated revision after CI and the signed in-place installation matrix.
 
 T-584 · [1.0.59 (360)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.59) shipped from `c92e690453189d8a1f035c4245612f1533bca4b6` after the [combined checks](https://github.com/kolotiloff/kotel/actions/runs/52371247602). All five targets passed the [signed install and public channel checks](https://github.com/kolotiloff/kotel/actions/runs/52385944795). T-576–583 include faster checks, floating chat, worker messaging and alerts, task notices, coordinator corrections and paired update fixes. Older receiving Macs need a local update or transfer to 1.0.59 first. Subsequent requests can download directly while Kotel is open.

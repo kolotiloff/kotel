@@ -118,6 +118,13 @@ func (b *Broker) networkChatHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.watching() {
+		release := b.polls.reserve(r)
+		if release == nil {
+			writeJSON(w, http.StatusOK, ChatView{State: "busy"})
+			return
+		}
+		defer release()
+
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatWatchTime + 6*time.Second))
 	}
 	v, err := b.forwardChat(r.Context(), d.ID, q)

@@ -23,6 +23,9 @@ window.kotelSettingsReady=(async()=>{
   try{if((window.kotelSettings?.['messenger-lang']??localStorage.getItem('messenger-lang'))==='en')lang='en';}catch(_){}
   const EN={
   'Для обновления замеров хранилища обновите Котёл на шлюзе.':'Update Kotel on the gateway to refresh storage measurements.',
+  'Проверить место':'Check disk space',
+  'Обновите Котёл на сервере своей сети, чтобы увидеть компьютеры команды.':'Update Kotel on your network server to see team computers.',
+  'Список компьютеров команды пока недоступен.':'The list of team computers is currently unavailable.',
   'Обновление замеров…':'Refreshing measurements…',
   'Идёт замер…':'Measuring…',
   'Ошибка замера':'Measurement failed',

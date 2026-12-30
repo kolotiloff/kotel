@@ -126,8 +126,9 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 How work is planned and split is decided with the owner under this project's own rules.`
 
 type coordinator struct {
-	store   *core.Store
-	project string
+	observer *administratorClient
+	store    *core.Store
+	project  string
 	// watch is the background watch command with CURSOR in it, or "".
 	watch      string
 	clientName string
@@ -294,7 +295,12 @@ func serveCoordinatorIn(store *core.Store, project, watch, dataRoot string, in i
 
 func (c *coordinator) serve(in io.Reader) error {
 	var wg sync.WaitGroup
-	defer wg.Wait()
+	defer func() {
+		wg.Wait()
+		if c.observer != nil {
+			c.observer.close()
+		}
+	}()
 	var taskSession taskToolSession
 	defer taskSession.files.close()
 	scanner := bufio.NewScanner(in)
@@ -342,7 +348,7 @@ func (c *coordinator) serve(in io.Reader) error {
 			instructions := strings.TrimPrefix(conversationGuide, "\n")
 			if c.task == nil {
 				name = "kotel"
-				instructions = c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project + conversationGuide
+				instructions = observerGuide + c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project + conversationGuide
 				_ = c.store.TouchCoordinatorClient(c.project, p.ClientInfo.Name)
 				_ = c.store.RefreshCoordinatorProcess(c.project, c.chat, c.self)
 			}

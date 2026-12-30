@@ -8,7 +8,7 @@ import (
 
 var errPollCapacity = errors.New("watch capacity")
 
-// Inbox, update and model polls share the listener. Several devices behind
+// Inbox, update, chat and model polls share the listener. Several devices behind
 // one public address can otherwise consume every connection just waiting for
 // work. Limit idle polls to half of each listener budget. This is separate
 // from the listener's hard caps, which still apply before authentication.

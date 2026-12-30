@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,9 +135,18 @@ func TestTeamChatAudience(t *testing.T) {
 	if saved.AdminName == nil || *saved.AdminName != displayName || saved.Self != "" {
 		t.Fatal("saving a name before enrollment did not preserve the profile without joining", saved)
 	}
+	if _, _, err := a.TeamSync(ctx(t), conn, TeamCall{Action: "sync", Offer: TeamOffer{Network: "Design", Name: "Mac"}}); err != nil {
+		t.Fatal(err)
+	}
 	bv := enroll(b, "Alex")
+	if len(bv.Rooms[0].People) != 2 || len(bv.People) != 2 {
+		t.Fatal("joined network missing before first chat open")
+	}
 	cv := enroll(c, "Alex")
 	av := enroll(a, "A")
+	if len(av.Rooms[0].People) != 3 || !slices.Contains(bv.Rooms[0].People, av.Self) {
+		t.Fatal("first device did not inherit the network seat")
+	}
 	if bv.AdminName == nil || *bv.AdminName != displayName || cv.AdminName == nil || *cv.AdminName != "" {
 		t.Fatal("administrator name was not carried to the correct enrollment", bv, cv)
 	}

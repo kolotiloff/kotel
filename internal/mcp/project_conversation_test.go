@@ -37,6 +37,18 @@ func TestTeamChatCoordinatorTool(t *testing.T) {
 	if _, _, err := st.ClaimCoordinator("Game", c.chat, platform.Observation{}); err != nil {
 		t.Fatal(err)
 	}
+	observer := &coordinator{store: st, project: "Game", chat: "independent", dataRoot: root}
+	if _, e := observer.call(ctx, json.RawMessage(`{"name":"coordinator_chat","arguments":{"action":"inbox"}}`)); e == nil || !strings.Contains(e.Error(), "administrator_chat") {
+		t.Fatal("observer needs the private tool hint", e)
+	}
+	for _, args := range []string{`{"action":"send","project":"Other"}`, `{"action":"history","thread":"other"}`, `{"action":"join"}`} {
+		if _, e := observer.call(ctx, json.RawMessage(`{"name":"administrator_chat","arguments":`+args+`}`)); e == nil {
+			t.Fatal("accepted routing override", args)
+		}
+	}
+	if name, err := st.CoordinatorChat("Game"); err != nil || name != c.chat {
+		t.Fatal("observer replaced coordinator")
+	}
 	projects, err := st.ChatProjects()
 	if err != nil {
 		t.Fatal(err)

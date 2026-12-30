@@ -692,7 +692,7 @@ func TestPresenceLostReplyChecksContactWithoutPublishingAgain(t *testing.T) {
 		case "/v1/presence":
 			posts.Add(1)
 			switch mode.Load() {
-			case 1, 2:
+			case 1, 2, 6:
 				panic(http.ErrAbortHandler)
 			case 4:
 				w.Header().Set("Content-Length", "100")
@@ -707,6 +707,9 @@ func TestPresenceLostReplyChecksContactWithoutPublishingAgain(t *testing.T) {
 			}
 		case "/v1/ping":
 			pings.Add(1)
+			if mode.Load() == 6 {
+				panic(http.ErrAbortHandler)
+			}
 			if mode.Load() == 2 {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
@@ -734,6 +737,28 @@ func TestPresenceLostReplyChecksContactWithoutPublishingAgain(t *testing.T) {
 	stamp := s.peersAt
 	if stamp.IsZero() {
 		t.Fatal("initial roster missing")
+	}
+	network, _ := s.Network()
+	if _, err := s.Inbox(ctx(t), network, 0); err != nil {
+		t.Fatal(err)
+	}
+	mode.Store(6)
+	s.ReportPresence(ctx(t))
+	if m := s.Status().Member; !m.Reachable || m.Error == "" || !s.peersAt.Equal(stamp) {
+		t.Fatal("lost reply hid a working inbox or refreshed the roster")
+	}
+	s.mu.Lock()
+	s.lastMemberRead = time.Now().Add(-PresenceInterval)
+	s.mu.Unlock()
+	s.ReportPresence(ctx(t))
+	if s.Status().Member.Reachable {
+		t.Fatal("old contact masked an outage")
+	}
+	mode.Store(0)
+	s.ReportPresence(ctx(t))
+	stamp = s.peersAt
+	if _, err := s.Inbox(ctx(t), network, 0); err != nil {
+		t.Fatal(err)
 	}
 	pings.Store(0)
 	posts.Store(0)

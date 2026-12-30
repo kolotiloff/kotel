@@ -124,6 +124,7 @@ type TeamCall struct {
 	Frame   *TeamFrame   `json:"frame,omitempty"`
 }
 type TeamReply struct {
+	notify   []string
 	Chat     *ChatView     `json:"chat,omitempty"`
 	Move     *teamMove     `json:"move,omitempty"`
 	Install  bool          `json:"install,omitempty"`
@@ -231,9 +232,20 @@ func (b *Broker) teamHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
+	if len(reply.notify) > 0 {
+		b.chatEvents.Snapshot()
+		b.chatEvents.publish(reply.notify)
+	}
 	if q.Action == "chat" && q.Chat != nil && reply.Chat != nil {
 		b.chatActivity.observe(*q.Chat, reply.Chat, b.now().Unix())
-		if q.Chat.watching() {
+		if q.Chat.watching() && reply.Chat.State == "active" && reply.Chat.Self != "" {
+			release := b.polls.reserve(r)
+			if release == nil {
+				writeJSON(w, http.StatusOK, TeamReply{Chat: &ChatView{State: "busy"}})
+				return
+			}
+			defer release()
+
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatWatchTime + 3*time.Second))
 		}
 		if b.chatEvents.Finish(r.Context(), before, *q.Chat, reply.Chat) != nil {
@@ -322,6 +334,9 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 			if !validModelSelection(model) {
 				return out, errTeam
 			}
+		}
+		if out.notify, err = syncChatAdmin(tx, from, p.Network); err != nil {
+			return
 		}
 		raw, _ := json.Marshal(p)
 		if _, err = tx.Exec("UPDATE team_members SET offer=?,seen=? WHERE id=?", string(raw), now, from); err != nil {

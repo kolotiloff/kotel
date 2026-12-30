@@ -172,6 +172,7 @@ async function run(){
   await page.getByRole('option',{name:'Моя сеть',exact:true}).click();
   await table.waitFor();
   const refresh=page.locator('#storage-refresh'),notice=page.locator('#storage-status');
+  assert.equal(await refresh.innerText(),'Проверить место');
   const actionCount=name=>commands.filter(cmd=>cmd.action===name).length;
   await refresh.click();
   await notice.getByText(unsupported).waitFor();
@@ -217,6 +218,7 @@ async function run(){
   assert.equal(await page.getByRole('spinbutton',{name:'Keep free, MB',exact:true}).inputValue(),String(shownMB(initialPolicy.reserve_mib)));
   assert.equal(await page.getByRole('spinbutton',{name:'Gateway chat media limit, MB',exact:true}).inputValue(),String(shownMB(initialPolicy.chat_mib)));
   assert.match(await device.locator('td').nth(1).innerText(),/ MB$/);
+  assert.equal(await refresh.innerText(),'Check disk space');
   const englishChat=page.getByRole('spinbutton',{name:'Gateway chat media limit, MB',exact:true});
   refreshMode='unsupported';
   await refresh.click();

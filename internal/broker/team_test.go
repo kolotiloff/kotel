@@ -70,9 +70,23 @@ func TestTeamProtocolScope(t *testing.T) {
 			t.Fatal("accepted incompatible team request")
 		}
 	}
+	checkSeats := func(want int) {
+		t.Helper()
+		tx, err := b.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		book, err := loadChat(tx)
+		if err != nil || len(book.Unbound) != want || len(book.People) != want || len(book.Groups[0].Seats) != want || len(book.Devices) != 0 {
+			t.Fatal("automatic membership must follow team membership without adding a device", err)
+		}
+	}
+	checkSeats(1)
 	if code := send("/v1/team", key, TeamCall{Version: 1, Action: "leave"}); code != 200 {
 		t.Fatal("leave refused")
 	}
+	checkSeats(0)
 	if code := send("/v1/team", key, TeamCall{Version: 1, Action: "sync", Offer: TeamOffer{Name: "Host", Network: "Local"}}); code == 200 {
 		t.Fatal("revoked membership accepted")
 	}
@@ -131,10 +145,16 @@ func TestPairedTeamEnrollment(t *testing.T) {
 	if err != nil || view.Invitation != c.Link() || view.Gateway != host.Status().Host.Addresses[0] {
 		t.Fatal("incorrect invitation on member", err)
 	}
+	first.mu.Lock()
+	verified := !first.lastMemberRead.IsZero()
+	first.mu.Unlock()
+	if !verified {
+		t.Fatal("verified team status did not corroborate contact")
+	}
 	if err := host.Revoke(n.Self); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := first.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"}); !errors.Is(err, ErrRevoked) {
+	if denied, err := first.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"}); !errors.Is(err, ErrRevoked) || denied.Interrupted {
 		t.Fatalf("revoked device: %v", err)
 	}
 }
@@ -153,7 +173,7 @@ func TestPairedTeamOlderHost(t *testing.T) {
 }
 
 func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
-	observed := make(chan TeamCall, 3)
+	observed := make(chan TeamCall, 4)
 	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q TeamCall
 		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
@@ -193,11 +213,11 @@ func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
 	if _, transition, err := s.TeamSync(ctx(t), c, TeamCall{Action: "sync", Offer: offer}); err != nil || transition {
 		t.Fatalf("older gateway synchronization: transition=%v, err=%v", transition, err)
 	}
-	if len(observed) != 3 {
-		t.Fatalf("expected initial sync and two compatibility retries, got %d requests", len(observed))
+	if len(observed) != 4 {
+		t.Fatalf("expected initial sync and three compatibility retries, got %d requests", len(observed))
 	}
-	first, withoutRoom, withoutVersion := <-observed, <-observed, <-observed
-	if first.Host == nil || !first.Host.TeamCoordinators || first.Offer.Version != offer.Version ||
+	first, withoutAdmins, withoutRoom, withoutVersion := <-observed, <-observed, <-observed, <-observed
+	if first.Host == nil || !first.Host.AutoAdmins || withoutAdmins.Host == nil || withoutAdmins.Host.AutoAdmins || !withoutAdmins.Host.TeamCoordinators || !first.Host.TeamCoordinators || first.Offer.Version != offer.Version ||
 		withoutRoom.Host == nil || withoutRoom.Host.TeamCoordinators || withoutRoom.Offer.Version != offer.Version ||
 		withoutVersion.Host == nil || withoutVersion.Host.TeamCoordinators || withoutVersion.Offer.Version != "" ||
 		len(withoutVersion.Offer.Projects) != 1 {

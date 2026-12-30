@@ -12,7 +12,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     page.setDefaultTimeout(4500);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    let pending,teamReads=0,broker='first';
+    let pending,teamReads=0,broker='first',interrupted=false;
     const status={network:'Fixture',name:'Studio',gateway:'Gateway',membership:'m',grant:{policy:'ask',revision:'r'}};
     await page.route('**/*',async route=>{
       const {pathname:p,searchParams:query}=new URL(route.request().url());
@@ -24,7 +24,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
         const json={host:{addresses:[],devices:[]},peers:[],member:{connected:true,reachable:true,broker_id:broker,device_id:'paired'}};
         if(query.has('team')){
           teamReads++;
-          json.paired_team=broker==='first'?status:{};
+          json.paired_team=broker==='first'?(interrupted?{problem:'EOF',interrupted:true}:status):{};
         }
         if(pending)await pending;
         return route.fulfill({json});
@@ -52,6 +52,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.click('.am-settings-nav [data-tab=server]');
     await page.locator('#member-joined').waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Название компьютера',exact:true}).inputValue(),'Laptop');
+    assert.equal(await page.locator('#team-local').getByRole('button',{name:'Хранилище'}).count(),0);
     const poll=async()=>{
       const request=page.waitForRequest(req=>req.url().endsWith('/api/server'));
       // The startup poll may still be sending its response. Wait until a
@@ -72,6 +73,8 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     release();
     await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor({timeout:2000});
     assert.equal(teamReads,1);
+    await page.locator('#team-roster-empty').getByText(/Обновите Котёл/).waitFor();
+    status.roster={reachable:true,peers:[{network:'Design',name:'Studio Mac',version:'1.0.62',seen:Date.now()/1000}]};
     assert.equal(await page.getByRole('textbox',{name:'Название сети',exact:true}).inputValue(),'Fixture');
     await page.click('#team-tab-local');
     await poll();
@@ -86,6 +89,19 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     pending=null;
     release();
     await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor();
+    await page.locator('#team-roster').getByText('Studio Mac').waitFor();
+    assert.equal(await page.locator('#team-roster tbody th').innerText(),'Design');
+    assert.match(await page.locator('#team-roster tbody').innerText(),/В сети/);
+    interrupted=true;
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(()=>document.querySelector('#team-link-status').textContent==='Проверяем…');
+    assert(await page.locator('#team-roster').getByText('Studio Mac').isVisible());
+    assert.equal(await page.isVisible('#team-join-form'),false);
+    assert(await page.isDisabled('[data-team-open=leave]'));
+    assert.equal(await page.locator('#team-share').textContent(),'');
+    interrupted=false;
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor();
     await page.click('#team-tab-local');
     broker='second';
     await poll();
@@ -93,6 +109,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.click('#team-tab-shared');
     await page.locator('#team-join-form').waitFor();
     assert.equal(await page.isVisible('#team-joined'),false);
+    assert.equal(await page.locator('#team-roster tbody').count(),0);
     assert.deepEqual(errors,[]);
     console.log(engine+': team status follows the in-flight poll and clears data on network change');
   }finally{await browser.close();}
