@@ -85,17 +85,18 @@ func ProjectChatToolDef() ToolDef {
 
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
-	image        *NativeImage
-	Output       string
-	IsError      bool
-	Terminal     bool   // true after report, ask or ask_owner
-	unchanged    bool   // A successful write found the requested bytes already on disk.
-	fullRead     string // Complete local read for exact comparison with a visible write.
-	reviewHint   string // Local review guidance for the latest saved code.
-	invalidDraft bool   // Rejected locally before a delivery attempt.
-	reportText   string // Set only after the sink accepts a report.
-	Summary      string
-	Detail       string // Bounded activity metadata only, never tool output.
+	image           *NativeImage
+	Output          string
+	IsError         bool
+	Terminal        bool   // true after report, ask or ask_owner
+	unchanged       bool   // A successful write found the requested bytes already on disk.
+	fullRead        string // Complete local read for exact comparison with a visible write.
+	reviewHint      string // Local review guidance for the latest saved code.
+	invalidDraft    bool   // Rejected locally before a delivery attempt.
+	reportText      string // Set only after the sink accepts a report.
+	commandEvidence string // Prior bounded diagnostic used locally by command guards when Output is a preview.
+	Summary         string
+	Detail          string // Bounded activity metadata only, never tool output.
 }
 
 func (o ToolOutcome) commandTimedOut() bool {
@@ -121,6 +122,7 @@ func (o ToolOutcome) failedCommandExit() bool {
 // Toolbox holds workspace state and enforces read-only and path policies.
 type Toolbox struct {
 	commandLimit   time.Duration // Zero inherits only the parent deadline.
+	outputs        commandOutputStore
 	Workspace      string
 	ReadOnly       bool
 	FullAccess     bool
@@ -421,6 +423,9 @@ func isKotelOp(name string) bool {
 
 func (t *Toolbox) resolvePath(rel string) (string, error) {
 	cleaned := strings.TrimSpace(rel)
+	if strings.HasPrefix(cleaned, commandOutputPrefix) {
+		return "", errors.New("command output references may only be opened with read_file")
+	}
 	if t.attachments != nil && strings.HasPrefix(cleaned, NativeAttachmentPrefix) {
 		return "", errors.New("owner attachment references may only be opened with read_file")
 	}
@@ -564,6 +569,9 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	var in readFileInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" {
 		return ToolOutcome{Output: "path is required", IsError: true}
+	}
+	if strings.HasPrefix(in.Path, commandOutputPrefix) {
+		return t.outputs.read(in)
 	}
 	if t.attachments != nil && strings.HasPrefix(in.Path, NativeAttachmentPrefix) {
 		return t.readAttachment(in)
@@ -955,7 +963,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	if t.splitWorkspace {
 		cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool { return strings.HasPrefix(strings.ToUpper(e), "KOTEL_MODEL_PROXY_") })
 	}
-	var buf commandOutput
+	buf := t.outputs.capture()
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	var waitErr error
@@ -977,50 +985,38 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	} else {
 		waitErr = platform.RunChildGroup(cmdCtx, cmd)
 	}
-	out := buf.String()
-	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	result := ToolOutcome{Summary: in.Command, Detail: "local:exec:0"}
+	var status string
+	switch {
+	case errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
+		result.Detail = fmt.Sprintf("local:command_timeout:%d", timeout/time.Second)
+		status = fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n", timeout)
 		if in.matchesCommand(interactiveDiff) {
-			out = "cm diff can open an interactive window. Inspect the base revision with cm cat and compare files with a non-interactive tool. Do not repeat this command.\n" + out
+			status += "cm diff can open an interactive window. Inspect the base revision with cm cat and compare files with a non-interactive tool. Do not repeat this command.\n"
 		}
-		return ToolOutcome{
-			Output:  fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n%s", timeout, out),
-			IsError: true,
-			Summary: in.Command,
-			Detail:  fmt.Sprintf("local:command_timeout:%d", timeout/time.Second),
-		}
-	}
-	if cmdCtx.Err() != nil {
-		return ToolOutcome{
-			Output:  fmt.Sprintf("command stopped (%v)\n%s", cmdCtx.Err(), out),
-			IsError: true,
-			Summary: in.Command,
-			Detail:  "local:stopped",
-		}
-	}
-	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		return ToolOutcome{
-			Output:  incompleteCommandOutput + " Verify partial effects before continuing.\n" + out,
-			IsError: true,
-			Summary: in.Command,
-			Detail:  "local:exec:-1",
-		}
-	}
-	if waitErr != nil {
+	case cmdCtx.Err() != nil:
+		result.Detail = "local:stopped"
+		status = fmt.Sprintf("command stopped (%v)\n", cmdCtx.Err())
+	case errors.Is(waitErr, exec.ErrWaitDelay):
+		result.Detail = "local:exec:-1"
+		status = incompleteCommandOutput + " Verify partial effects before continuing.\n"
+	case waitErr != nil:
 		code := -1
 		if cmd.ProcessState != nil {
 			code = cmd.ProcessState.ExitCode()
 		}
-		return ToolOutcome{
-			Detail:  fmt.Sprintf("local:exec:%d", code),
-			Output:  fmt.Sprintf("command exited with error: %v\n%s", waitErr, out),
-			IsError: true,
-			Summary: in.Command,
-		}
+		result.Detail = fmt.Sprintf("local:exec:%d", code)
+		status = fmt.Sprintf("command exited with error: %v\n", waitErr)
 	}
-	if strings.TrimSpace(out) == "" {
-		out = "(exit 0, no output)"
+	result.IsError = status != ""
+	result.Output = status + t.outputs.finish(&buf)
+	if buf.previewed() {
+		result.commandEvidence = status + buf.diagnostic()
 	}
-	return ToolOutcome{Output: out, Summary: in.Command, Detail: "local:exec:0"}
+	if !result.IsError && strings.TrimSpace(result.Output) == "" {
+		result.Output = "(exit 0, no output)"
+	}
+	return result
 }
 
 // Keep both ends of diagnostics without retaining an unbounded build log.

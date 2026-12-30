@@ -23,6 +23,15 @@ type commandProgress struct {
 	reminded, budgetShown   bool
 }
 
+// A reference identifies a particular capture. Use the actual bounded output
+// for repeat detection and diagnostic checks even when the worker saw a preview.
+func (o ToolOutcome) diagnosticText() string {
+	if o.commandEvidence != "" {
+		return o.commandEvidence
+	}
+	return o.Output
+}
+
 // Existing guidance takes priority. If it has already been given, a repeated
 // command failure can still warrant a warning before the loop guard fires.
 func (p *commandProgress) reminder(step int, profile EffortProfile, result ToolOutcome, advanced bool, turns int) string {
@@ -80,7 +89,7 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 	if p.reminded {
 		return ""
 	}
-	text := strings.TrimSpace(result.Output)
+	text := strings.TrimSpace(result.diagnosticText())
 	if result.IsError || text == "" || text == "(exit 0, no output)" || len(text) >= maxCommandOutBytes {
 		p.last = ""
 		p.turns = 0
@@ -112,10 +121,11 @@ var stdinTrace = regexp.MustCompile(`(?m)^Traceback \(most recent call last\):\n
 // Recognize a literal Python here-document followed by a separate test.
 // Skip literal traceback examples and truncated output. This is advisory.
 func mixedPythonCheck(result ToolOutcome) bool {
-	if runtime.GOOS == "windows" || result.IsError || result.Detail != "local:exec:0" || len(result.Output) >= maxCommandOutBytes {
+	text := result.diagnosticText()
+	if runtime.GOOS == "windows" || result.IsError || result.Detail != "local:exec:0" || len(text) >= maxCommandOutBytes {
 		return false
 	}
-	if !strings.Contains(result.Output, "Traceback (most recent call last):") || !stdinTrace.MatchString(result.Output) {
+	if !strings.Contains(text, "Traceback (most recent call last):") || !stdinTrace.MatchString(text) {
 		return false
 	}
 	command := strings.TrimSpace(result.Summary)
@@ -148,7 +158,7 @@ func (s *toolFailureStreak) observe(step int, tool string, result ToolOutcome) b
 		*s = toolFailureStreak{}
 		return false
 	}
-	signature := tool + ":" + result.Output
+	signature := tool + ":" + result.diagnosticText()
 	if signature != s.signature {
 		*s = toolFailureStreak{signature: signature, step: step, turns: 1}
 		return true

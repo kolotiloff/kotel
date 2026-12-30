@@ -528,6 +528,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
+	toolbox.outputs.spillDir = journal.spillDirectory()
+	defer toolbox.outputs.close()
 	steer, _ := opts.Sink.(steerSink)
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
@@ -661,6 +663,7 @@ stepLoop:
 		if len(steering) == 0 && ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
 			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail, ownerUpdate)
 			if ok {
+				toolbox.outputs.remindAfterCompaction(&compacted[compactRecapIndex])
 				var err error
 				if usage != nil {
 					err = recordUsage(*usage, "Сжатие истории", step-1, JournalEntry{Kind: "compaction", Messages: compacted})

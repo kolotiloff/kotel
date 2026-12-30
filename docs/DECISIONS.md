@@ -3131,3 +3131,7 @@ Deliver the coordination workflow in the launch prompt of an owner-enabled chat.
 ## D-710 · 2026-12-29 · Task dispatch acknowledgment guidance (T-585)
 
 Send the full waiting instructions in the first delivered start acknowledgment and when its delivery mode changes. Later acknowledgments carry the current command and a short reminder. Use the coordinator's wait cursor, falling back to a delivered pre-dispatch task-list cursor or zero. Preserve that starting point while dispatches and reports are pending so subsequent listings cannot skip a report.
+
+## D-711 · 2026-12-29 · Worker command output references (T-585)
+
+Show the beginning and end of long combined command output at first delivery. Let the active worker use the existing numbered read tool to retrieve the immutable capture by reference. Keep process status and pending-note signals in the initial response. Bound retention per run, identify any missing bytes and expire handles when the run ends. [Paired measurement and delivery checks](reports/2026-12-29-t585-command-output.md).

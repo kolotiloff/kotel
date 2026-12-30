@@ -340,6 +340,8 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	splitAntigravity := ep.Engine == "antigravity" && opts.nativeWorkspace() && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-")
 	canAsk := splitAntigravity && opts.Sink != nil && !opts.OwnerChat
 	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
+	box.outputs.spillDir = j.spillDirectory()
+	defer box.outputs.close()
 	user := opts.InitialUser
 	var attachmentPaths []string
 	if opts.Sink != nil {

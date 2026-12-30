@@ -125,7 +125,8 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] Measure idle and busy runs with one and six workers on the [isolated pair](reports/2026-12-29-t585-worker-activity.md). Worker request content, local cache measurements, output and coordinator traffic are recorded separately. Whole-task cloud billing remains deferred.
 - [x] Shorten repeated `start_task` waiting instructions while keeping the current command. Verified all six reports in the [paired dispatch comparison](reports/2026-12-29-t585-dispatch-acknowledgments.md).
 - [x] Rank remaining repetitions by fresh and cached input on the isolated pair. See the [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) for per-event savings and six-worker totals.
-- [ ] Prototype a short initial result for long commands with on-demand access to the full output. Verify failed commands, range reads and cross-project isolation. Preserve pending signals, targeted delivery and complete notes and reports.
+- [x] Deliver a short initial result for long commands and let the worker retrieve lines from the captured output. The [paired command-output check](reports/2026-12-29-t585-command-output.md) covers failure diagnostics, isolated references, note acknowledgment, a single command execution and report delivery.
+- [ ] Reference already-visible unchanged lines in overlapping file reads. Verify changed lines, reads after compaction and task isolation.
 - [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
 
 ## Priority 1: Speed up automated checks

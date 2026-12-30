@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The [paired command-output check](reports/2026-12-29-t585-command-output.md) verified 1,314 fewer fresh input tokens with the initial preview, or 1,156 fewer including a request for two omitted lines. Both worker routes retrieved captured stderr and delivered one report per task.
+
 **T-585.** The [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) measured the remaining repeats on the isolated pair. A command preview saved 1,339 fresh tokens per sampled long output, overlapping file reads 614–657 per read, repeated coordinator confirmations 178 per action and shorter instructions 156 per new worker session.
 
 **T-585.** Six `start_task` acknowledgments used 1,447 reference tokens, down from 2,360. The [isolated paired check](reports/2026-12-29-t585-dispatch-acknowledgments.md) delivered all six reports, including an early report during later launches.
