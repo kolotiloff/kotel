@@ -259,6 +259,35 @@ func TestOwnerNoteRefusals(t *testing.T) {
 
 // T-114: the coordinator writes to a working worker the same way; the note
 // is marked as the coordinator's and raises no event back to it.
+func TestCoordinatorNoteStatusScopesOperationToSplitProject(t *testing.T) {
+	f := newSplitRunFixture(t)
+	st, err := openSplitStore(t.Context(), f.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	// Different projects can legitimately use the same operation ID.
+	for _, project := range []string{"Game", "Site"} {
+		id, _, err := st.StartTask(StartTaskRequest{Project: project, OpID: "start-" + project, Provider: "claude", Text: "Work"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.AddCoordinatorNote(project, id, "correction", project); err != nil {
+			t.Fatal(err)
+		}
+		if project == "Site" {
+			if _, err := f.projects[projectMigrationFile(project)].Exec(`UPDATE task_owner_notes SET state='delivered' WHERE op_id='correction'`); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for project, want := range map[string]string{"Game": "pending", "Site": "delivered"} {
+		if state, err := st.CoordinatorNoteStatus(project, "correction"); err != nil || state != want {
+			t.Fatalf("%s returned %q, want %q (%v)", project, state, want, err)
+		}
+	}
+}
+
 func TestCoordinatorNoteWaitsForTheRun(t *testing.T) {
 	f := newTaskFixture(t)
 	id := f.start(t, "op", "claude", "Build the grid")

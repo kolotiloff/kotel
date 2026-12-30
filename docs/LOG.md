@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** A status-only note lookup used 24 bytes for both note sizes. The third native brief took one page. A coordinator using its own shared Antigravity read and wrote files on the other project peer and received a report. See the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).
+
 **T-585.** Captured seven worker requests on the isolated pair. One shell execution supplied 4,128 bytes of output to six requests. Measured queued and immediate note delivery separately. See the [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md).
 
 **2026-12-29 · T-585.** A repeat task-list check in Codex mode fell from 1162 to 411 bytes. The two-peer check covered worker and private-session unread signals as well as a remote report. Managed worker startup supplied 1809 fewer bytes across its prompt, initialization and tool definitions. [Measurements](reports/2026-12-29-t585-repeated-inputs.md).

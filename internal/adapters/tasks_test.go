@@ -55,7 +55,7 @@ func TestOwnerChatTaskPromptRequestsOnePublicAnswer(t *testing.T) {
 		t.Fatalf("direct chat prompt: %s", prompt)
 	}
 	coordinator := taskPrompt(TaskRunSpec{OwnerChat: true, CoordinatorDB: "coordinator.db"})
-	if !strings.Contains(coordinator, "Copy that reply verbatim") || !strings.Contains(coordinator, "end the turn silently") {
+	if !strings.Contains(coordinator, CoordinatorRoutingInstructions) || !strings.Contains(coordinator, "Copy that reply verbatim") || !strings.Contains(coordinator, "end the turn silently") {
 		t.Fatalf("coordinator chat prompt: %s", coordinator)
 	}
 	if got := taskPrompt(TaskRunSpec{Profile: ProfileMessengerOnly, OwnerChat: true}); got != TaskTestPrompt {

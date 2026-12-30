@@ -76,6 +76,71 @@ func TestNativeLongFollowupAndImages(t *testing.T) {
 	}
 }
 
+func TestCompactNativeHistory(t *testing.T) {
+	const first = `{"task_id":"t","run":1,"task":"original","rules":"first rules","folder":"/old","title":"title","project":"p"}`
+	const second = `{"task_id":"t","run":2,"task":"revised","rules":"current rules","folder":"/new","title":"title","project":"p","question":"Q","answer":"A","owner_notes":"note 2","held_report":"draft","extra":{"keep":"a && b"}}`
+	const third = `{"task_id":"t","run":3,"task":"revised","rules":"current rules","folder":"/new","title":"title","project":"p","follow_up":"more","owner_notes":"note 3","held_report":"draft"}`
+	history := []Message{
+		{Role: "user", Content: first}, {Role: "assistant", Content: "draft"},
+		{Role: "user", Content: second}, {Role: "assistant", Content: "draft"},
+	}
+	view := compactNativeHistory(history, third)
+	want := []string{
+		`{"folder":"/old","rules":"first rules","run":1,"task":"original"}`, "[See held_report in run 2.]",
+		`{"answer":"A","extra":{"keep":"a && b"},"held_report":"draft","owner_notes":"note 2","question":"Q","run":2}`, "[See held_report in run 3.]",
+	}
+	if len(view) != len(want) {
+		t.Fatalf("got %d messages", len(view))
+	}
+	for i, m := range view {
+		if m.Role != history[i].Role || m.Content != want[i] {
+			t.Errorf("history[%d] = %q %q", i, m.Role, m.Content)
+		}
+	}
+	if history[0].Content != first || history[2].Content != second || history[1].Content != "draft" || history[3].Content != "draft" {
+		t.Fatal("modified original history")
+	}
+	// An older receipt without rules must remain distinguishable from one
+	// with the same rules as the next run.
+	history[0].Content = strings.Replace(first, `"rules":"first rules",`, "", 1)
+	view = compactNativeHistory(history[:2], second)
+	if len(view) != 2 || !strings.Contains(view[0].Content, `"rules":null`) {
+		t.Fatal("inherited rules before they were added")
+	}
+	// The submitted report may have been formatted differently by the sink.
+	// Keep both versions even if one is a substring of the other.
+	view = compactNativeHistory(history[:2], strings.Replace(second, "draft", "full draft", 1))
+	if len(view) != 2 || view[1].Content != "draft" {
+		t.Fatal("lost distinct assistant reply")
+	}
+}
+
+func TestCompactNativeHistoryRequiresMatchingTurns(t *testing.T) {
+	user := Message{Role: "user", Content: `{"task_id":"t","run":1,"task":"first"}`}
+	reply := Message{Role: "assistant", Content: "reply"}
+	current := `{"task_id":"t","run":2,"task":"first","held_report":"reply"}`
+	for _, tc := range []struct {
+		name, current string
+		history       []Message
+	}{
+		{"initial", current, nil},
+		{"incomplete", current, []Message{user}},
+		{"unconfirmed", current, []Message{user, {Role: "assistant", ToolCalls: []ToolCall{{ID: "read"}}}}},
+		{"missing assistant", current, []Message{user, user}},
+		{"plain current", "resume", []Message{user, reply}},
+		{"plain history", current, []Message{{Role: "user", Content: "original"}, reply}},
+		{"missing identity", `{"task":"first","run":2}`, []Message{user, reply}},
+		{"different task", strings.Replace(current, `"t"`, `"other"`, 1), []Message{user, reply}},
+		{"skipped run", strings.Replace(current, `"run":2`, `"run":3`, 1), []Message{user, reply}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if view := compactNativeHistory(tc.history, tc.current); view != nil {
+				t.Fatalf("unexpected projection %v", view)
+			}
+		})
+	}
+}
+
 func TestDiffWaitAndCancellation(t *testing.T) {
 	for _, cmd := range []string{"cm diff a", "cm diff Assets/Sample.cs", `powershell -NoProfile -Command "Write-Host 'compare'; cm diff Assets/First.cs; cm diff Assets/Second.cs"`, "cd dir && cm diff cs:1", `"C:\Program Files\cm.exe" diff file`, "for %f in (a) do cm diff %f"} {
 		if !interactiveDiff.MatchString(cmd) {

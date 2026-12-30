@@ -61,6 +61,16 @@ func TestCoordinatorNoteReachesAnotherComputer(t *testing.T) {
 	if err := p.b.st.db.QueryRow(`SELECT author,text FROM task_owner_notes WHERE task_id=?`, m.ID).Scan(&author, &text); err != nil || author != AudienceCoordinator || text != "Stop and report what is done" {
 		t.Fatalf("worker note %q %q %v", author, text, err)
 	}
+	if state, err := p.a.st.CoordinatorNoteStatus("Game", "note-1"); err != nil || state != "sent" {
+		t.Fatalf("submitted status: %s, %v", state, err)
+	}
+	var mirrorOp string
+	if err := p.b.st.db.QueryRow(`SELECT op_id FROM task_owner_notes WHERE task_id=?`, m.ID).Scan(&mirrorOp); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := p.b.st.CoordinatorNoteStatus("Game", mirrorOp); !errors.Is(err, ErrRejected) || state != "" {
+		t.Fatalf("mirror status: %s, %v", state, err)
+	}
 	feed, err := p.a.st.TaskFeed(id)
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +101,12 @@ func TestCoordinatorNoteReachesAnotherComputer(t *testing.T) {
 	}
 	if got := noteStates(t, p.a.st, id); got != "sent,undelivered" {
 		t.Fatalf("giver notes %s", got)
+	}
+	if state, err := p.a.st.CoordinatorNoteStatus("Game", "note-2"); err != nil || state != "undelivered" {
+		t.Fatalf("refused status: %s, %v", state, err)
+	}
+	if msgs := p.carry(t, true); len(msgs) != 0 {
+		t.Fatalf("status lookup queued %d messages", len(msgs))
 	}
 }
 

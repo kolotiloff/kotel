@@ -111,6 +111,8 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 - [x] Measure repeated task notes and command output. The [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md) distinguishes delivery, explicit rereads and the context carried into later model requests.
 
+- [x] Query note delivery by operation ID and compact native Antigravity continuation history. Verified shared CLI discovery and task completion on a project-only peer in the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).
+
 - [ ] Compare initial prompts, tool definitions and repeated instructions. Inspect chat inboxes, read receipts, event waits, task notes, command output, images, history replay and reports.
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.

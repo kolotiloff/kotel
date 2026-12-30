@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,6 +248,68 @@ func PrioritizeTaskBrief(user string) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
+type nativeHistoryBrief struct {
+	fields map[string]json.RawMessage
+	taskID string
+	run    int
+}
+
+func parseNativeHistoryBrief(text string) nativeHistoryBrief {
+	var b nativeHistoryBrief
+	if json.Unmarshal([]byte(text), &b.fields) != nil ||
+		json.Unmarshal(b.fields["task_id"], &b.taskID) != nil || b.taskID == "" ||
+		json.Unmarshal(b.fields["run"], &b.run) != nil || b.run < 1 {
+		return nativeHistoryBrief{}
+	}
+	return b
+}
+
+// The current request is complete. Shorten only consecutive, completed turns
+// of the same task. Stop at an incomplete turn or an older journal format.
+func compactNativeHistory(history []Message, current string) []Message {
+	if len(history) < 2 {
+		return nil
+	}
+	next := parseNativeHistoryBrief(current)
+	var view []Message
+	for i := len(history) - 2; i >= 0 && next.run > 1; i -= 2 {
+		request, reply := history[i], history[i+1]
+		if request.Role != "user" || reply.Role != "assistant" || reply.Content == "" || len(reply.ToolCalls) != 0 {
+			break
+		}
+		prior := parseNativeHistoryBrief(request.Content)
+		if prior.taskID != next.taskID || prior.run != next.run-1 {
+			break
+		}
+		fields := maps.Clone(prior.fields)
+		for _, k := range []string{"task_id", "project", "folder", "title", "task", "rules"} {
+			switch {
+			case bytes.Equal(fields[k], next.fields[k]):
+				delete(fields, k)
+			case fields[k] == nil:
+				// This field first appeared on the following run.
+				fields[k] = json.RawMessage("null")
+			}
+		}
+		var buf strings.Builder
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(fields); err != nil {
+			break
+		}
+		if view == nil {
+			view = slices.Clone(history)
+		}
+		view[i].Content = strings.TrimSuffix(buf.String(), "\n")
+		var held string
+		if json.Unmarshal(next.fields["held_report"], &held) == nil && held == reply.Content {
+			view[i+1].Content = fmt.Sprintf("[See held_report in run %d.]", next.run)
+		}
+		next = prior
+	}
+	return view
+}
+
 func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal, history []Message, session, model string, emit func(Event)) (r RunResult, err error) {
 	r.SessionID, r.Model = session, model
 	defer func() {
@@ -279,6 +343,13 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	// A follow-up starts a fresh official session. Only visible conversation
 	// messages accompany the current receipt, never credentials or tool state.
+	historyHeading := "Prior conversation (context only):"
+	if opts.Sink != nil && ep.Engine == "antigravity" && opts.nativeWorkspace() {
+		if view := compactNativeHistory(history, user); view != nil {
+			history = view
+			historyHeading = "Prior conversation (context only; unchanged task fields match the following run):"
+		}
+	}
 	var prior strings.Builder
 	for _, m := range history {
 		if m.Role == "assistant" || m.Role == "user" {
@@ -296,7 +367,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 		brief = reportImageInstruction + "\n" + brief
 	}
 	if prior.Len() > 0 {
-		brief = "Current request:\n" + brief + "\nPrior conversation (context only):\n" + prior.String()
+		brief = "Current request:\n" + brief + "\n" + historyHeading + "\n" + prior.String()
 	}
 	if err = j.AppendMessage(Message{Role: "user", Content: user}); err != nil {
 		return r, err

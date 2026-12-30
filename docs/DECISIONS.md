@@ -3099,3 +3099,7 @@ Each coordinator MCP session returns full waiting instructions on its first deli
 ## D-702 · 2026-12-29 · Conditional task lists and chat policy delivery (T-585)
 
 A matching task-list version requests the short waiting reminder. The first wait still establishes its own guidance and the current chat status is included independently of the task-list version. A managed worker receives the full project chat policy through its mandatory task instructions. The tool description retains the essential usage and addressing rules.
+
+## D-703 · 2026-12-29 · Note status and continuation context (T-585)
+
+A project coordinator can read its recorded note delivery state by operation ID alone. Sending still requires the task and correction text. For a fresh native Antigravity session continuing the same task, send the complete current brief and compact matching fields in the preceding completed turns. Keep changed values, notes, reports and original journal records for recovery.
