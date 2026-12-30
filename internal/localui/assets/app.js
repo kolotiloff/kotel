@@ -67,7 +67,7 @@ window.kotelWindowReady=(async () => {
     if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]:not(.am-harness-parent)')){
       hideTooltip();return;
     }
-    tooltip.textContent=tooltipTitle;
+    if(tooltip.textContent!==tooltipTitle)tooltip.textContent=tooltipTitle;
     if(!tooltip.matches(':popover-open'))tooltip.showPopover();
     const anchor=tooltipAnchor.getBoundingClientRect(),tip=tooltip.getBoundingClientRect();
     const gap=parseFloat(getComputedStyle(tooltip).paddingInlineStart);
@@ -152,7 +152,15 @@ window.kotelWindowReady=(async () => {
   document.addEventListener('dragend',clearDragCursor,true);
   document.addEventListener('drop',clearDragCursor,true);
   document.addEventListener('keydown',event=>{if(event.key==='Escape')hideTooltip();},true);
-  root.addEventListener('scroll',hideTooltip,true);
+  let restoredSidebarTop=null;
+  root.addEventListener('scroll',event=>{
+    if(event.target.id==='machines'){
+      const restored=event.target.scrollTop===restoredSidebarTop;
+      restoredSidebarTop=null;
+      if(restored)return;
+    }
+    if(tooltipAnchor&&event.target.contains(tooltipAnchor))hideTooltip();
+  },true);
   window.addEventListener('resize',hideTooltip);
   window.addEventListener('blur',hideTooltip);
   $('task-stop').title=tr('Остановить задачу')+' (Esc)';
@@ -2941,16 +2949,18 @@ window.kotelWindowReady=(async () => {
     const previousScope=taskListScopes.get(live);
     taskListScopes.set(live,scope);
     const clip=live.getBoundingClientRect();
-    if(!taskSidebarPreview||previousScope!==scope||!clip.height||document.hidden||
-      matchMedia('(prefers-reduced-motion:reduce)').matches||!live.animate){
+    const sidebar=taskSidebarPreview&&live.id==='machines';
+    const animate=taskSidebarPreview&&previousScope===scope&&clip.height&&!document.hidden&&
+      !matchMedia('(prefers-reduced-motion:reduce)').matches&&live.animate;
+    if(!animate&&(!sidebar||previousScope!==scope)){
       live.replaceChildren(...next.childNodes);
       return;
     }
     const rows=root=>new Map(Array.from(root.querySelectorAll('[data-motion-task]'),node=>[node.dataset.motionTask,node]));
     const old=rows(live),incoming=rows(next);
     const changed=old.size!==incoming.size||Array.from(old.keys()).some(key=>!incoming.has(key));
-    if(!changed){live.replaceChildren(...next.childNodes);return;}
-    if(live.id==='machines'){
+    if(!sidebar&&!changed){live.replaceChildren(...next.childNodes);return;}
+    if(sidebar){
       for(const [container,map] of [[live,old],[next,incoming]]){
         for(const head of container.querySelectorAll('[data-machine-order] > .am-machine-name')){
           map.set('computer:'+head.parentElement.dataset.machineOrder,head);
@@ -2959,11 +2969,30 @@ window.kotelWindowReady=(async () => {
     }
     const visible=r=>r.height>0&&r.top<clip.bottom&&r.bottom>clip.top;
     const before=new Map();
+    const scrollTop=live.scrollTop;
     for(const [key,node] of old){
       const rect=node.getBoundingClientRect();
       if(!node.closest('[inert]')&&visible(rect))before.set(key,rect);
     }
+    if(sidebar){
+      // Preserve the buttons under the pointer and keyboard focus across group changes.
+      for(const [key,row] of incoming){
+        const previous=old.get(key);
+        if(!previous||!row.matches('.am-sidebar-task'))continue;
+        row.replaceWith(previous);
+        incoming.set(key,previous);
+      }
+    }
     live.replaceChildren(...next.childNodes);
+    if(sidebar&&scrollTop>0){
+      const anchor=[...before.keys()].find(key=>{
+        const node=incoming.get(key);
+        return node?.getClientRects().length&&!node.closest('[inert]');
+      });
+      live.scrollTop=anchor!==undefined?live.scrollTop+incoming.get(anchor).getBoundingClientRect().top-before.get(anchor).top:scrollTop;
+      restoredSidebarTop=live.scrollTop;
+    }
+    if(!animate||!changed)return;
     const leaving=Array.from(before.keys()).some(key=>!incoming.has(key));
     const delay=leaving?90:0;
     const timing={duration:180,delay,fill:'backwards',easing:'ease-in-out'};
@@ -3366,7 +3395,7 @@ window.kotelWindowReady=(async () => {
           label.classList.add('am-sidebar-duration');
           label.replaceChildren(el('span',status.slice(0,-worked.length)),el('span',worked));
         }
-        if(detail)label.title=detail;
+        if(detail)label.dataset.tooltip=detail;
         const suffix=el('span',', ','am-sidebar-status');
         suffix.append(label);
         captionLine.append(suffix);
@@ -3383,18 +3412,18 @@ window.kotelWindowReady=(async () => {
         row.append(heading);
       }else row.append(title);
       row.append(meta);
-      row.addEventListener('click',()=>{
+      row.onclick=()=>{
         if(!peer&&focusTaskWindow(t.id))return;
         if(tab!=='tasks')show('tasks');
         if(paneBoard&&!selection)switchActivePane(t,name);
         else selectProject(name,selection?'':t.id,'',selection,t.title);
-      });
+      };
       if(!peer){
         row.draggable=true;
         row.ondragstart=event=>startPaneDrag(event,t,name);
         row.ondragend=finishPaneDrag;
       }
-      row.addEventListener('contextmenu',event=>taskMenu(event,t,peer,name));
+      row.oncontextmenu=event=>taskMenu(event,t,peer,name);
       rows.append(row);
     }
     if(!hidden){
@@ -3453,6 +3482,36 @@ window.kotelWindowReady=(async () => {
     next.dataset.networkMark='';next.dataset.request=mark.id||'';next.dataset.network=updateNetwork();
     if(!pending)container.prepend(next);
     else if(!pending.isEqualNode(next))pending.replaceWith(next);
+  }
+  function patchSidebarTaskRows(live,copy,box){
+    let rowContentChanged=false;
+    // Patch a task in place while the rest of the list stays mounted. The copy
+    // receives the same edits so the comparison below detects only group changes.
+    const current=live.querySelectorAll('.am-sidebar-task');
+    const copies=copy.querySelectorAll('.am-sidebar-task');
+    const byKey=new Map(Array.from(box.querySelectorAll('.am-sidebar-task'),row=>[row.dataset.motionTask,row]));
+    for(let i=0;i<current.length;i++){
+      const row=current[i],prior=copies[i],next=byKey.get(row.dataset.motionTask);
+      if(!next)continue;
+      row.onclick=next.onclick;
+      row.ondragstart=next.ondragstart;
+      row.ondragend=next.ondragend;
+      row.oncontextmenu=next.oncontextmenu;
+      const pressed=next.getAttribute('aria-pressed');
+      if(prior.getAttribute('aria-pressed')!==pressed){
+        prior.setAttribute('aria-pressed',pressed);
+        row.setAttribute('aria-pressed',pressed);
+      }
+      if(row.dataset.tooltip!==next.dataset.tooltip){
+        row.dataset.tooltip=next.dataset.tooltip;
+        prior.dataset.tooltip=next.dataset.tooltip;
+      }
+      if(prior.isEqualNode(next))continue;
+      prior.replaceWith(next.cloneNode(true));
+      row.replaceChildren(...Array.from(next.children,part=>part.cloneNode(true)));
+      rowContentChanged=true;
+    }
+    return rowContentChanged;
   }
   function renderMachines(){
     renderNetworkRoster();
@@ -3665,16 +3724,16 @@ window.kotelWindowReady=(async () => {
     // The measured layout is local to the live card and is not a data change.
     copy.querySelector('.am-machine-roles')?.removeAttribute('data-form');
     for(const label of copy.querySelectorAll('.am-sidebar-provider[data-compact]'))label.removeAttribute('data-compact');
-    if(copy.innerHTML!==box.innerHTML){
+    const rowScope=JSON.stringify([taskSidebarPreview?updateNetwork():scope,sidebarProject,computerFilter,groupSelect.value]);
+    let rebuild=copy.innerHTML!==box.innerHTML,rowContentChanged=false;
+    if(rebuild&&taskSidebarPreview&&taskListScopes.get(live)===rowScope){
+      rowContentChanged=patchSidebarTaskRows(live,copy,box);
+      rebuild=copy.innerHTML!==box.innerHTML;
+    }
+    if(rebuild){
       machineRolesObserver.disconnect();
-      sidebarProviderObserver.disconnect();
       if(!taskSidebarPreview)parkLocalParts();
-      replaceTaskRows(live,box,JSON.stringify([scope,sidebarProject,computerFilter,groupSelect.value]));
-      for(const label of live.querySelectorAll('.am-sidebar-provider')){
-        sidebarProviderObserver.observe(label.parentElement);
-        sidebarProviderObserver.observe(label.nextElementSibling);
-        sidebarProviderObserver.observe(label.firstElementChild);
-      }
+      replaceTaskRows(live,box,rowScope);
       if(!taskSidebarPreview&&serverRole&&coordinatorRole){
         machineRolesObserver.observe(head);
         if(!projectActivity.length)machineRolesObserver.observe(localMeta);
@@ -3682,6 +3741,15 @@ window.kotelWindowReady=(async () => {
       if(focusedSidebar)live.querySelector('[data-sidebar-focus="'+CSS.escape(focusedSidebar)+'"]')?.focus({preventScroll:true});
       else if(focused)live.querySelector('[data-agent-group="'+CSS.escape(focused)+'"] > summary')?.focus({preventScroll:true});
       else if(focusedCell)live.querySelector('[data-project-cell="'+CSS.escape(focusedCell)+'"]')?.focus({preventScroll:true});
+    }
+    if(!rebuild)taskListScopes.set(live,rowScope);
+    if(rebuild||rowContentChanged){
+      sidebarProviderObserver.disconnect();
+      for(const label of live.querySelectorAll('.am-sidebar-provider')){
+        sidebarProviderObserver.observe(label.parentElement);
+        sidebarProviderObserver.observe(label.nextElementSibling);
+        sidebarProviderObserver.observe(label.firstElementChild);
+      }
     }
     placeLocalParts();
     renderDeviceMenuFooter();
@@ -9821,6 +9889,13 @@ window.kotelWindowReady=(async () => {
   }
   function setProject(name,computer){
     if(project===name)return;
+    if(taskSidebarPreview&&project&&view?.project===project&&windowHistoryScope===taskWindowQuery()){
+      // The visible project also becomes a sidebar source as soon as another opens.
+      const {tasks,shared,mirror_edits,coordinator,history_paged,history_next,history_peers,history_version}=view;
+      sidebarSnapshots.set(project,{scope:windowHistoryScope,snapshot:{
+        project,tasks,shared,mirror_edits,coordinator,history_paged,history_next,history_peers,history_version
+      }});
+    }
     const before=statsProjectScope();
     const oldComputer=computerFilter;
     if(project&&oldComputer)projectComputers.set(project,oldComputer);

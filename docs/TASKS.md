@@ -1,5 +1,7 @@
 # Tasks
 
+**T-599 · Completed on the development branch.** Keep the left task list and its hovered task stable during selection, project switches and background updates.
+
 **T-598 · Completed on the development branch.** Keep the current task count beside each project in the task sidebar, including expanded groups.
 
 **T-595 signed update verification** · Verify the existing 1.0.60 draft using the build-specific macOS offline expectation. The queue, preferences and enrolled device survived the isolated signed 1.0.59 to 1.0.60 check.

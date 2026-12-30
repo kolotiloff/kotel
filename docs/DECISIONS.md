@@ -3115,3 +3115,7 @@ Keep the count visible next to a project name when its rows open or close. Count
 ## D-706 · 2026-12-29 · Pictures in shortened history (T-585)
 
 List the count, names and stored IDs of available pictures alongside the verified report or question. An explicit image read uses the task and picture IDs. Keep the existing latest-picture list and positional lookup.
+
+## D-707 · 2026-12-29 · Task sidebar position (T-599)
+
+Keep the visible task in place while opening a conversation or receiving a background update. A hover hint stays with its task when another task changes. Scrolling away dismisses the hint.
