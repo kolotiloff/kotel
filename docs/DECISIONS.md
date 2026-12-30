@@ -3167,3 +3167,7 @@ Use 1,000,000 bytes per MB throughout the UI, including storage limits. Keep the
 ## D-717 · 2026-12-29 · On-demand network storage measurements (T-602)
 
 A user-initiated refresh creates an identifiable, bounded round on the gateway. Each enrolled computer wakes through its inbox and measures its own disk. The gateway accepts an acknowledgement only for the current unexpired request from that device. Status reads retain the last successful measurement and identify missing or failed responses. Cleanup and the periodic maintenance schedule are independent of this read-only operation.
+
+## D-718 · 2026-12-30 · Alternate hosted Mac release runner (T-602)
+
+The release dispatcher may select GitHub-hosted `macos-26` for the Mac checks, signing and signed installation when `macos-15` cannot acquire a runner. Keep `macos-15` as the default and preserve the macOS 15 deployment target, the same signing key and the full signed-install matrix.
