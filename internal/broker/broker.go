@@ -68,8 +68,11 @@ const maxConnectionsPerSource = 16
 // maxConnectionsPerPublicSource each, so scanners and floods from the
 // internet cannot take the slots this computer and its local network need.
 const (
-	maxPublicConnections          = 32
-	maxConnectionsPerPublicSource = 8
+	maxPublicConnections = 32
+	// Six members behind one NAT may start their next short request before
+	// the previous wave releases its slots. Keep room for both waves and
+	// two long polls while leaving half the public budget for other sources.
+	maxConnectionsPerPublicSource = 16
 )
 
 // maxFailedRegistrations bounds wrong registration attempts per minute from

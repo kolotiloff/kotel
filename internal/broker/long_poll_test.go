@@ -12,8 +12,8 @@ import (
 )
 
 func TestLongPollLimitsAndRelease(t *testing.T) {
-	if maxConnectionsPerPublicSource-publicPollLimit < 6 {
-		t.Fatal("idle public waits leave too few slots for member requests")
+	if maxConnectionsPerPublicSource-publicPollLimit < 2*6 {
+		t.Fatal("idle public waits leave too few slots for two overlapping waves of member requests")
 	}
 	var slots longPollSlots
 	reserve := func(addr string) func() {
