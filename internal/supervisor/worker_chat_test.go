@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
@@ -99,6 +100,24 @@ func TestProjectWorkerChat(t *testing.T) {
 	}
 	inbox := core.CoordinationRequest{Action: "inbox"}
 	history := broker.ChatRequest{Action: "history", Self: view.Self, Scope: view.Scope, Room: room.ID}
+	// The lifecycle keeps both addresses visible before any model reads its inbox.
+	workerCtx, stopWorkers := context.WithCancel(ctx)
+	defer stopWorkers()
+	go host.maintainWorkerChat(workerCtx, first.ID, first.Receipt)
+	go remote.maintainWorkerChat(workerCtx, second.ID, second.Receipt)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		current := admin(history).Rooms[1].Workers
+		if current.Presence[broker.WorkerChatAuthor(first.TaskID)].Online &&
+			current.Presence[broker.WorkerChatAuthor(second.TaskID)].Online {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("workers absent before opening their inboxes: %+v", current.Presence)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	stopWorkers()
 	send := history
 	send.Action, send.Op, send.Audience, send.Text = "send", strings.Repeat("3", 32), room.Audience, "Message from administrator"
 	queued, err := host.TeamChat(ctx, encode(send))

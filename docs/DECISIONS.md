@@ -3187,3 +3187,11 @@ Show @ suggestions inside the message field, after the draft text, with the comp
 ## D-722 · 2026-12-30 · Quiet panel resizing (T-603)
 
 Keep the main panel dividers steady during hover and pointer resizing. Use the resize cursor for pointer interaction and a short focus marker for keyboard resizing.
+
+## D-723 · 2026-12-30 · Inline address completion at the caret (T-603)
+
+Supersedes D-721. Complete the recipient name immediately after @ in the message text. Keep the suggestion selected for editing or cycling until confirmed. The confirmed span stays in the draft while the exact participant ID supplies the message address.
+
+## D-724 · 2026-12-30 · Presence and addressing in Participants (T-603)
+
+Keep only the participant total in the chat header. Report known presence and last activity in Participants, scoped to the room roster. Register and refresh worker presence after session binding through the existing authenticated project route without reading the inbox. Selecting a worker in the roster returns to the same room and fills the draft address.

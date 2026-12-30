@@ -79,19 +79,25 @@ type ChatPost struct {
 	Text           string     `json:"text"`
 	Op             string     `json:"op"`
 }
+type ChatPresence struct {
+	Online bool  `json:"online"`
+	SeenAt int64 `json:"seenAt,omitempty"`
+}
+
 type ChatRoom struct {
-	TeamCoordinators *ChatRoom        `json:"teamCoordinators,omitempty"`
-	Workers          *ChatRoom        `json:"workers,omitempty"`
-	WorkerKey        string           `json:"workerKey,omitempty"`
-	Sessions         []ChatSession    `json:"sessions,omitempty"`
-	Online           int              `json:"online,omitempty"`
-	ChangedAt        map[string]int64 `json:"changedAt,omitempty"`
-	Origin           bool             `json:"origin,omitempty"`
-	Offline          []string         `json:"offline,omitempty"`
-	Mapped           bool             `json:"mapped,omitempty"`
-	Board            *ChatRoom        `json:"board,omitempty"`
-	Bound            bool             `json:"bound,omitempty"`
-	ProjectKey       string           `json:"projectKey,omitempty"`
+	Presence         map[string]ChatPresence `json:"presence,omitempty"`
+	TeamCoordinators *ChatRoom               `json:"teamCoordinators,omitempty"`
+	Workers          *ChatRoom               `json:"workers,omitempty"`
+	WorkerKey        string                  `json:"workerKey,omitempty"`
+	Sessions         []ChatSession           `json:"sessions,omitempty"`
+	Online           int                     `json:"online,omitempty"`
+	ChangedAt        map[string]int64        `json:"changedAt,omitempty"`
+	Origin           bool                    `json:"origin,omitempty"`
+	Offline          []string                `json:"offline,omitempty"`
+	Mapped           bool                    `json:"mapped,omitempty"`
+	Board            *ChatRoom               `json:"board,omitempty"`
+	Bound            bool                    `json:"bound,omitempty"`
+	ProjectKey       string                  `json:"projectKey,omitempty"`
 
 	InvitedByMe []string  `json:"invitedByMe,omitempty"`
 	ID          string    `json:"id"`
@@ -430,7 +436,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_watch", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_watch", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox", "worker_status":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -725,6 +731,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return reject("permission")
 		}
 		who = q.Link
+		previous := seat.Workers[who].Seen
 		allowed, touched := touchChatWorker(&seat, d.ID, source, who, q.Name, now)
 		if !allowed {
 			return reject("permission")
@@ -736,6 +743,12 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 		v.Self = who
+		if q.Action == "worker_status" {
+			if previous == 0 || now-previous >= 90 {
+				v.notifyRoom(parent, "")
+			}
+			return v, nil
+		}
 		q.Action = strings.TrimPrefix(q.Action, "worker_")
 		if inbox {
 			q.Action = "history"
@@ -1063,7 +1076,8 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 							continue
 						}
 						binding := g.Seats[id[2:]].Agent
-						if binding.Seen == 0 || now-binding.Seen > 90 {
+						board.recordAgentPresence(id, binding.Seen, now)
+						if !board.Presence[id].Online {
 							board.Offline = append(board.Offline, id)
 						}
 						if binding.ChangedAt > 0 {
@@ -1078,7 +1092,19 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 					if e != nil {
 						return nil, e
 					}
+					for _, seat := range g.Seats {
+						if seat.Since >= 0 {
+							for id, worker := range seat.Workers {
+								if worker.Seen > now-90 {
+									workerRoom.recordAgentPresence(id, worker.Seen, now)
+								}
+							}
+						}
+					}
 					for _, id := range workerRoom.People {
+						if p, ok := board.Presence[id]; ok {
+							workerRoom.recordAgentPresence(id, p.SeenAt, now)
+						}
 						if workerChatID(id) {
 							v.People = append(v.People, ChatPerson{ID: id, Name: projectChatName(book, g, id)})
 						}
@@ -1097,7 +1123,8 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			for _, id := range summary.People {
 				if entry, ok := coordinators[id]; ok {
 					v.People = append(v.People, ChatPerson{ID: id, Name: entry.name(book)})
-					if entry.binding.Seen == 0 || now-entry.binding.Seen > 90 {
+					summary.recordAgentPresence(id, entry.binding.Seen, now)
+					if !summary.Presence[id].Online {
 						summary.Offline = append(summary.Offline, id)
 					}
 				}

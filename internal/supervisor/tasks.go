@@ -437,6 +437,8 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	live := s.tasks.started(runID, task.ID)
 	lingerDone := make(chan struct{})
 	defer close(lingerDone)
+	workerChat, stopWorkerChat := context.WithCancel(ctx)
+	defer stopWorkerChat()
 
 	type readOutcome struct {
 		result       adapters.TaskEventResult
@@ -511,6 +513,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 					identityFailure = err
 				}
 				return err
+			}
+			if spec.WorkerRoot != "" && s.server != nil {
+				go s.maintainWorkerChat(workerChat, runID, run.Receipt)
 			}
 			if task.Provider == "local" {
 				// A fast worker can ask for its brief immediately after session_init.
@@ -747,6 +752,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		}
 		return cmd.ProcessState.ExitCode(), nil
 	})
+	stopWorkerChat()
 	close(stopWatch)
 	<-watchDone
 	if !detached {

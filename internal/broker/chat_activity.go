@@ -2,6 +2,7 @@ package broker
 
 import (
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -10,7 +11,7 @@ import (
 // Keep one hint per authenticated device, even with multiple linked devices.
 type chatActivity struct {
 	mu      sync.Mutex
-	online  map[string]int64 // per person, including linked desktops only once
+	seen    map[string]int64 // per person, including linked desktops only once
 	devices map[string]typingHint
 }
 
@@ -20,39 +21,52 @@ type typingHint struct {
 }
 
 func (t *chatActivity) observe(q ChatRequest, v *ChatView, now int64) {
-	if v.State != "active" || v.Self == "" || v.Scope == "" || (q.Action != "history" && q.Action != "send") {
+	if v.State != "active" || v.Self == "" || v.Scope == "" || strings.Contains(v.Self, ":") {
+		return
+	}
+	switch q.Action {
+	case "open", "state", "read", "history", "send":
+	default:
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for device, hint := range t.devices {
-		if hint.until <= now || device == v.Scope {
+		if hint.until <= now || device == v.Scope && (q.Action == "history" || q.Action == "send") {
 			delete(t.devices, device)
 		}
 	}
-	if q.Action != "history" || v.Room == "" || q.Before != 0 || q.After != 0 {
+	if q.Action == "send" {
 		return
 	}
-	// Background state probes and coordinator requests cannot make a
-	// person appear online. Only count people in each current audience.
-	if t.online == nil {
-		t.online = make(map[string]int64)
-	}
-	for id, until := range t.online {
-		if until <= now {
-			delete(t.online, id)
+	// Only a foreground history read refreshes the person's presence.
+	foreground := q.Action == "history" && v.Room != "" && q.Before == 0 && q.After == 0
+	if foreground {
+		if t.seen == nil {
+			t.seen = make(map[string]int64)
 		}
+		for id, at := range t.seen {
+			if now-at >= 24*60*60 {
+				delete(t.seen, id)
+			}
+		}
+		t.seen[v.Self] = now
 	}
-	t.online[v.Self] = now + 15
 	for i := range v.Rooms {
 		room := &v.Rooms[i]
-		t.countOnline(room)
+		t.addPresence(room, now)
 		if room.TeamCoordinators != nil {
-			t.countOnline(room.TeamCoordinators)
+			t.addPresence(room.TeamCoordinators, now)
 		}
 		if room.Board != nil {
-			t.countOnline(room.Board)
+			t.addPresence(room.Board, now)
 		}
+		if room.Workers != nil {
+			t.addPresence(room.Workers, now)
+		}
+	}
+	if !foreground {
+		return
 	}
 	for i := range v.Rooms {
 		room := &v.Rooms[i]
@@ -87,12 +101,35 @@ func (t *chatActivity) observe(q ChatRequest, v *ChatView, now int64) {
 	}
 }
 
-func (t *chatActivity) countOnline(room *ChatRoom) {
+func (r *ChatRoom) setPresence(id string, p ChatPresence) {
+	if r.Presence == nil {
+		r.Presence = make(map[string]ChatPresence)
+	}
+	r.Presence[id] = p
+}
+
+func (r *ChatRoom) recordAgentPresence(id string, seen, now int64) {
+	r.setPresence(id, ChatPresence{Online: seen != 0 && now-seen <= 90, SeenAt: seen})
+}
+
+func (t *chatActivity) addPresence(room *ChatRoom, now int64) {
 	if room.Invited {
 		return
 	}
 	for _, id := range room.People {
-		if t.online[id] != 0 || (boardRoom(id) && !slices.Contains(room.Offline, id)) {
+		p, ok := room.Presence[id]
+		if !ok {
+			at := t.seen[id]
+			if now-at >= 24*60*60 {
+				at = 0
+			}
+			p = ChatPresence{Online: at != 0 && now-at < 15, SeenAt: at}
+			if boardRoom(id) {
+				p.Online = !slices.Contains(room.Offline, id)
+			}
+			room.setPresence(id, p)
+		}
+		if p.Online {
 			room.Online++
 		}
 	}

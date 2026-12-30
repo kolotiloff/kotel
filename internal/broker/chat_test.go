@@ -534,6 +534,15 @@ func TestTeamChatOnlineCounts(t *testing.T) {
 	if v.Rooms[0].Online != 1 || v.Rooms[1].Online != 0 || v.Rooms[1].Board.Online != 1 {
 		t.Fatal("stale person counted as online")
 	}
+	if got := v.Rooms[0].Presence["a"]; got.Online || got.SeenAt != 102 {
+		t.Fatalf("offline person lost last activity: %+v", got)
+	}
+	if got := v.Rooms[0].Presence["c"]; got.Online || got.SeenAt != 0 {
+		t.Fatalf("background read appeared as activity: %+v", got)
+	}
+	if _, exposed := v.Rooms[1].Presence["b"]; exposed {
+		t.Fatal("presence exposed to a room outside the participant's audience")
+	}
 }
 
 func TestTeamChatWatchGapAndCancellation(t *testing.T) {

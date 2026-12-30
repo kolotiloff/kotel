@@ -31,26 +31,11 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 	}
 	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
 	defer cancel()
-	view, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
-	if err == nil && view.State == "standalone" {
-		view, err = s.openChat(ctx)
-	}
-	if err != nil || view.State != "active" {
-		return nil, errors.New("Чат воркеров недоступен. Администратор может открыть чат проекта в Котле")
-	}
-	key, room, err := s.workerChatRoom(ctx, view, assignment)
+	q, err := s.workerChatRequest(ctx, assignment, true)
 	if err != nil {
 		return nil, err
 	}
-	label := "Воркер " + adapters.ProviderTitle(assignment.Provider)
-	if id, ok := strings.CutPrefix(assignment.Task, "task-"); ok && len(id) >= 6 {
-		label += " #" + id[:6]
-	}
-	if computer, e := s.store.ComputerName(); e == nil && computer != "" && broker.ValidTeamName(label+" на "+computer) {
-		label += " на " + computer
-	}
-	q := broker.ChatRequest{Action: "worker_" + a.Action, Scope: view.Scope, Self: view.Self, Room: room.ID,
-		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}
+	q.Action = "worker_" + a.Action
 	switch a.Action {
 	case "inbox", "history":
 		q.Op = broker.WorkerRosterOp + a.KnownRoster
@@ -100,6 +85,55 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		result["people"] = v.People
 	}
 	return result, nil
+}
+
+// A bound worker keeps its existing project inbox address available while
+// it runs, even if the model has not opened the inbox. Presence never reads
+// pending messages or enrolls a chat profile.
+func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string) {
+	ticker := time.NewTicker(40 * time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		assignment, err := s.store.WorkerChatAssignment(run, receipt)
+		if err != nil {
+			return
+		}
+		attempt, cancel := context.WithTimeout(ctx, 7*time.Second)
+		q, err := s.workerChatRequest(attempt, assignment, false)
+		if err == nil {
+			q.Action = "worker_status"
+			_, _ = s.chatExchange(attempt, q)
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *Supervisor) workerChatRequest(ctx context.Context, assignment core.WorkerChatAssignment, enroll bool) (broker.ChatRequest, error) {
+	view, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err == nil && enroll && view.State == "standalone" {
+		view, err = s.openChat(ctx)
+	}
+	if err != nil || view.State != "active" {
+		return broker.ChatRequest{}, errors.New("Чат воркеров недоступен. Администратор может открыть чат проекта в Котле")
+	}
+	key, room, err := s.workerChatRoom(ctx, view, assignment)
+	if err != nil {
+		return broker.ChatRequest{}, err
+	}
+	label := "Воркер " + adapters.ProviderTitle(assignment.Provider)
+	if id, ok := strings.CutPrefix(assignment.Task, "task-"); ok && len(id) >= 6 {
+		label += " #" + id[:6]
+	}
+	if computer, e := s.store.ComputerName(); e == nil && computer != "" && broker.ValidTeamName(label+" на "+computer) {
+		label += " на " + computer
+	}
+	return broker.ChatRequest{Scope: view.Scope, Self: view.Self, Room: room.ID,
+		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}, nil
 }
 
 func projectWorkerRole(id string) *broker.CoordinatorIdentity {
