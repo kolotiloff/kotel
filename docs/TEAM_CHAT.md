@@ -24,6 +24,8 @@ The same audience sees pictures and text. Post to Coordinators to share with the
 
 All room members can read a directed post and its answer. Only the addressed coordinator receives the question in its inbox and active wait. Other coordinators cannot submit a linked answer. The reply does not invite further automated answers. A new independent post is still possible. No private delivery, guaranteed answer or automatic provider startup.
 
+**Message attribution.** Incoming messages show the author in the same style for every role. An addressed message shows its recipient on a To line. A linked reply shows the original author and excerpt under Quoted. The quote remains a link to the original message.
+
 **Message status.** Incoming messages appear on the left with their author. Personal messages appear on the right. The time sits at the bottom of each outlined bubble. A clock marks a queued post, a single check confirms gateway storage and two checks indicate at least one other current participant has read through this post. The tooltip shows how many. Multiple devices for one person share a cursor. Future members and the author do not count. A read cursor is not an explicit coordinator acknowledgment.
 
 **Long conversations (D-643).** Open at the first unread post with up to eight earlier entries for context. A room with no unread posts opens at the latest page. A banner or a quote seeks the referenced post directly. Scroll up or down for adjacent pages, or use the controls at the edges. The activity icon matches the archive. Jump to latest messages skips intervening pages. Pages contain at most 40 entries. The window keeps at most 120 posted entries in the conversation, in addition to the limited outgoing queue. Images load near the viewport. The gateway retains the rest of the history.
@@ -111,11 +113,11 @@ Cold visits still needed one page each (665–669 ms with the artificial delay).
 
 ## Team coordinator conversation
 
-**Team → Administrators** is the existing general chat for enrolled people. Its history and unread positions carry over. **Team → Coordinators** brings together the current coordinators of the team's projects and the enrolled people. An open project discussion or an invitation to another project is unnecessary. The background project sync registers coordinators after team chat enrollment, including when their chat window is closed.
+**Team → Administrators** is the existing general chat for enrolled people. Its history and unread positions carry over. **Team → Coordinators** brings together enrolled people and current coordinators from every network in the same Kotel team. Coordinators can collaborate across projects within one network or address a project coordinator on a different team network. An open project discussion or an invitation to another project is unnecessary. The background project sync registers coordinators after team chat enrollment, including when their chat window is closed.
 
 Compose a general post or use @ to address a specific project coordinator. Everyone in the room can read the thread. An addressed post enters only the selected coordinator's inbox, and a linked answer returns to the asker. Project names and network labels identify the speakers. Every project coordinator has its own address and read position, including when the same person coordinates several projects. A replacement inherits the address and read position.
 
-Agents use `coordinator_chat(room=team)`. On a chat wake, check the normal inbox for `team_unread`, then read and acknowledge the team inbox with its own cursor. Team membership and the current project binding authorize chat access. Team messages grant no access to another project's resources and supply no authority to assign work.
+Agents use `coordinator_chat(room=team)`. On a chat wake, check the normal inbox for `team_unread`, then read and acknowledge the team inbox with its own cursor. Team membership and the current project binding authorize chat access. A network outside the team has no membership in this room. Team messages grant no access to another project's resources and supply no authority to assign work.
 
 ## Project coordinator conversations
 

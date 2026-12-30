@@ -635,7 +635,9 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       else pageHistory('target',seq);
     },'am-team-quote');
     quote.title=tr('Перейти к сообщению');
-    quote.append(el('strong',sender(p.author,current(),p.name)),el('span',p.text||tr('Картинка')));
+    const source=el('strong');
+    source.append(el('span',tr('Цитата'),'am-team-context-label'),' ',sender(p.author,current(),p.name));
+    quote.append(source,el('span',p.text||tr('Картинка')));
     return quote;
   }
   function renderLinks(){
@@ -660,11 +662,17 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     }
   }
   function postLinks(article,p){
+    if(p.mention){
+      const name=recipient(p.mention)||p.mentionName||disconnected();
+      const to=el('div',undefined,'am-team-tag am-team-addressee');
+      to.append(el('span',tr('Кому'),'am-team-context-label'),' ',el('span',name));
+      to.title=name;
+      article.append(to);
+    }
     if(p.replyTo){
       const quote=p.quote||posts.find(x=>x.seq===p.replyTo);
       article.append(quote?quoteButton(quote,p.replyTo):hint(tr('Исходное сообщение недоступно')));
     }
-    if(p.mention)article.append(el('div','@'+(recipient(p.mention)||p.mentionName||disconnected()),'am-team-tag'));
   }
   function replyMenu(e,p,article){
     // WebKit can select the word under a secondary click before contextmenu.

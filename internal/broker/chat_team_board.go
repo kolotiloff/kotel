@@ -80,3 +80,12 @@ func (v *ChatView) notifyTeamCoordinators(coordinators map[string]teamCoordinato
 		}
 	}
 }
+
+// Team coordinator addresses identify projects. Network retains the
+// enrolled human ID, which can be shared by several coordinators.
+func teamCoordinatorIdentity(coordinators map[string]teamCoordinator, id string) *CoordinatorIdentity {
+	if boardRoom(id) {
+		return &CoordinatorIdentity{Role: "coordinator", Network: coordinators[id].person}
+	}
+	return &CoordinatorIdentity{Role: "owner", Network: id}
+}

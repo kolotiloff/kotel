@@ -119,6 +119,8 @@ window.kotelSettingsReady=(async()=>{
   'Список чатов':'Chat list',
   'Администраторы':'Administrators',
   'Администраторы команды':'Team administrators',
+  'Кому':'To',
+  'Цитата':'Quoted',
   'Координаторы':'Coordinators',
   'Воркеры':'Workers',
   'Выберите участника':'Select a participant',

@@ -52,7 +52,10 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             ...(entry==='solo'?{workers:{id:'w:work',name:'Котёл',people:['a','c:a','w:editor'],unread:0,audience:'workers'}}:{})});
           const posts=data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:
             data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:
-            data.room==='w:work'?[{author:'w:editor',name:'Воркер Codex #a12b34',text:'Проверяю сборку.',seq:3,at:1700000000}]:[];
+            data.room==='w:work'?[
+              {author:'w:editor',name:'Воркер Codex #a12b34',text:'Проверяю сборку.',seq:3,at:1700000000,mention:'c:a'},
+              {author:'c:a',text:'Пожалуйста, проверьте настройки.',seq:4,at:1700000001,mention:'w:editor',replyTo:3}
+            ]:[];
           return send({ok:true,result:{state:'active',self:'a',scope,team,networkName,local,device:'a1',rooms,
             people:[{id:'a',name:networkName},...(entry==='solo'?[{id:'w:editor',name:'Воркер Codex #a12b34'}]:[])],room:data.action==='open_project'?'work':data.room,
             projects:entry==='solo'&&!selected?[{name:'Котёл',key:'key'},{name:'Радио',key:'key2'}]:[],
@@ -1150,8 +1153,18 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           await chat.getByRole('button',{name:'Все проекты'}).click();
           if(entry==='solo'){
             await chat.locator('[data-room="w:work"]').click();
-            await chat.getByText('Проверяю сборку.').waitFor();
-            await chat.getByText('Воркер Codex #a12b34',{exact:true}).waitFor();
+            const fromWorker=chat.locator('article[data-seq="3"]');
+            await fromWorker.locator('.am-message-content',{hasText:'Проверяю сборку.'}).waitFor();
+            const fromCoordinator=chat.locator('article[data-seq="4"]');
+            assert.equal(await fromWorker.locator('.am-meta-author').innerText(),'Воркер Codex #a12b34');
+            assert.equal(await fromCoordinator.locator('.am-meta-author').innerText(),'Координатор');
+            assert.equal(await fromWorker.locator('.am-team-addressee').innerText(),'Кому Координатор');
+            assert.equal(await fromCoordinator.locator('.am-team-addressee').innerText(),'Кому Воркер Codex #a12b34');
+            await fromCoordinator.getByText('Цитата',{exact:true}).waitFor();
+            const authorStyles=await chat.locator('.am-team-feed article .am-meta-author').evaluateAll(nodes=>
+              nodes.map(node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];}));
+            assert.equal(authorStyles.length,2);
+            assert.deepEqual(authorStyles[0],authorStyles[1]);
             await input.fill('@Cod');
             await chat.locator('#team-chat-mentions [role=option]',{hasText:'Воркер Codex #a12b34'}).click();
             await input.fill('Кто меняет настройки сборки?');

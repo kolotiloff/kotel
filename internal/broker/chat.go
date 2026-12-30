@@ -987,11 +987,14 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 		for _, id := range r.People {
-			name := projectChatName(book, parent, id)
-			if entry, ok := teamCoordinators[id]; teamBoard && ok {
-				name = entry.name(book)
+			person := ChatPerson{ID: id, Name: projectChatName(book, parent, id)}
+			if teamBoard {
+				person.CoordinatorIdentity = teamCoordinatorIdentity(teamCoordinators, id)
+				if entry, ok := teamCoordinators[id]; ok {
+					person.Name = entry.name(book)
+				}
 			}
-			v.People = append(v.People, ChatPerson{ID: id, Name: name})
+			v.People = append(v.People, person)
 		}
 		if compactWorker {
 			v.RosterVersion = workerRosterVersion(q, parent, selected, v.People)
@@ -1175,6 +1178,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			if agent {
 				p.BeforeTakeover = p.Seq <= parent.Seats[d.Person].Agent.InheritedThrough
+				if teamBoard {
+					p.CoordinatorIdentity = teamCoordinatorIdentity(teamCoordinators, p.Author)
+				}
 			}
 			if len(v.Posts) == 40 {
 				if forward {

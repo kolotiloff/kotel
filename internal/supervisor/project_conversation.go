@@ -305,10 +305,14 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return &broker.CoordinatorIdentity{Role: role, Network: network, IsMyOwner: !agent && id == route.Self && v.Self == "c:"+id}
 	}
 	for i, p := range v.People {
-		v.People[i].CoordinatorIdentity = identity(p.ID)
+		if p.CoordinatorIdentity == nil {
+			v.People[i].CoordinatorIdentity = identity(p.ID)
+		}
 	}
 	for i, p := range v.Posts {
-		v.Posts[i].CoordinatorIdentity = identity(p.Author)
+		if p.CoordinatorIdentity == nil {
+			v.Posts[i].CoordinatorIdentity = identity(p.Author)
+		}
 	}
 	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
 	if room.Workers != nil {

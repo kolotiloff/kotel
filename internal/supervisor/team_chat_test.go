@@ -1085,3 +1085,86 @@ func TestTeamCoordinatorsAcrossProjects(t *testing.T) {
 		t.Fatal("opening a project changed its team address or read position", replacement)
 	}
 }
+
+func TestTeamCoordinatorsAcrossNetworks(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	north, _ := netComputer(t, ctx, "North")
+	south, _ := netComputer(t, ctx, "South")
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for s, name := range map[*Supervisor]string{north: "North", south: "South"} {
+		s.server.SetTeamNetworkName(func() string { return name }, nil)
+		check(s.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	}
+	check(north.server.EnrollTeam(ctx, "", "Studio", ""))
+	conn, err := north.server.TeamConnection()
+	check(err)
+	check(south.server.EnrollTeam(ctx, "", "", conn.Link()))
+	check(south.store.CreateProject("Website", t.TempDir()))
+	_, _, err = north.store.ClaimCoordinator("Game", "north", platform.Observation{})
+	check(err)
+	_, _, err = south.store.ClaimCoordinator("Website", "south", platform.Observation{})
+	check(err)
+	for _, s := range []*Supervisor{north, south} {
+		out, err := s.TeamChat(ctx, []byte(`{"action":"open"}`))
+		check(err)
+		if len(out.(chatWindow).Rooms) != 1 {
+			t.Fatal("joining team chat opened a project room")
+		}
+	}
+	call := func(s *Supervisor, project, session string, req core.CoordinationRequest) map[string]any {
+		t.Helper()
+		payload, err := json.Marshal(req)
+		check(err)
+		result, err := s.ProjectConversation(ctx, project, session, payload)
+		check(err)
+		return result.(map[string]any)
+	}
+	inbox := core.CoordinationRequest{Action: "inbox", Room: "team"}
+	game := call(north, "Game", "north", inbox)
+	website := call(south, "Website", "south", inbox)
+	gameID, websiteID := game["self"].(string), website["self"].(string)
+	seen := map[string]broker.ChatPerson{}
+	for _, person := range game["people"].([]broker.ChatPerson) {
+		seen[person.ID] = person
+	}
+	for id, name := range map[string]string{gameID: "Game («North»)", websiteID: "Website («South»)"} {
+		person := seen[id]
+		if person.CoordinatorIdentity == nil || person.Name != name || person.Role != "coordinator" {
+			t.Fatalf("wrong cross-network roster identity for %s: %+v", name, person)
+		}
+		owner := seen[person.Network]
+		if owner.CoordinatorIdentity == nil || owner.Role != "owner" {
+			t.Fatalf("missing network participant for %s", name)
+		}
+	}
+	if seen[gameID].Network == seen[websiteID].Network {
+		t.Fatal("separate team networks shared a roster identity")
+	}
+	send := core.CoordinationRequest{
+		Action: "send", Room: "team", Mention: websiteID, Op: "handoff",
+		Audience: game["audience"].(string), Text: "When can Website take the shared assets?",
+	}
+	if call(north, "Game", "north", send)["recorded"] != true {
+		t.Fatal("cross-network post failed")
+	}
+	messages := call(south, "Website", "south", inbox)["messages"].([]broker.ChatPost)
+	if len(messages) != 1 || messages[0].Author != gameID || messages[0].Mention != websiteID || messages[0].Network != seen[gameID].Network {
+		t.Fatalf("website did not get the directed cross-network message: %+v", messages)
+	}
+	reply := core.CoordinationRequest{
+		Action: "send", Room: "team", Reply: messages[0].Seq, Op: "reply",
+		Audience: website["audience"].(string), Text: "After the next build.",
+	}
+	call(south, "Website", "south", reply)
+	messages = call(north, "Game", "north", inbox)["messages"].([]broker.ChatPost)
+	if len(messages) != 1 || messages[0].Author != websiteID || messages[0].ReplyTo != reply.Reply ||
+		messages[0].Network != seen[websiteID].Network {
+		t.Fatalf("game did not get the linked cross-network reply: %+v", messages)
+	}
+}

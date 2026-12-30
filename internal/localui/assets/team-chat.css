@@ -131,7 +131,7 @@
 #am-concept .am-team-day,#am-concept .am-team-change{text-align:center;font-size:var(--am-text-xs)}
 #am-concept .am-team-change{overflow-wrap:anywhere;text-wrap:balance}
 #am-concept .am-team-change time{margin-inline-start:var(--am-gap-control);font-variant-numeric:tabular-nums;white-space:nowrap}
-#am-concept .am-team-feed .am-meta-author{margin-block-end:var(--am-space-1);color:var(--am-muted)}
+#am-concept .am-team-feed .am-meta-author{margin-block-end:var(--am-space-1);color:inherit;font-weight:600}
 #am-concept .am-team-feed .am-message-content{position:relative}
 /* Reserve the last line's time and receipt width, including in fit-content bubbles. */
 #am-concept .am-team-feed p:has(> .am-team-stamp)::after{
@@ -162,7 +162,6 @@
 #am-concept .am-team-chat:not(.am-team-split) .am-team-divider{display:none}
 #am-concept .am-team-resize:focus-visible{outline:1px solid var(--am-check);outline-offset:-1px}
 #am-concept .am-team-typing{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#am-concept .am-team-feed .am-coordinator-post .am-meta-author{color:var(--am-check)}
 #am-concept .am-team-composer .am-attachment-preview{cursor:zoom-in}
 #am-concept .am-team-feed .am-pictures{
   margin:0 0 var(--am-space-1);display:grid;grid-template-columns:minmax(0,1fr);
@@ -193,7 +192,8 @@
 #am-concept .am-team-chat .am-team-quote:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
 #am-concept .am-team-quote > *,#am-concept .am-team-tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #am-concept .am-team-tag{color:var(--am-check);font-size:var(--am-text-s);font-weight:600}
-#am-concept .am-team-feed .mine .am-team-tag{color:light-dark(var(--am-check),white)}
+#am-concept .am-team-feed .am-team-addressee{color:inherit;white-space:normal;overflow-wrap:anywhere}
+#am-concept .am-team-context-label{margin-inline-end:var(--am-space-1);color:inherit;opacity:.76;font-weight:400}
 #am-concept .am-team-feed :is(.am-team-quote,.am-team-tag){margin-block-end:var(--am-space-1)}
 
 #am-concept .am-team-feed button.am-worker-link{
