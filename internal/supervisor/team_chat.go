@@ -14,8 +14,9 @@ import (
 )
 
 type chatWindow struct {
-	Local    bool               `json:"local,omitempty"`
-	Projects []core.ChatProject `json:"projects,omitempty"`
+	WorkerTitles map[string]string  `json:"workerTitles,omitempty"`
+	Local        bool               `json:"local,omitempty"`
+	Projects     []core.ChatProject `json:"projects,omitempty"`
 	*broker.ChatView
 	Outbox []core.ChatEnvelope `json:"outbox,omitempty"`
 }
@@ -202,6 +203,13 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		if q.Action == "history" {
 			linked := map[string]*broker.ChatRoom{}
 			for i := range v.Rooms {
+				if room := v.Rooms[i].Workers; room != nil && room.ID == q.Room && v.Scope == q.Scope && v.Self == q.Self {
+					links, _ := s.store.WorkerTaskLinks(ctx, projects, q, room.People)
+					result.WorkerTitles = make(map[string]string, len(links))
+					for id, link := range links {
+						result.WorkerTitles[id] = link.Title
+					}
+				}
 				if k := v.Rooms[i].ProjectKey; k != "" {
 					linked[k] = &v.Rooms[i]
 				}

@@ -52,6 +52,7 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 			visibleKeys[room.ProjectKey] = true
 		}
 	}
+	computer, _ := s.store.ComputerName()
 	rooms := append([]broker.ChatRoom(nil), v.Rooms...)
 	for _, room := range v.TeamProjects {
 		if !visibleKeys[room.ProjectKey] {
@@ -66,7 +67,11 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 			continue
 		}
 		call := func(action, key, link, target string) error {
-			res, e := s.chatExchange(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link, Target: target})
+			q := broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link, Target: target}
+			if action == "bind" {
+				q.Computer = computer
+			}
+			res, e := s.chatExchange(ctx, q)
 			if e != nil {
 				return e
 			}
@@ -119,7 +124,15 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 		}
 		sameScope := prior.Scope == v.Scope || (broker.IsPersonalChat(prior.Scope) && broker.IsPersonalChat(v.Scope))
 		if sameScope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
-			if prior.Scope != v.Scope {
+			renamed := local.Session != "" && prior.Computer != computer
+			if renamed {
+				// Update the display name without rotating the session verifier.
+				if err := call("bind", local.Key, prior.Verifier, workerKey); err != nil {
+					return changed, err
+				}
+				prior.Computer = computer
+			}
+			if prior.Scope != v.Scope || renamed {
 				// Starting or stopping the personal network on the same host
 				// changes the address, not the coordinator session.
 				prior.Scope = v.Scope
@@ -133,7 +146,7 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 		// on takeover so a previous session cannot continue using its route.
 		var token [32]byte
 		rand.Read(token[:])
-		next := core.ProjectChatRoute{Scope: v.Scope, Self: v.Self, Room: room.ID, Key: local.Key, Session: local.Session, Verifier: hex.EncodeToString(token[:])}
+		next := core.ProjectChatRoute{Computer: computer, Scope: v.Scope, Self: v.Self, Room: room.ID, Key: local.Key, Session: local.Session, Verifier: hex.EncodeToString(token[:])}
 		if local.Session != "" {
 			if err := call("bind", local.Key, next.Verifier, workerKey); err != nil {
 				return changed, err

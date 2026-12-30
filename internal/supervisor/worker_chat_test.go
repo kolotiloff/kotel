@@ -58,6 +58,8 @@ func TestProjectWorkerChat(t *testing.T) {
 	remote.networkRound(ctx)
 	host.networkRound(ctx)
 	member, _ := remote.server.Network()
+	check(host.store.SetComputerName("Studio"))
+	check(remote.store.SetComputerName("Laptop"))
 	_, _, err = host.store.ClaimCoordinator("Game", "coordinator", platform.Observation{})
 	check(err)
 	view := admin(broker.ChatRequest{Action: "open"})
@@ -196,6 +198,11 @@ func TestProjectWorkerChat(t *testing.T) {
 	}
 	host.networkRound(ctx)
 	firstID, secondID := firstInbox["self"].(string), secondInbox["self"].(string)
+	roster := admin(history)
+	presence := roster.Rooms[1].Workers.Presence
+	if presence[firstID].Computer != "Studio" || presence[secondID].Computer != "Laptop" || presence["c:"+view.Self].Computer != "Studio" {
+		t.Fatalf("wrong computer in project roster: %+v", presence)
+	}
 	for _, id := range []string{firstID, secondID} {
 		q := history
 		q.Action, q.Target = "worker_task", id
@@ -204,7 +211,7 @@ func TestProjectWorkerChat(t *testing.T) {
 		link := ref.(core.WorkerTaskLink)
 		task, err := host.store.TaskByID(link.ID)
 		check(err)
-		if link.Project != "Game" || task.Title != link.Title || (id == firstID) != (task.ID == first.TaskID) {
+		if link.Project != "Game" || task.Title != link.Title || roster.WorkerTitles[id] != task.Title || task.Title == "" || (id == firstID) != (task.ID == first.TaskID) {
 			t.Fatal("wrong task", link)
 		}
 		q.Room = "w:" + strings.Repeat("a", 32)

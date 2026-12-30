@@ -96,9 +96,9 @@
 #am-concept .am-team-roster > *+*{margin-block-start:var(--am-gap-content)}
 #am-concept .am-team-roster > p:not(:first-child){border-top:1px solid var(--am-line);padding-block-start:var(--am-gap-section)}
 #am-concept .am-team-person{min-block-size:var(--am-control-compact);gap:var(--am-gap-content)}
-#am-concept .am-team-person > div,#am-concept .am-team-person-info{display:grid;align-content:center;gap:var(--am-gap-line);flex:1;min-inline-size:0}
+#am-concept .am-team-person > div,#am-concept .am-team-person-info{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:var(--am-gap-line);flex:1;min-inline-size:0}
 #am-concept .am-team-person-heading{display:flex;align-items:center;gap:var(--am-gap-control);min-inline-size:0}
-#am-concept .am-team-person-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#am-concept .am-team-person-name,#am-concept .am-team-task-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #am-concept .am-team-presence{overflow-wrap:anywhere}
 #am-concept button.am-team-recipient{
   inline-size:100%;padding:0;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer;border-radius:var(--am-radius-s)

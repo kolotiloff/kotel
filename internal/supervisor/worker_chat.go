@@ -182,13 +182,28 @@ func (s *Supervisor) workerChatRequest(ctx context.Context, assignment core.Work
 		return broker.ChatRequest{}, err
 	}
 	label := "Воркер " + adapters.ProviderTitle(assignment.Provider)
-	if id, ok := strings.CutPrefix(assignment.Task, "task-"); ok && len(id) >= 6 {
-		label += " #" + id[:6]
+	computer, _ := s.store.ComputerName()
+	var model string
+	if task, err := s.store.TaskByID(assignment.Task); err == nil {
+		model = task.RanModel
+		if model == "" {
+			model = task.Model
+		}
+		if host := task.AgentHost(); host != "" && host != "local" {
+			computer = "" // Never present the project host as the paired CLI host.
+			peers, _ := s.store.NetPeers()
+			for _, peer := range peers {
+				if peer.ID == host {
+					computer = peer.Name
+					break
+				}
+			}
+		}
 	}
-	if computer, e := s.store.ComputerName(); e == nil && computer != "" && broker.ValidTeamName(label+" на "+computer) {
+	if computer != "" && broker.ValidTeamName(label+" на "+computer) {
 		label += " на " + computer
 	}
-	return broker.ChatRequest{Scope: view.Scope, Self: view.Self, Room: room.ID,
+	return broker.ChatRequest{ChatAgentInfo: broker.ChatAgentInfo{Computer: computer, Model: model}, Scope: view.Scope, Self: view.Self, Room: room.ID,
 		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}, nil
 }
 

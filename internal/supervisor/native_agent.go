@@ -40,6 +40,7 @@ type nativeSession struct {
 	cli, environment          string
 	tools                     []localagent.ToolDef
 	images                    bool
+	preview                   *nativeImagePreview
 	initialized, listed, read atomic.Bool
 	// MCP clients may submit parallel tool calls. Serialize delivery and require
 	// exactly one matching result before issuing the next project action.
@@ -122,6 +123,9 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 		}
 		live, stop := context.WithCancel(s.ctx)
 		session = &nativeSession{ctx: live, cancel: stop, model: req.Model, brief: req.Brief, cli: agent.CLI, environment: agent.Environment, tools: defs, images: req.Images, replies: make(chan localagent.NativeReply), results: make(chan localagent.NativeExchange, 1)}
+		if id.provider == "antigravity" && req.Images && (allowed["read_file"] || allowed[adapters.ProjectChatTool]) {
+			session.preview = &nativeImagePreview{}
+		}
 		if agent.Agent == "codex" {
 			session.codexWindow = s.server.CodexWindow(ctx, session.model)
 		}
@@ -321,14 +325,24 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 			fn := d.Function
 			defs = append(defs, map[string]any{"name": fn.Name, "description": fn.Description, "inputSchema": fn.Parameters})
 		}
+		if w.preview != nil {
+			defs = append(defs, previewTool())
+		}
 		out["result"] = map[string]any{"tools": defs}
 	case "tools/call":
+		if w.preview != nil && w.read.Load() && msg.Params.Name == "inspect_image" {
+			out["result"] = w.preview.inspect(msg.Params.Arguments)
+			break
+		}
 		text, im, pending, chatPending, failed := w.call(r.Context(), msg.Params.Name, msg.Params.Arguments)
 		block := map[string]any{"type": "text", "text": text}
 		if im != nil {
 			block = map[string]any{"type": "image", "mimeType": im.MIME, "data": im.Data}
 		}
 		content := []map[string]any{block}
+		if w.preview != nil && im != nil && len(im.Data) > inlinePictureBytes {
+			content, failed = w.preview.open(im.Data)
+		}
 		if pending {
 			content = append(content, map[string]any{"type": "text", "text": tasknotes.PendingHint})
 		}
@@ -454,8 +468,10 @@ func (b *nativeOutput) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
+const nativeFailure = "Агент не подтвердил выполнение задачи через инструменты проекта"
+
 func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) localagent.NativeReply {
-	failure := localagent.NativeReply{Error: "Агент не подтвердил выполнение задачи через инструменты проекта"}
+	failure := localagent.NativeReply{Error: nativeFailure}
 	dir, err := os.MkdirTemp("", "kotel-native-")
 	if err != nil {
 		return failure
@@ -478,12 +494,28 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	if a.Agent == "cursor" && ensureCursorTaskServer(exe, a.Environment) != nil {
 		return failure
 	}
+	for attempt := 0; ; attempt++ {
+		reply, retry := runNativeAttempt(w, a, program, args, dir)
+		if !retry || attempt != 0 || w.ctx.Err() != nil {
+			return reply
+		}
+		// The first listener has drained and the whole CLI group exited.
+		// A fresh capability keeps delayed clients out of the next attempt.
+		w.initialized.Store(false)
+		w.listed.Store(false)
+	}
+}
+
+func runNativeAttempt(w *nativeSession, a core.AgentPresence, program, args []string, dir string) (reply localagent.NativeReply, retry bool) {
+	failure := localagent.NativeReply{Error: nativeFailure}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return failure
+		return failure, false
 	}
 	path := "/" + apiID()
-	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { w.serve(path, rw, r) })}
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		w.serve(path, rw, r)
+	})}
 	go srv.Serve(ln)
 	defer srv.Close()
 	cmd := exec.Command(program[0], append(slices.Clone(program[1:]), args...)...)
@@ -503,16 +535,27 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"=native", adapters.TaskEnvVariable+"=native:http://"+ln.Addr().String()+path)
 	var output nativeOutput
 	cmd.Stdout = &output
-	runErr := platform.RunChildGroup(w.ctx, cmd)
+	empty, runErr := platform.RunChildGroupChecked(w.ctx, cmd)
 	if !w.read.Load() {
 		var exitErr *exec.ExitError
-		if runErr == nil || (w.ctx.Err() == nil && errors.As(runErr, &exitErr)) {
+		exited := runErr == nil || errors.As(runErr, &exitErr)
+		if exited && w.ctx.Err() == nil {
 			failure.Error = w.unreadReason()
 		}
-		return failure
+		if a.Agent == "antigravity" && w.listed.Load() && exited && empty && w.ctx.Err() == nil &&
+			cmd.ProcessState != nil && cmd.ProcessState.Exited() && (cmd.ProcessState.ExitCode() == 0 || cmd.ProcessState.ExitCode() == 1) {
+			// Only discovery was possible. Drain in-flight requests before
+			// deciding that no read_task could have released this assignment.
+			drain, cancel := context.WithTimeout(w.ctx, 2*time.Second)
+			defer cancel()
+			if srv.Shutdown(drain) == nil && !w.read.Load() {
+				return failure, true
+			}
+		}
+		return failure, false
 	}
 	if runErr != nil {
-		return failure
+		return failure, false
 	}
 	var result adapters.TaskEventResult
 	scan := bufio.NewScanner(bytes.NewReader(output.buf.Bytes()))
@@ -522,11 +565,11 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	}
 	text := strings.TrimSpace(result.ReplyText)
 	if scan.Err() != nil || result.Conflicting || !result.Completed || result.Failure != "" || text == "" {
-		return failure
+		return failure, false
 	}
-	reply := localagent.NativeReply{Final: text}
+	reply = localagent.NativeReply{Final: text}
 	if u := result.Usage; u != nil {
 		reply.Usage = localagent.UsageMetrics{PromptTokens: u.Input, CompletionTokens: u.Output, CachedTokens: u.Cached}
 	}
-	return reply
+	return reply, false
 }

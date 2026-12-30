@@ -67,6 +67,7 @@ window.kotelWindowReady=(async () => {
     if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]:not(.am-harness-parent)')){
       hideTooltip();return;
     }
+    tooltip.style.maxInlineSize=tooltipAnchor.matches('.am-team-recipient')?tooltipAnchor.clientWidth+'px':'';
     if(tooltip.textContent!==tooltipTitle)tooltip.textContent=tooltipTitle;
     if(!tooltip.matches(':popover-open'))tooltip.showPopover();
     const anchor=tooltipAnchor.getBoundingClientRect(),tip=tooltip.getBoundingClientRect();
@@ -12439,7 +12440,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)teamChat=window.initTeamChat?.({
+    if(!paneHost)teamChat=window.initTeamChat?.({modelName,
       taskSidebarPreview,narrowSidebar,openTaskNotification,
       syncDictation:input=>composerDictation?.sync(input),
       finishDictation:input=>composerDictation?.finishFor(input),

@@ -11,6 +11,17 @@ import (
 // its pipes and joins Wait before the caller inspects output or removes files.
 // Reserved task workers use their own observation and receipt protocol instead.
 func RunChildGroup(ctx context.Context, cmd *exec.Cmd) error {
+	return runChildGroup(ctx, cmd, nil)
+}
+
+// RunChildGroupChecked reports positive evidence that no child remains.
+// On Windows this must be checked before releasing the last job handle.
+func RunChildGroupChecked(ctx context.Context, cmd *exec.Cmd) (empty bool, err error) {
+	err = runChildGroup(ctx, cmd, &empty)
+	return empty, err
+}
+
+func runChildGroup(ctx context.Context, cmd *exec.Cmd, empty *bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -24,7 +35,12 @@ func RunChildGroup(ctx context.Context, cmd *exec.Cmd) error {
 	if err := StartGroup(cmd); err != nil {
 		return err
 	}
-	if runtime.GOOS == "windows" {
+	if empty != nil {
+		defer func() {
+			gone, err := GroupEmpty(cmd.Process.Pid)
+			*empty = err == nil && gone
+		}()
+	} else if runtime.GOOS == "windows" {
 		defer GroupEmpty(cmd.Process.Pid)
 	}
 	obs, _ := ReadObservation(cmd.Process.Pid)

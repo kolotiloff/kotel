@@ -11,7 +11,14 @@ import (
 
 // Chat has its own cursors and identity namespace. A team credential identifies
 // a network. Only its broker supplies Device, derived from the authenticated peer.
+// ChatAgentInfo is display metadata. It never selects an agent or a recipient.
+type ChatAgentInfo struct {
+	Computer string `json:"computer,omitempty"`
+	Model    string `json:"model,omitempty"`
+}
+
 type ChatRequest struct {
+	ChatAgentInfo
 	SentAt      int64       `json:"sentAt,omitempty"`
 	Mention     string      `json:"mention,omitempty"`
 	ReplyTo     int64       `json:"replyTo,omitempty"`
@@ -82,6 +89,7 @@ type ChatPost struct {
 	Op             string     `json:"op"`
 }
 type ChatPresence struct {
+	ChatAgentInfo
 	Online bool  `json:"online"`
 	SeenAt int64 `json:"seenAt,omitempty"`
 }
@@ -738,6 +746,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				}
 				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Agent.Read, WorkerRead: seat.Agent.WorkerRead, TeamRead: seat.Agent.TeamRead, TeamSince: seat.Agent.TeamSince, ChangedAt: now, InheritedThrough: last}
 			}
+			if q.Computer == "" || validDeviceName(q.Computer) {
+				seat.Agent.Computer = q.Computer
+			}
 		} else {
 			if q.Op != "" {
 				if seat.LocalKey != q.Op || seat.LocalDevice != d.ID {
@@ -793,7 +804,13 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		who = q.Link
 		previous := seat.Workers[who].Seen
-		allowed, touched := touchChatWorker(&seat, d.ID, source, who, q.Name, now)
+		if !validDeviceName(q.Computer) {
+			q.Computer = ""
+		}
+		if !validDeviceName(q.Model) {
+			q.Model = ""
+		}
+		allowed, touched := touchChatWorker(&seat, d.ID, source, who, q.Name, q.ChatAgentInfo, now)
 		if !allowed {
 			return reject("permission")
 		}
@@ -1152,7 +1169,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 							continue
 						}
 						binding := g.Seats[id[2:]].Agent
-						board.recordAgentPresence(id, binding.Seen, now)
+						board.recordAgentPresence(id, binding.Seen, now, ChatAgentInfo{Computer: binding.Computer})
 						if !board.Presence[id].Online {
 							board.Offline = append(board.Offline, id)
 						}
@@ -1172,14 +1189,14 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 						if seat.Since >= 0 {
 							for id, worker := range seat.Workers {
 								if worker.Seen > now-90 {
-									workerRoom.recordAgentPresence(id, worker.Seen, now)
+									workerRoom.recordAgentPresence(id, worker.Seen, now, worker.ChatAgentInfo)
 								}
 							}
 						}
 					}
 					for _, id := range workerRoom.People {
 						if p, ok := board.Presence[id]; ok {
-							workerRoom.recordAgentPresence(id, p.SeenAt, now)
+							workerRoom.setPresence(id, p)
 						}
 						if workerChatID(id) {
 							v.People = append(v.People, ChatPerson{ID: id, Name: projectChatName(book, g, id)})
@@ -1199,7 +1216,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			for _, id := range summary.People {
 				if entry, ok := coordinators[id]; ok {
 					v.People = append(v.People, ChatPerson{ID: id, Name: entry.name(book), Project: entry.project.Name})
-					summary.recordAgentPresence(id, entry.binding.Seen, now)
+					summary.recordAgentPresence(id, entry.binding.Seen, now, ChatAgentInfo{Computer: entry.binding.Computer})
 					if !summary.Presence[id].Online {
 						summary.Offline = append(summary.Offline, id)
 					}

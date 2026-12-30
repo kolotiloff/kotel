@@ -108,8 +108,8 @@ func (r *ChatRoom) setPresence(id string, p ChatPresence) {
 	r.Presence[id] = p
 }
 
-func (r *ChatRoom) recordAgentPresence(id string, seen, now int64) {
-	r.setPresence(id, ChatPresence{Online: seen != 0 && now-seen <= 90, SeenAt: seen})
+func (r *ChatRoom) recordAgentPresence(id string, seen, now int64, info ChatAgentInfo) {
+	r.setPresence(id, ChatPresence{ChatAgentInfo: info, Online: seen != 0 && now-seen <= 90, SeenAt: seen})
 }
 
 func (t *chatActivity) addPresence(room *ChatRoom, now int64) {

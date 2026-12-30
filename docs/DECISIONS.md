@@ -3204,3 +3204,13 @@ Store the administrator display name separately from the network title. Keep it 
 ## D-726 · 2026-12-30 · Shared chat attachments and worker inbox hints (T-603)
 
 Keep the existing chat attachment storage and transport limits. Add an optional name for an ordinary attachment so older picture rows continue to load. Resolve agent file paths under the assigned project root and save only to a new file. Desktop sends use the existing plus button. Broker watch signals contain no message text and use the exact worker inbox. A compatible active Codex turn can receive a chat hint. Other hosted workers receive it at a supported tool checkpoint. A hint grants no task authority and leaves messages unread.
+
+## D-727 · 2026-12-30 · Paired Antigravity delivery and inline images (T-603)
+
+For a paired Antigravity task, permit one new CLI with a fresh loopback capability only after confirmed discovery, exit code 0 or 1, an empty process group, a drained listener, a live parent context and no first-page `read_task`. Project tools still require that first read. Keep the reservation and task run unchanged. An uncertain result, cancellation or any delivery rules out this recovery. The existing final-result checks still apply.
+
+Large MCP images can turn into references to a CLI cache outside the project. Preserve the local read restrictions. For negotiated Antigravity image tools only, bound the preview to 3000 bytes and allow region inspection of the last large image in session memory. Keep the original attachment intact.
+
+## D-728 · 2026-12-30 · Project-scoped participant details (T-603)
+
+Use the coordinator binding's computer for each project, including its entry in Team Coordinators. Refresh a computer rename with the existing verifier to preserve the cursor and avoid a takeover message. Active workers supply the computer and model as display fields. Resolve titles for the visible workers room against the matching local route and original or mirrored tasks in a single scan. Preserve opaque addressing across model and name changes.
