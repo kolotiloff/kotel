@@ -142,8 +142,14 @@ type coordinator struct {
 	// wait; seenKnown is false until its first wait (T-074).
 	seen      int64
 	seenKnown bool
-	// lastWaitGuidance is committed under out after a complete wait reply.
-	lastWaitGuidance string
+	// A tasks snapshot can establish the watch cursor before dispatch. Later
+	// listings may already include reports the coordinator hasn't received.
+	startCursor      int64
+	startsInProgress int
+	dispatchStarted  bool
+	// Commit guidance under out only after a complete response of that kind.
+	lastWaitGuidance  string
+	lastStartGuidance string
 	// chat names this coordinator chat; tookOver is a one-time note that it
 	// replaced another chat of the project (T-090).
 	chat     string
@@ -354,14 +360,15 @@ func (c *coordinator) serve(in io.Reader) error {
 			}
 			c.respond(req.ID, map[string]any{"tools": list}, nil)
 		case req.Method == "tools/call":
-			if c.task != nil {
+			var tool struct {
+				Name string `json:"name"`
+			}
+			_ = json.Unmarshal(req.Params, &tool)
+			if c.task != nil && slices.Contains(adapters.TaskToolNames, tool.Name) {
 				var params map[string]any
 				_ = json.Unmarshal(req.Params, &params)
-				name, _ := params["name"].(string)
-				if slices.Contains(adapters.TaskToolNames, name) {
-					c.respond(req.ID, taskSession.call(c.task.store, c.task.run, c.task.receipt, params), nil)
-					continue
-				}
+				c.respond(req.ID, taskSession.call(c.task.store, c.task.run, c.task.receipt, params), nil)
+				continue
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			key := string(req.ID)
@@ -369,7 +376,7 @@ func (c *coordinator) serve(in io.Reader) error {
 			c.pending[key] = cancel
 			c.mu.Unlock()
 			wg.Add(1)
-			go func(id, params json.RawMessage) {
+			go func(id, params json.RawMessage, name string) {
 				defer wg.Done()
 				defer func() {
 					c.mu.Lock()
@@ -389,7 +396,7 @@ func (c *coordinator) serve(in io.Reader) error {
 				took := c.tookOver
 				c.tookOver = ""
 				c.mu.Unlock()
-				if isWaitCall(params) {
+				if name == "wait" {
 					if m, ok := result.(map[string]any); ok {
 						if cursor, ok := m["cursor"].(int64); ok {
 							c.respondWait(id, m, cursor, took)
@@ -397,19 +404,8 @@ func (c *coordinator) serve(in io.Reader) error {
 						}
 					}
 				}
-				var reply map[string]any
-				if pics, ok := result.(imagesResult); ok {
-					reply = pics.reply()
-				} else {
-					raw, _ := json.Marshal(result)
-					reply = coordinatorResult(string(raw), false)
-				}
-				if notice := c.unreadNotice(); notice != "" {
-					reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": notice})
-				}
-				appendTakeoverNote(reply, took)
-				c.respond(id, reply, nil)
-			}(req.ID, req.Params)
+				c.respondTool(id, name, result, c.unreadNotice(), took)
+			}(req.ID, req.Params, tool.Name)
 		default:
 			c.respond(req.ID, nil, map[string]any{"code": -32601, "message": "Method not found"})
 		}
@@ -420,14 +416,6 @@ func (c *coordinator) serve(in io.Reader) error {
 	}
 	c.mu.Unlock()
 	return scanner.Err()
-}
-
-func isWaitCall(params json.RawMessage) bool {
-	var p struct {
-		Name string `json:"name"`
-	}
-	_ = json.Unmarshal(params, &p)
-	return p.Name == "wait"
 }
 
 func coordinatorResult(text string, isError bool) map[string]any {
@@ -620,6 +608,50 @@ func shortenWaitingReminder(result map[string]any) {
 	}
 }
 
+// Keep guidance, the cursor printed in the command and their delivery in wire order.
+func (c *coordinator) respondTool(id json.RawMessage, name string, result any, unread, takeover string) {
+	c.out.Lock()
+	defer c.out.Unlock()
+	var guidance string
+	if name == "start_task" {
+		m := result.(map[string]any)
+		cursor := c.startCursor
+		if c.seenKnown {
+			cursor = c.seen
+		}
+		m["cursor"] = cursor
+		c.withWatch(m, cursor)
+		if m["watch"] == nil {
+			m["next"] = fmt.Sprintf("Call wait with after=%d, timeout_seconds 30 and if_owner true.", cursor)
+		}
+		guidance = m["waiting"].(string)
+		if guidance == c.lastStartGuidance {
+			shortenWaitingReminder(m)
+		}
+	}
+	var reply map[string]any
+	if pics, ok := result.(imagesResult); ok {
+		reply = pics.reply()
+	} else {
+		raw, _ := json.Marshal(result)
+		reply = coordinatorResult(string(raw), false)
+	}
+	if unread != "" {
+		reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": unread})
+	}
+	appendTakeoverNote(reply, takeover)
+	if c.writeResponseLocked(id, reply, nil) {
+		switch name {
+		case "start_task":
+			c.lastStartGuidance = guidance
+		case "tasks":
+			if !c.dispatchStarted && c.startsInProgress == 0 {
+				c.startCursor = result.(map[string]any)["cursor"].(int64)
+			}
+		}
+	}
+}
+
 func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cursor int64, takeover string) {
 	c.out.Lock()
 	defer c.out.Unlock()
@@ -636,7 +668,9 @@ func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cur
 	appendTakeoverNote(reply, takeover)
 	if c.writeResponseLocked(id, reply, nil) {
 		c.lastWaitGuidance = guidance
-		c.markSeenLocked(cursor)
+		if result["superseded"] != true {
+			c.markSeenLocked(cursor)
+		}
 	}
 }
 

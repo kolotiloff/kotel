@@ -40,6 +40,22 @@ func withFreshPresence(ctx context.Context, check func() error) error {
 	}
 }
 
+// A worker can report before StartTask returns. Hold the dispatch cursor
+// steady while creating assignments, without blocking delivery of wait replies.
+func (c *coordinator) startTask(req core.StartTaskRequest) (string, bool, error) {
+	c.out.Lock()
+	c.startsInProgress++
+	c.out.Unlock()
+	id, created, err := c.store.StartTask(req)
+	c.out.Lock()
+	c.startsInProgress--
+	if err == nil {
+		c.dispatchStarted = true
+	}
+	c.out.Unlock()
+	return id, created, err
+}
+
 func (c *coordinator) messageSender(model string) core.MessageSender {
 	c.mu.Lock()
 	client := strings.ToLower(strings.TrimSpace(c.clientName))
@@ -239,7 +255,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			if err != nil {
 				return err
 			}
-			id, created, err = c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+			id, created, err = c.startTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
 			return err
 		})
 		if err != nil {
@@ -254,7 +270,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if task, err := c.store.TaskByID(id); err == nil {
 			model = describeTaskModel(task.Model, task.RanModel)
 		}
-		out := map[string]any{"task_id": id, "created": created, "next": "Call wait to receive its report.", "waiting": c.waitingInstructions(), "model_selection": model.ModelSelection}
+		out := map[string]any{"task_id": id, "created": created, "next": "Call wait to receive its report.", "model_selection": model.ModelSelection}
 		if queuedBehind != "" && queuedBehind != id {
 			out["queued_behind"] = queuedBehind
 		}

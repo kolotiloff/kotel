@@ -1391,7 +1391,14 @@ func TestWaitCursorRequiresWrittenResponse(t *testing.T) {
 	if c.seenKnown || c.lastWaitGuidance != "" {
 		t.Fatal("failed write advanced the cursor or consumed the full waiting instructions")
 	}
+	c.respondTool(id, "tasks", map[string]any{"cursor": int64(11)}, "", "")
+	c.respondTool(id, "start_task", map[string]any{}, "", "")
 	c.w = io.Discard
+	started := map[string]any{}
+	c.respondTool(id, "start_task", started, "", "")
+	if started["cursor"] != int64(0) || started["waiting"] != activeWaitInstructions {
+		t.Fatalf("failed writes consumed the launch guidance or advanced the cursor: %v", started)
+	}
 	c.respondWait(id, map[string]any{}, 10, "")
 	c.respondWait(id, map[string]any{}, 9, "")
 	if !c.seenKnown || c.seen != 10 {

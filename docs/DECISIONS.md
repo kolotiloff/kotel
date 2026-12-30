@@ -3127,3 +3127,7 @@ A coordinator-managed shared Antigravity worker can end a successful CLI turn wi
 ## D-709 · 2026-12-29 · Coordinator workflow in an owner-enabled chat (T-585)
 
 Deliver the coordination workflow in the launch prompt of an owner-enabled chat. Its task MCP handshake supplies the project conversation guide. Keep the full handshake for external coordinators, which have no Kotel launch prompt.
+
+## D-710 · 2026-12-29 · Task dispatch acknowledgment guidance (T-585)
+
+Send the full waiting instructions in the first delivered start acknowledgment and when its delivery mode changes. Later acknowledgments carry the current command and a short reminder. Use the coordinator's wait cursor, falling back to a delivered pre-dispatch task-list cursor or zero. Preserve that starting point while dispatches and reports are pending so subsequent listings cannot skip a report.
