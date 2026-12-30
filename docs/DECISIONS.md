@@ -3095,3 +3095,7 @@ Use the same eight-second policy for timed cards, including server connection tr
 ## D-701 · 2026-12-29 · Per-session wait guidance (T-585)
 
 Each coordinator MCP session returns full waiting instructions on its first delivered wait reply and on a change of delivery mode. Otherwise it returns a short reminder with the current cursor-specific command when supported. Only a successful full response write commits this state. Supersession clears it. Other tools keep their existing guidance.
+
+## D-702 · 2026-12-29 · Conditional task lists and chat policy delivery (T-585)
+
+A matching task-list version requests the short waiting reminder. The first wait still establishes its own guidance and the current chat status is included independently of the task-list version. A managed worker receives the full project chat policy through its mandatory task instructions. The tool description retains the essential usage and addressing rules.

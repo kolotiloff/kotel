@@ -612,6 +612,14 @@ func appendTakeoverNote(reply map[string]any, note string) {
 	}
 }
 
+func shortenWaitingReminder(result map[string]any) {
+	if result["watch"] != nil {
+		result["waiting"] = "If monitoring continues, handle pending events and arm this watch once before ending the turn."
+	} else {
+		result["waiting"] = "Stay in this turn and wait again while monitoring. An empty timeout is not completion."
+	}
+}
+
 func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cursor int64, takeover string) {
 	c.out.Lock()
 	defer c.out.Unlock()
@@ -620,11 +628,7 @@ func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cur
 		c.withWatch(result, cursor)
 		guidance = result["waiting"].(string)
 		if guidance == c.lastWaitGuidance {
-			if result["watch"] != nil {
-				result["waiting"] = "If monitoring continues, handle pending events and arm this watch once before ending the turn."
-			} else {
-				result["waiting"] = "Stay in this turn and wait again while monitoring. An empty timeout is not completion."
-			}
+			shortenWaitingReminder(result)
 		}
 	}
 	raw, _ := json.Marshal(result)

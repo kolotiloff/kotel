@@ -134,8 +134,8 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 	tools := taskTools()
 	if len(workerRoot) > 0 && workerRoot[0] != "" {
 		root = workerRoot[0]
-		instructions += " " + adapters.ProjectChatInstructions
-		tools = append(tools, map[string]any{"name": adapters.ProjectChatTool, "description": adapters.ProjectChatInstructions, "inputSchema": json.RawMessage(adapters.ProjectChatSchema)})
+		instructions += " Use project_chat for the shared worker inbox."
+		tools = append(tools, map[string]any{"name": adapters.ProjectChatTool, "description": adapters.ProjectChatDescription, "inputSchema": json.RawMessage(adapters.ProjectChatSchema)})
 	}
 	for scanner.Scan() {
 		var request rpcRequest

@@ -120,6 +120,7 @@ func (c *coordinator) tasks(ctx context.Context, state string, limit int, ifVers
 	}
 	if ifVersion != "" && ifVersion == version {
 		unchanged := c.withWatch(map[string]any{"unchanged": true, "version": version, "cursor": cursor}, cursor)
+		shortenWaitingReminder(unchanged)
 		c.attachChatStatus(ctx, unchanged)
 		return unchanged, nil
 	}

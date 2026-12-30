@@ -1,5 +1,7 @@
 # Work log
 
+**2026-12-29 · T-585.** A repeat task-list check in Codex mode fell from 1162 to 411 bytes. The two-peer check covered worker and private-session unread signals as well as a remote report. Managed worker startup supplied 1809 fewer bytes across its prompt, initialization and tool definitions. [Measurements](reports/2026-12-29-t585-repeated-inputs.md).
+
 **2026-12-29 · T-585.** Measured 36 wait replies across two builds on the isolated pair. In Codex mode a repeated timeout fell from 1,220 to 469 bytes. Mode changes restored the full instructions, and each remote report arrived once. [Results](reports/2026-12-29-t585-wait.md).
 
 **T-595 signed update verification** · Verified the real 1.0.59 and signed 1.0.60 packages in isolated Mac profiles. Current and historical clients reopened the queue, the preferences and the coordinator. An unreachable download source produced the exact supported-client error on the paired Mac and preserved its installation and enrollment.

@@ -68,7 +68,7 @@ type projectChatSink interface {
 // ProjectChatToolDef is the fixed worker room operation shared with native hosts.
 func ProjectChatToolDef() ToolDef {
 	return ToolDef{Type: "function", Function: ToolFunctionDef{
-		Name: adapters.ProjectChatTool, Description: adapters.ProjectChatInstructions, Parameters: json.RawMessage(adapters.ProjectChatSchema),
+		Name: adapters.ProjectChatTool, Description: adapters.ProjectChatDescription, Parameters: json.RawMessage(adapters.ProjectChatSchema),
 	}}
 }
 

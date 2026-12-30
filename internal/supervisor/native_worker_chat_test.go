@@ -31,15 +31,21 @@ def tool(name, **args):
 
 def check_chat():
     rpc('initialize', protocolVersion='2025-06-18')
-    assert 'Inspect this project' in tool('read_task')
-    names = [entry['name'] for entry in rpc('tools/list')['tools']]
-    assert 'project_chat' in names, 'project_chat missing from native MCP tools/list: ' + ', '.join(names)
+    brief = tool('read_task')
+    assert 'Inspect this project' in brief and 'No progress diary' in brief, brief
+    tools = {entry['name']: entry for entry in rpc('tools/list')['tools']}
+    assert 'project_chat' in tools, 'project_chat missing from native MCP tools/list: ' + ', '.join(tools)
+    description = tools['project_chat']['description']
+    assert 'through' in description and 'No progress diary' not in description, description
     inbox = json.loads(tool('project_chat', action='inbox'))
     message, = inbox['messages']
     assert message['text'] == 'Coordinator fixture message', inbox
     reply = json.loads(tool('project_chat', action='send', text='Paired worker reply',
                             op_id='paired-fixture-reply', reply_to=message['seq']))
     assert reply['recorded'], reply
+    tool('project_chat', action='read', through=message['seq'])
+    inbox = json.loads(tool('project_chat', action='inbox'))
+    assert inbox['unread'] == 0, inbox
 
 try:
     check_chat()

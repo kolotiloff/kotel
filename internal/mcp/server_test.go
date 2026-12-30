@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -129,6 +130,49 @@ func rpc(id int, method string, params any) string {
 	}
 	raw, _ := json.Marshal(body)
 	return string(raw)
+}
+
+func TestWorkerProjectChatHandshake(t *testing.T) {
+	store := newCoordinatorStore(t)
+	requests := rpc(1, "initialize", nil) + "\n" + rpc(2, "tools/list", nil) + "\n"
+	for _, root := range []string{"", t.TempDir()} {
+		var out bytes.Buffer
+		if err := serveTask(store, "fixture", "receipt", strings.NewReader(requests), &out, root); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), adapters.ProjectChatInstructions) {
+			t.Fatal("handshake repeats the worker prompt's full chat rules")
+		}
+		dec := json.NewDecoder(&out)
+		var init struct{ Result struct{ Instructions string } }
+		var list struct {
+			Result struct {
+				Tools []struct{ Name, Description string }
+			}
+		}
+		if err := dec.Decode(&init); err != nil {
+			t.Fatal(err)
+		}
+		if err := dec.Decode(&list); err != nil {
+			t.Fatal(err)
+		}
+		enabled := root != ""
+		if strings.Contains(init.Result.Instructions, adapters.ProjectChatTool) != enabled {
+			t.Fatal("unexpected project chat discovery hint")
+		}
+		var listed bool
+		for _, tool := range list.Result.Tools {
+			if tool.Name == adapters.ProjectChatTool {
+				listed = true
+				if tool.Description != adapters.ProjectChatDescription {
+					t.Fatal("missing tool usage guidance")
+				}
+			}
+		}
+		if listed != enabled {
+			t.Fatal("unexpected project chat tool availability")
+		}
+	}
 }
 
 // Outside a Messenger run (an ordinary Cursor session), the worker tool

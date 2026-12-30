@@ -247,6 +247,14 @@ func TestCoordinatorWaitingMode(t *testing.T) {
 				t.Fatal(tasks)
 			}
 			check(tasks)
+			var same map[string]any
+			if _, ok := client.tool("tasks", map[string]any{"if_version": tasks["version"]}, &same); !ok || same["unchanged"] != true {
+				t.Fatal(same)
+			}
+			reminder, _ := same["waiting"].(string)
+			if reminder == "" || len(reminder) >= len(tasks["waiting"].(string)) || same["watch"] != tasks["watch"] || same["cursor"] != tasks["cursor"] {
+				t.Fatal(same)
+			}
 			if _, ok := client.tool("wait", map[string]any{"after": tasks["cursor"], "timeout_seconds": 1}, &waited); !ok {
 				t.Fatal(waited)
 			}

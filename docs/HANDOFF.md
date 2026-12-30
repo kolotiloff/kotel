@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-585 · Repeated inputs.** On `feat/t-585-repeated-inputs`, conditional task-list replies reuse the short wait reminder. The [acceptance report](reports/2026-12-29-t585-repeated-inputs.md) covers the coordinator and worker changes. Next inspect repeated task notes and command output. Whole-task Codex accounting still needs a test login.
+
 **T-585 · Coordinator wait.** Full guidance is delivered on the first successful wait reply and when the delivery mode changes. Repeated waits retain a short reminder and the current watch command. See the [paired comparison](reports/2026-12-29-t585-wait.md). The whole-task Codex usage check is deferred.
 
 **T-595 signed update verification** · The signed 1.0.60 draft targets 2a12462ccc6c37927e4c17d125db70a1505953fd. Build 360 can download on a remote Mac. Its offline bridge must return the download error and keep 1.0.59. The corrected test passed with the signed draft on an isolated Mac pair. Resume the same draft after checks.
