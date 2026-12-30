@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,8 +14,9 @@ import (
 )
 
 type chatWindow struct {
-	Local    bool               `json:"local,omitempty"`
-	Projects []core.ChatProject `json:"projects,omitempty"`
+	WorkerTitles map[string]string  `json:"workerTitles,omitempty"`
+	Local        bool               `json:"local,omitempty"`
+	Projects     []core.ChatProject `json:"projects,omitempty"`
 	*broker.ChatView
 	Outbox []core.ChatEnvelope `json:"outbox,omitempty"`
 }
@@ -90,13 +92,16 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if q.Action == "worker_task" {
 		return s.store.WorkerTaskLink(ctx, q)
 	}
+	if q.Action == "worker_address" {
+		return s.workerChatAddress(ctx, q.Name, q.Target)
+	}
 	if strings.HasPrefix(q.Action, "agent_") || strings.HasPrefix(q.Action, "session_") || strings.HasPrefix(q.Action, "worker_") {
 		if q.Action == "session_config" {
 			return s.administratorSessionConfig(q.Room)
 		}
 		return nil, core.ErrRejected
 	}
-	if q.Action == "bind" || q.Action == "unbind" || q.Action == "enter" {
+	if q.Action == "bind" || q.Action == "unbind" || q.Action == "enter" || q.Action == "open_team_project" {
 		return nil, core.ErrRejected
 	}
 	// An older desktop backend must reject a linked send instead of silently
@@ -198,6 +203,13 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		if q.Action == "history" {
 			linked := map[string]*broker.ChatRoom{}
 			for i := range v.Rooms {
+				if room := v.Rooms[i].Workers; room != nil && room.ID == q.Room && v.Scope == q.Scope && v.Self == q.Self {
+					links, _ := s.store.WorkerTaskLinks(ctx, projects, q, room.People)
+					result.WorkerTitles = make(map[string]string, len(links))
+					for id, link := range links {
+						result.WorkerTitles[id] = link.Title
+					}
+				}
 				if k := v.Rooms[i].ProjectKey; k != "" {
 					linked[k] = &v.Rooms[i]
 				}
@@ -231,6 +243,42 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		}
 	}
 	return result, nil
+}
+
+func (s *Supervisor) workerChatAddress(ctx context.Context, project, task string) (any, error) {
+	if project == "" || task == "" || len(task) > 128 {
+		return nil, core.ErrRejected
+	}
+	result, err := s.TeamChat(ctx, json.RawMessage(`{"action":"open"}`))
+	if err != nil {
+		return nil, err
+	}
+	v := result.(chatWindow)
+	projects, err := s.store.ChatProjects()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		if p.Local != project {
+			continue
+		}
+		authors, err := s.store.WorkerTaskAuthors(ctx, project, task)
+		if err != nil {
+			return nil, err
+		}
+		for _, room := range v.Rooms {
+			if room.ProjectKey != p.Key || room.Workers == nil {
+				continue
+			}
+			for _, id := range authors {
+				if slices.Contains(room.Workers.People, id) {
+					return map[string]string{"scope": v.Scope, "self": v.Self, "room": room.Workers.ID, "target": id}, nil
+				}
+			}
+		}
+		break
+	}
+	return nil, errors.New("Воркер задачи сейчас недоступен в чате")
 }
 
 func (s *Supervisor) administratorSessionConfig(room string) (any, error) {
@@ -287,9 +335,9 @@ func (s *Supervisor) flushTeamChat(ctx context.Context) bool {
 	return false
 }
 
-// Keep personal projects discoverable from another paired desktop when
-// the coordinator computer has no window open. Never enroll a team member.
-func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
+// Keep active projects discoverable in chat when the coordinator computer
+// has no window open. Never enroll a team member.
+func (s *Supervisor) publishChatProjects(ctx context.Context) {
 	n, ok := s.server.Network()
 	if !ok {
 		return
@@ -299,8 +347,8 @@ func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	scope := n.PersonalChatScope()
-	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state", Scope: scope})
-	if err != nil || v.Scope != scope {
+	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err != nil || v.Scope != scope && v.Team == "" {
 		return
 	}
 	if v.State != "standalone" && v.State != "active" {
@@ -341,7 +389,7 @@ func (s *Supervisor) resumeChatDelivery() {
 func (s *Supervisor) runTeamChat(ctx context.Context) {
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
-	s.publishPersonalProjects(ctx)
+	s.publishChatProjects(ctx)
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
 		s.chatRetryPending.Store(false)
@@ -355,7 +403,7 @@ func (s *Supervisor) runTeamChat(ctx context.Context) {
 			return
 		case <-retry:
 		case <-tick.C:
-			s.publishPersonalProjects(ctx)
+			s.publishChatProjects(ctx)
 		case <-s.chatWake:
 		}
 	}

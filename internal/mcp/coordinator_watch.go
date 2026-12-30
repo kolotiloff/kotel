@@ -168,7 +168,7 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 }
 
 func chatWatchNotice(project string, after int64, state chatStatus) string {
-	return fmt.Sprintf("Kotel: coordinator_chat for project %q (chat_unread=%d, chat_seq=%d). Call wait with if_owner=true, after=%d and timeout_seconds=1. If still owner, read coordinator_chat(action=inbox) now and mark handled messages read. Keep the task cursor separate.", project, state.Unread, state.Latest, after)
+	return fmt.Sprintf("Kotel: coordinator_chat for project %q (chat_unread=%d, chat_seq=%d). Call wait with if_owner=true, after=%d and timeout_seconds=1. If still owner, read coordinator_chat(action=inbox) now. Follow team_unread in room=team and mark handled messages read in their own room. Keep the task cursor separate.", project, state.Unread, state.Latest, after)
 }
 
 func waitingEvents(store *core.Store, project string, after int64) ([]core.TaskEvent, error) {

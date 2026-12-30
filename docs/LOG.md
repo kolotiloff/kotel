@@ -1,5 +1,25 @@
 # Work log
 
+**T-603.** Restored the original sending clock, sent check and read double check below outgoing messages. Removed visible status words while retaining tooltips and accessible labels. Checked both themes in Chromium and WebKit.
+
+**T-603.** Moved the time and outgoing read status below the message bubble. Dropped the inline space reserved for the time and checks. Kept the reader count on hover and the separate pending and failure states. Checked the worker and coordinator examples in light and dark themes in Chromium and WebKit.
+
+**T-603.** Matched the space between the recipient or quote and the message body to the 12 px bubble padding. Kept 4 px between an explicit recipient and a separate quoted author. Measured direct messages and replies in Chromium and WebKit in both themes.
+
+**T-603.** Shared compact model formatting with the task sidebar and kept the computer and agent visible when the model does not fit. Aligned participant avatars to the first name line above the task. Resolved color conflicts across the current roster, messages and quoted names. Checked ten participant colors including identical worker labels, width changes, avatar positions and mention targeting in both themes in Chromium and WebKit.
+
+**T-603.** Removed the self badge from all five participant lists and kept the role beside the name. Centered incoming avatars on the first author line. Checked coordinator and worker alignment within one CSS pixel in Chromium and WebKit in both themes.
+
+**T-603.** Matched the names and initial avatars in Participants and incoming chat messages. Replaced visible recipient and quote captions with colored lines and names. A reply to the addressed person uses a single excerpt. Highlighted incoming messages for the reader and kept quote navigation. Checked direct messages, linked replies, the two themes and roster colors in the desktop fixture.
+
+**T-603.** Changed coordinator labels to use the role and project title in participant lists, author lines, quotes and addressed messages. Kept the computer in the participant tooltip and removed the duplicate role badge. Worker labels and participant IDs are unchanged.
+
+**T-603.** Removed the full-row menu highlight and presence captions from Participants. Put the computer before the model and the task on the second line. Kept the full title tooltip and keyboard focus indication. Checked the five participant lists, hover appearance and duplicate-name addressing in Chromium and WebKit.
+
+**T-603.** Reproduced the denied Antigravity cache read with a large chat JPEG. Verified inline preview, zoom and a single recovery after an injected pre-delivery exit in [isolated paired runs](reports/2026-12-30-t603-antigravity.md). Added scoped computer names and worker models to participant presence. The desktop resolves task titles locally and shows the full title on hover or focus. Removed short task hashes from the worker labels.
+
+**T-603.** Added the team-wide Coordinators room alongside Administrators. Kept team registration independent of opening or joining a project discussion, with a stable address and cursor per project coordinator. Verified directed replies across independent networks in the same team. Updated coordinator guidance and labeled message recipients and quotes without assigning colors to roles. The worker author tooltip now shows the full title of the local task or mirror. Recipient completion inserts the suggested name immediately after @ in the draft and keeps the selected address bound to the exact participant. The main panel dividers resize with a directional cursor and no change to the separator line. Presence moves into the participant roster, which also offers direct addressing of active workers in the current room. Worker supervisors register active inbox addresses without reading messages. Added the administrator name field, scope-specific coordinator labels and addressed chat from the running task menu. Restored presence under each participant name, put the administrator and worker role badges alongside their names, and moved MCP setup into Chat settings. Enabled shared chat files and pictures for project agents and the desktop. Added scoped worker inbox signals and documented attachment and broadcast usage.
+
 **T-602.** Published Kotel 1.0.61 (362) after the [release run](https://github.com/kolotiloff/kotel/actions/runs/52632083790) signed the packages on `macos-26` and verified all five signed upgrades and the public channel. Made `macos-26` the default for subsequent releases, with `macos-15` still available in the dispatch form.
 
 **T-602.** Added a release dispatch choice for GitHub-hosted `macos-26` after `macos-15` failed to acquire a signing runner in three attempts. The choice applies to Mac checks, package signing and the Mac signed-install job. The default remains `macos-15`.

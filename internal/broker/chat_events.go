@@ -61,7 +61,17 @@ func (v *ChatView) notifyPost(g chatGroup, author, mention string) {
 	}
 }
 
-func (q ChatRequest) watching() bool { return q.Action == "watch" || q.Action == "agent_watch" }
+func (v *ChatView) notifyWorkers(room chatGroup, author, recipient string) {
+	for id := range room.Seats {
+		if workerChatID(id) && id != author && (recipient == "" || recipient == id) {
+			v.notify = append(v.notify, inboxKey(room.ID, id))
+		}
+	}
+}
+
+func (q ChatRequest) watching() bool {
+	return q.Action == "watch" || q.Action == "agent_watch" || q.Action == "worker_watch"
+}
 
 func (e *ChatEvents) publish(people []string) {
 	e.mu.Lock()
@@ -99,10 +109,13 @@ func (e *ChatEvents) Finish(ctx context.Context, before ChatSnapshot, q ChatRequ
 	if (q.Action == "agent_status" || q.Action == "agent_watch") && boardRoom(q.Room) {
 		target = inboxKey(q.Room[2:], q.Self)
 	}
+	if q.Action == "worker_status" || q.Action == "worker_watch" {
+		target = inboxKey(q.Room, v.Self)
+	}
 	switch q.Action {
-	case "state", "history", "enter", "enroll", "agent_status":
+	case "state", "history", "enter", "enroll", "agent_status", "worker_status":
 		v.EventCursor = before.cursor(target)
-	case "watch", "agent_watch":
+	case "watch", "agent_watch", "worker_watch":
 		timer := time.NewTimer(chatWatchTime)
 		defer timer.Stop()
 		for {

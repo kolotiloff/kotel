@@ -19,6 +19,7 @@ import (
 type ChatRequest struct {
 	ToolChoice      string    `json:"tool_choice,omitempty"`
 	Images          [][]byte  `json:"-"`
+	ChatPictures    [][]byte  `json:"-"`
 	Model           string    `json:"model"`
 	Messages        []Message `json:"messages"`
 	Tools           []ToolDef `json:"tools,omitempty"`

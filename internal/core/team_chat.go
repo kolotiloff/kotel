@@ -162,7 +162,7 @@ const chatBindingPrefix = "team_chat_binding:"
 // with the gateway. Session identifies the last advertised coordinator.
 // An empty session keeps the project mapping ready for its first coordinator.
 type ProjectChatRoute struct {
-	Scope, Self, Room, Key, Session, Verifier string
+	Scope, Self, Room, Key, Session, Verifier, Computer string
 }
 
 func (s *Store) SetProjectChatRoute(project string, r ProjectChatRoute) error {
@@ -198,17 +198,20 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 }
 
 type CoordinationRequest struct {
-	Room     string `json:"room,omitempty"`
-	Thread   string `json:"thread,omitempty"`
-	Mention  string `json:"mention,omitempty"`
-	Seq      int64  `json:"seq,omitempty"`
-	Action   string `json:"action"`
-	Op       string `json:"op_id,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Audience string `json:"audience,omitempty"`
-	Before   int64  `json:"before,omitempty"`
-	Read     int64  `json:"through,omitempty"`
-	Reply    int64  `json:"reply_to,omitempty"`
+	Files    []string `json:"files,omitempty"`
+	Index    int      `json:"index,omitempty"`
+	SaveAs   string   `json:"save_as,omitempty"`
+	Room     string   `json:"room,omitempty"`
+	Thread   string   `json:"thread,omitempty"`
+	Mention  string   `json:"mention,omitempty"`
+	Seq      int64    `json:"seq,omitempty"`
+	Action   string   `json:"action"`
+	Op       string   `json:"op_id,omitempty"`
+	Text     string   `json:"text,omitempty"`
+	Audience string   `json:"audience,omitempty"`
+	Before   int64    `json:"before,omitempty"`
+	Read     int64    `json:"through,omitempty"`
+	Reply    int64    `json:"reply_to,omitempty"`
 }
 
 type WorkerTaskLink struct {
@@ -217,15 +220,58 @@ type WorkerTaskLink struct {
 	Title   string `json:"title"`
 }
 
-// Resolve on click only. A worker on another computer uses the mirror ID.
+// A task launched on a paired machine may be registered under its mirror ID.
+func (s *Store) WorkerTaskAuthors(ctx context.Context, project, id string) ([]string, error) {
+	store, err := s.projectStore(project)
+	if err != nil {
+		return nil, err
+	}
+	authors := []string{broker.WorkerChatAuthor(id)}
+	var mirror string
+	err = store.db.QueryRowContext(ctx, `SELECT coalesce(remote_task,'') FROM tasks WHERE project=? AND id=?`, project, id).Scan(&mirror)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err
+	}
+	if mirror != "" {
+		authors = append(authors, broker.WorkerChatAuthor(mirror))
+	}
+	return authors, nil
+}
+
+// Resolve on demand. A worker on another computer uses the mirror ID.
 // Never match a short display suffix or trust a task ID supplied by chat.
 func (s *Store) WorkerTaskLink(ctx context.Context, q broker.ChatRequest) (WorkerTaskLink, error) {
-	if !broker.WorkerChatRoom(q.Room) || !broker.WorkerChatRoom(q.Target) || q.Scope == "" || q.Self == "" {
+	if !broker.WorkerChatRoom(q.Target) {
 		return WorkerTaskLink{}, ErrRejected
 	}
 	projects, err := s.ChatProjects()
 	if err != nil {
 		return WorkerTaskLink{}, err
+	}
+	links, err := s.WorkerTaskLinks(ctx, projects, q, []string{q.Target})
+	if err != nil {
+		return WorkerTaskLink{}, err
+	}
+	if link, ok := links[q.Target]; ok {
+		return link, nil
+	}
+	return WorkerTaskLink{}, ErrRejected
+}
+
+// WorkerTaskLinks resolves visible participants in one local scan. Never send
+// the task title or a local task ID to the chat gateway.
+func (s *Store) WorkerTaskLinks(ctx context.Context, projects []ChatProject, q broker.ChatRequest, people []string) (map[string]WorkerTaskLink, error) {
+	if !broker.WorkerChatRoom(q.Room) || q.Scope == "" || q.Self == "" {
+		return nil, ErrRejected
+	}
+	wanted := make(map[string]bool)
+	for _, id := range people {
+		if broker.WorkerChatRoom(id) {
+			wanted[id] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return nil, nil
 	}
 	for _, p := range projects {
 		route := p.Route
@@ -234,37 +280,37 @@ func (s *Store) WorkerTaskLink(ctx context.Context, q broker.ChatRequest) (Worke
 		}
 		store, err := s.projectStore(p.Local)
 		if err != nil {
-			return WorkerTaskLink{}, err
+			return nil, err
 		}
-		rows, err := store.db.QueryContext(ctx, `SELECT id,coalesce(remote_task,'') FROM tasks WHERE project=? ORDER BY rowid DESC`, p.Local)
+		rows, err := store.db.QueryContext(ctx, `SELECT id,coalesce(remote_task,''),title FROM tasks WHERE project=? ORDER BY rowid DESC`, p.Local)
 		if err != nil {
-			return WorkerTaskLink{}, err
+			return nil, err
 		}
 		defer rows.Close()
-		for rows.Next() {
-			var id, mirror string
-			if err := rows.Scan(&id, &mirror); err != nil {
-				return WorkerTaskLink{}, err
+		links := make(map[string]WorkerTaskLink)
+		for len(wanted) > 0 && rows.Next() {
+			var id, mirror, title string
+			if err := rows.Scan(&id, &mirror, &title); err != nil {
+				return nil, err
 			}
-			if broker.WorkerChatAuthor(id) != q.Target && (mirror == "" || broker.WorkerChatAuthor(mirror) != q.Target) {
-				continue
+			for _, key := range []string{id, mirror} {
+				if key == "" {
+					continue
+				}
+				author := broker.WorkerChatAuthor(key)
+				if wanted[author] {
+					links[author] = WorkerTaskLink{Project: p.Local, ID: id, Title: title}
+					delete(wanted, author)
+				}
 			}
-			rows.Close()
-			task, err := store.TaskByID(id)
-			if err != nil {
-				return WorkerTaskLink{}, err
-			}
-			return WorkerTaskLink{Project: p.Local, ID: id, Title: task.Title}, nil
 		}
-		if err := rows.Err(); err != nil {
-			return WorkerTaskLink{}, err
-		}
+		return links, rows.Err()
 	}
-	return WorkerTaskLink{}, ErrRejected
+	return nil, ErrRejected
 }
 
 type WorkerChatAssignment struct {
-	Task, Project, Provider, Origin, Broker string
+	Task, Project, Provider, Origin, Broker, Folder string
 }
 
 // WorkerChatAssignment resolves the project from the active run. The tool
@@ -275,10 +321,10 @@ func (s *Store) WorkerChatAssignment(run, receipt string) (WorkerChatAssignment,
 	if err != nil {
 		return a, err
 	}
-	err = store.db.QueryRow(`SELECT t.id,t.project,t.provider,COALESCE(t.origin_peer,''),COALESCE(t.origin_broker,'')
+	err = store.db.QueryRow(`SELECT t.id,t.project,t.provider,COALESCE(t.origin_peer,''),COALESCE(t.origin_broker,''),COALESCE(t.folder,'')
  FROM task_runs r JOIN tasks t ON t.id=r.task_id
  WHERE r.id=? AND r.receipt=? AND r.receipt<>'' AND r.state='running' AND r.identity_bound=1
- AND t.cancel_requested=0 AND COALESCE(r.disposition,'')=''`, run, receipt).Scan(&a.Task, &a.Project, &a.Provider, &a.Origin, &a.Broker)
+ AND t.cancel_requested=0 AND COALESCE(r.disposition,'')=''`, run, receipt).Scan(&a.Task, &a.Project, &a.Provider, &a.Origin, &a.Broker, &a.Folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrRejected
 	}
@@ -303,7 +349,8 @@ func (s *Store) LocalCoordinatorChat(ctx context.Context, name, source string, q
 			return nil, err
 		}
 		if raw == "" {
-			return &broker.ChatView{State: "standalone", Scope: broker.LocalChatScope(), NetworkName: name}, nil
+			empty := ""
+			return &broker.ChatView{State: "standalone", Scope: broker.LocalChatScope(), NetworkName: name, AdminName: &empty}, nil
 		}
 	}
 	before := s.chatEvents.Snapshot()

@@ -153,7 +153,7 @@ func TestPairedTeamOlderHost(t *testing.T) {
 }
 
 func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
-	observed := make(chan TeamCall, 2)
+	observed := make(chan TeamCall, 3)
 	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q TeamCall
 		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
@@ -166,7 +166,7 @@ func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		if q.Offer.Version != "" {
+		if (q.Host != nil && q.Host.TeamCoordinators) || q.Offer.Version != "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -193,12 +193,15 @@ func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
 	if _, transition, err := s.TeamSync(ctx(t), c, TeamCall{Action: "sync", Offer: offer}); err != nil || transition {
 		t.Fatalf("older gateway synchronization: transition=%v, err=%v", transition, err)
 	}
-	if len(observed) != 2 {
-		t.Fatalf("expected initial sync and compatibility retry, got %d requests", len(observed))
+	if len(observed) != 3 {
+		t.Fatalf("expected initial sync and two compatibility retries, got %d requests", len(observed))
 	}
-	first, retry := <-observed, <-observed
-	if first.Offer.Version != offer.Version || retry.Offer.Version != "" || retry.Host == nil || len(retry.Offer.Projects) != 1 {
-		t.Fatalf("compatibility retry dropped the wrong fields: first=%+v, retry=%+v", first, retry)
+	first, withoutRoom, withoutVersion := <-observed, <-observed, <-observed
+	if first.Host == nil || !first.Host.TeamCoordinators || first.Offer.Version != offer.Version ||
+		withoutRoom.Host == nil || withoutRoom.Host.TeamCoordinators || withoutRoom.Offer.Version != offer.Version ||
+		withoutVersion.Host == nil || withoutVersion.Host.TeamCoordinators || withoutVersion.Offer.Version != "" ||
+		len(withoutVersion.Offer.Projects) != 1 {
+		t.Fatalf("compatibility retries dropped the wrong fields: %+v, %+v, %+v", first, withoutRoom, withoutVersion)
 	}
 }
 

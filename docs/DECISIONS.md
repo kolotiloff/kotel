@@ -3171,3 +3171,58 @@ A user-initiated refresh creates an identifiable, bounded round on the gateway. 
 ## D-718 · 2026-12-30 · Alternate hosted Mac release runner (T-602)
 
 Default to GitHub-hosted `macos-26` for the Mac checks, signing and signed installation. Keep `macos-15` selectable as a fallback. Preserve the macOS 15 deployment target, the same signing key and the full signed-install matrix.
+
+## D-719 · 2026-12-30 · Team coordinators across projects (T-603)
+
+Keep the existing team conversation as Administrators and add a single team Coordinators room. Admit current project coordinators through their authenticated bindings. Use a project-specific address and read cursor that follow coordinator changes and project mappings. Register team-only projects without opening a project discussion. Require a gateway that supports team coordinators before transferring their conversation or registrations.
+
+## D-720 · 2026-12-30 · Worker task titles in chat (T-603)
+
+Show the full task title when the worker author in a message is hovered or focused. Resolve it on demand through the same project-scoped lookup used to open the task, including local mirrors. Keep task titles in the local window instead of adding them to chat history or the participant roster.
+
+## D-721 · 2026-12-30 · Recipient completion in the chat composer (T-603)
+
+Show @ suggestions inside the message field, after the draft text, with the compact spacing between options and one active highlight for mouse and keyboard. Keep the chosen address in the composer as a removable tag. Require an explicit selection to address a post.
+
+## D-722 · 2026-12-30 · Quiet panel resizing (T-603)
+
+Keep the main panel dividers steady during hover and pointer resizing. Use the resize cursor for pointer interaction and a short focus marker for keyboard resizing.
+
+## D-723 · 2026-12-30 · Inline address completion at the caret (T-603)
+
+Supersedes D-721. Complete the recipient name immediately after @ in the message text. Keep the suggestion selected for editing or cycling until confirmed. The confirmed span stays in the draft while the exact participant ID supplies the message address.
+
+## D-724 · 2026-12-30 · Presence and addressing in Participants (T-603)
+
+Keep only the participant total in the chat header. Report known presence and last activity in Participants, scoped to the room roster. Register and refresh worker presence after session binding through the existing authenticated project route without reading the inbox. Selecting a worker in the roster returns to the same room and fills the draft address.
+
+## D-725 · 2026-12-30 · Chat display names and the task menu (T-603)
+
+Store the administrator display name separately from the network title. Keep it with the authenticated chat profile and allow the network to choose it before first enrollment. Save the settings row on blur or Enter. Display Coordinator in a project and add the project name in Team Coordinators. Show presence under the participant name and administrator and worker role badges next to their names. Put administrator session setup in the program’s Chat settings. Resolve the running task’s exact worker address in its authorized project roster and open a directed draft in Workers.
+
+
+## D-726 · 2026-12-30 · Shared chat attachments and worker inbox hints (T-603)
+
+Keep the existing chat attachment storage and transport limits. Add an optional name for an ordinary attachment so older picture rows continue to load. Resolve agent file paths under the assigned project root and save only to a new file. Desktop sends use the existing plus button. Broker watch signals contain no message text and use the exact worker inbox. A compatible active Codex turn can receive a chat hint. Other hosted workers receive it at a supported tool checkpoint. A hint grants no task authority and leaves messages unread.
+
+## D-727 · 2026-12-30 · Paired Antigravity delivery and inline images (T-603)
+
+For a paired Antigravity task, permit one new CLI with a fresh loopback capability only after confirmed discovery, exit code 0 or 1, an empty process group, a drained listener, a live parent context and no first-page `read_task`. Project tools still require that first read. Keep the reservation and task run unchanged. An uncertain result, cancellation or any delivery rules out this recovery. The existing final-result checks still apply.
+
+Large MCP images can turn into references to a CLI cache outside the project. Preserve the local read restrictions. For negotiated Antigravity image tools only, bound the preview to 3000 bytes and allow region inspection of the last large image in session memory. Keep the original attachment intact.
+
+## D-728 · 2026-12-30 · Project-scoped participant details (T-603)
+
+Use the coordinator binding's computer for each project, including its entry in Team Coordinators. Refresh a computer rename with the existing verifier to preserve the cursor and avoid a takeover message. Active workers supply the computer and model as display fields. Resolve titles for the visible workers room against the matching local route and original or mirrored tasks in a single scan. Preserve opaque addressing across model and name changes.
+
+## D-729 · 2026-12-30 · Compact chat participants (T-603)
+
+Keep activity tracking for delivery and membership. Omit presence captions in the participant list. Show the computer first, followed by the worker model or the coordinator project in the team room. Put the task on its own line. Keep the participant row transparent on hover and press, with the full title in the existing tooltip and a keyboard focus cue on the name.
+
+## D-730 · 2026-12-30 · Coordinator names in chat (T-603)
+
+Display the coordinator role and the project title as a single name. Use the directory project for Team Coordinators and the parent project for its Coordinators and Workers rooms. A computer can change independently of the project and belongs in the participant tooltip. Preserve short team address completion and use the exact participant ID for delivery. The computer-first format in D-729 still applies to workers.
+
+## D-731 · 2026-12-30 · Chat initials and reply attribution (T-603)
+
+Derive an initial and a preferred theme-aware color from the display name. Resolve conflicts in stable role and ID order within each room. After the eight base colors are used, generate additional hues. For coordinators use the project title. Render the same identity in Participants, incoming headers, recipient names and linked excerpts. Center the avatar on the first author line. Use the same name and role layout for all administrators, including the reader. Keep names visible because different shades can look similar. Group the author, recipient and excerpt above the body. Separate this group from the message text by the same inset as the bubble padding. Place the local time below the bubble with the existing clock and check icons for outgoing messages. Keep status text in tooltips and accessible labels. Use the existing count of readers and keep the count available on hover. A single block covers an explicit recipient who also wrote the original message. Preserve a different explicit recipient and highlight an incoming message for the reader when addressed directly or by a reply without a different recipient. Keep participant IDs and stored messages unchanged.

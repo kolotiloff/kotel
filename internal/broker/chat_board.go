@@ -14,11 +14,14 @@ const ordinaryPost = " AND author<>'" + coordinatorChange + "'"
 // coordinator. Its opaque verifier never appears in history or the roster.
 type chatBinding struct {
 	Device, Verifier string
-	ChangedAt        int64 `json:",omitempty"`
-	InheritedThrough int64 `json:",omitempty"`
-	Seen             int64 `json:",omitempty"`
+	Computer         string `json:",omitempty"`
+	ChangedAt        int64  `json:",omitempty"`
+	InheritedThrough int64  `json:",omitempty"`
+	Seen             int64  `json:",omitempty"`
 	Read             int64
 	WorkerRead       int64 `json:",omitempty"`
+	TeamRead         int64 `json:",omitempty"`
+	TeamSince        int64 `json:",omitempty"`
 }
 
 func boardRoom(id string) bool { return len(id) == 34 && strings.HasPrefix(id, "c:") }
@@ -83,5 +86,5 @@ func boardName(book chatBook, id string) string {
 	if boardRoom(id) {
 		return "Координатор сети «" + book.People[id[2:]] + "»"
 	}
-	return book.People[id]
+	return book.adminLabel(id)
 }

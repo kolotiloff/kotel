@@ -773,7 +773,7 @@ func (c *coordinator) watchMode() (string, string) {
 		return "", activeWaitInstructions
 	}
 	command := c.watch + " --owner-chat " + shellWord(c.chat)
-	const follow = " After an event notification, call wait with if_owner true, the saved cursor and timeout_seconds 1. On a coordinator_chat wake or chat_unread, check coordinator_chat inbox immediately, follow workers_unread and unread sessions, and mark handled messages read in their own room or thread. Handle task events separately and rearm once if work remains. Cancel the watch when the owner stops monitoring. If another coordinator owns the project, stop. If unavailable, report that automatic wake is unavailable in this client. Use active wait only if the owner accepts that mode.\n"
+	const follow = " After an event notification, call wait with if_owner true, the saved cursor and timeout_seconds 1. On a coordinator_chat wake or chat_unread, check coordinator_chat inbox immediately, follow team_unread with room=team, workers_unread and unread sessions, and mark handled messages read in their own room or thread. Handle task events separately and rearm once if work remains. Cancel the watch when the owner stops monitoring. If another coordinator owns the project, stop. If unavailable, report that automatic wake is unavailable in this client. Use active wait only if the owner accepts that mode.\n"
 	switch client {
 	case "codex", "codex desktop", "codex-mcp-client", "codex_cli_rs":
 		return command + " --wake-codex", "Run the returned command in this Codex chat's shell as a background job that survives the turn. Keep its job handle. End the turn once it prints Kotel watch armed. It queues a wake in the current thread on a project event. Use the thread identity inherited by the shell." + follow
@@ -793,7 +793,7 @@ func (c *coordinator) waitingInstructions() string {
 func (c *coordinator) withWatch(result map[string]any, cursor int64) map[string]any {
 	if _, hasVersion := result["version"]; hasVersion && c.store != nil {
 		if _, ok := c.store.ProjectChatRoute(c.project, c.chat); ok {
-			result["coordination"] = "This session is linked to a project coordinator room. Read coordinator_chat inbox before planning overlapping changes."
+			result["coordination"] = "Read coordinator_chat before planning overlapping changes. Use its project inbox for this project and room=team for cross-project work in the same team."
 		}
 	}
 	command, guidance := c.watchMode()

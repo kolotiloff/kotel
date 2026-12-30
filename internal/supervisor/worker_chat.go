@@ -22,35 +22,31 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		core.CoordinationRequest
 		KnownRoster string `json:"known_roster,omitempty"`
 	}
-	if s.server == nil || json.Unmarshal(payload, &a) != nil || a.Room != "" || a.Thread != "" || a.Mention != "" && a.Action != "send" {
+	if s.server == nil || json.Unmarshal(payload, &a) != nil || a.Room != "" || a.Thread != "" {
+		return nil, core.ErrRejected
+	}
+	withAttachments := a.Action == "send_attachments"
+	if withAttachments {
+		a.Action = "send"
+	}
+	if !withAttachments && len(a.Files) != 0 || a.Action != "images" && (a.Index != 0 || a.SaveAs != "") || a.Action != "send" && a.Mention != "" {
 		return nil, core.ErrRejected
 	}
 	assignment, err := s.store.WorkerChatAssignment(run, receipt)
 	if err != nil {
 		return nil, err
 	}
+	live := s.tasks.active(run)
+	if a.Action == "pending_hint" {
+		return map[string]bool{"pending": live.claimChatHint()}, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
 	defer cancel()
-	view, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
-	if err == nil && view.State == "standalone" {
-		view, err = s.openChat(ctx)
-	}
-	if err != nil || view.State != "active" {
-		return nil, errors.New("Чат воркеров недоступен. Администратор может открыть чат проекта в Котле")
-	}
-	key, room, err := s.workerChatRoom(ctx, view, assignment)
+	q, err := s.workerChatRequest(ctx, assignment, true)
 	if err != nil {
 		return nil, err
 	}
-	label := "Воркер " + adapters.ProviderTitle(assignment.Provider)
-	if id, ok := strings.CutPrefix(assignment.Task, "task-"); ok && len(id) >= 6 {
-		label += " #" + id[:6]
-	}
-	if computer, e := s.store.ComputerName(); e == nil && computer != "" && broker.ValidTeamName(label+" на "+computer) {
-		label += " на " + computer
-	}
-	q := broker.ChatRequest{Action: "worker_" + a.Action, Scope: view.Scope, Self: view.Self, Room: room.ID,
-		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}
+	q.Action = "worker_" + a.Action
 	switch a.Action {
 	case "inbox", "history":
 		q.Op = broker.WorkerRosterOp + a.KnownRoster
@@ -64,10 +60,26 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		q.Read = a.Read
 		q.Op = broker.WorkerRosterOp
 	case "send":
-		if strings.TrimSpace(a.Op) == "" || len(a.Op) > 128 || strings.TrimSpace(a.Text) == "" || len(a.Text) > 4096 || a.Reply < 0 {
+		if strings.TrimSpace(a.Op) == "" || len(a.Op) > 128 || strings.TrimSpace(a.Text) == "" && !withAttachments || len(a.Text) > 4096 || a.Reply < 0 {
 			return nil, core.ErrRejected
 		}
+		if withAttachments {
+			q.Images, err = chatAttachments(assignment.Folder, a.Files)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if withAttachments {
+			if current, err := s.store.WorkerChatAssignment(run, receipt); err != nil || current != assignment {
+				return nil, core.ErrRejected
+			}
+		}
 		q.Op, q.Text, q.ReplyTo, q.Mention = sessionOperation(q.Room, a.Op), a.Text, a.Reply, a.Mention
+	case "images":
+		if a.Seq <= 0 {
+			return nil, core.ErrRejected
+		}
+		q.Seq = a.Seq
 	default:
 		return nil, core.ErrRejected
 	}
@@ -78,11 +90,22 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 	if a.Action == "send" {
 		return map[string]bool{"recorded": v.Recorded}, nil
 	}
+	if a.Action == "images" {
+		if current, err := s.store.WorkerChatAssignment(run, receipt); err != nil || current != assignment {
+			return nil, core.ErrRejected
+		}
+		return chatAttachmentResult(assignment.Folder, a.CoordinationRequest, v.Images)
+	}
 	if len(v.Rooms) != 1 || v.Rooms[0].ID != q.Room {
 		return nil, core.ErrRejected
 	}
 	r := v.Rooms[0]
 	if a.Action == "read" {
+		if live != nil {
+			if latest := live.chatLatest.Load(); latest <= r.Read {
+				live.chatLatest.CompareAndSwap(latest, 0)
+			}
+		}
 		return map[string]any{"through": r.Read, "unread": r.Unread, "more": r.Unread > 0}, nil
 	}
 	for i := range v.People {
@@ -100,6 +123,88 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		result["people"] = v.People
 	}
 	return result, nil
+}
+
+// A bound worker keeps its existing project inbox address available while
+// it runs, even if the model has not opened the inbox. Presence never reads
+// pending messages or enrolls a chat profile.
+func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string) {
+	live := s.tasks.active(run)
+	for ctx.Err() == nil {
+		assignment, err := s.store.WorkerChatAssignment(run, receipt)
+		if err != nil {
+			return
+		}
+		attempt, cancel := context.WithTimeout(ctx, 7*time.Second)
+		q, err := s.workerChatRequest(attempt, assignment, false)
+		var status *broker.ChatView
+		if err == nil {
+			q.Action = "worker_status"
+			status, err = s.chatExchange(attempt, q)
+		}
+		cancel()
+		if err == nil && status != nil && status.State == "active" && status.EventCursor != "" {
+			if live != nil && len(status.Rooms) == 1 && status.Rooms[0].Latest != nil {
+				seq := status.Rooms[0].Latest.Seq
+				if seq != live.chatLatest.Swap(seq) && seq > live.chatNotified.Load() {
+					select {
+					case live.steerWake <- struct{}{}:
+					default:
+					}
+				}
+			}
+			q.Action, q.Op = "worker_watch", status.EventCursor
+			wait, stop := context.WithTimeout(ctx, 19*time.Second)
+			changed, err := s.chatExchange(wait, q)
+			stop()
+			if err == nil && changed != nil && (changed.State == "changed" || changed.State == "timeout") {
+				continue
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(40 * time.Second):
+		}
+	}
+}
+
+func (s *Supervisor) workerChatRequest(ctx context.Context, assignment core.WorkerChatAssignment, enroll bool) (broker.ChatRequest, error) {
+	view, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err == nil && enroll && view.State == "standalone" {
+		view, err = s.openChat(ctx)
+	}
+	if err != nil || view.State != "active" {
+		return broker.ChatRequest{}, errors.New("Чат воркеров недоступен. Администратор может открыть чат проекта в Котле")
+	}
+	key, room, err := s.workerChatRoom(ctx, view, assignment)
+	if err != nil {
+		return broker.ChatRequest{}, err
+	}
+	label := "Воркер " + adapters.ProviderTitle(assignment.Provider)
+	computer, _ := s.store.ComputerName()
+	var model string
+	if task, err := s.store.TaskByID(assignment.Task); err == nil {
+		model = task.RanModel
+		if model == "" {
+			model = task.Model
+		}
+		if host := task.AgentHost(); host != "" && host != "local" {
+			computer = "" // Never present the project host as the paired CLI host.
+			peers, _ := s.store.NetPeers()
+			for _, peer := range peers {
+				if peer.ID == host {
+					computer = peer.Name
+					break
+				}
+			}
+		}
+	}
+	if computer != "" && broker.ValidTeamName(label+" на "+computer) {
+		label += " на " + computer
+	}
+	return broker.ChatRequest{ChatAgentInfo: broker.ChatAgentInfo{Computer: computer, Model: model}, Scope: view.Scope, Self: view.Self, Room: room.ID,
+		Link: broker.WorkerChatAuthor(assignment.Task), Target: key, Name: label, Audience: room.Audience}, nil
 }
 
 func projectWorkerRole(id string) *broker.CoordinatorIdentity {

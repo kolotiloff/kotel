@@ -67,6 +67,7 @@ window.kotelWindowReady=(async () => {
     if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]:not(.am-harness-parent)')){
       hideTooltip();return;
     }
+    tooltip.style.maxInlineSize=tooltipAnchor.matches('.am-team-recipient')?tooltipAnchor.clientWidth+'px':'';
     if(tooltip.textContent!==tooltipTitle)tooltip.textContent=tooltipTitle;
     if(!tooltip.matches(':popover-open'))tooltip.showPopover();
     const anchor=tooltipAnchor.getBoundingClientRect(),tip=tooltip.getBoundingClientRect();
@@ -1918,6 +1919,9 @@ window.kotelWindowReady=(async () => {
       return;
     }
     const entries=[];
+    if(teamChat&&t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&(!p||!sharedStatusUnknown(t,p))){
+      entries.push({text:tr('Написать в чат'),pick:()=>teamChat.openWorker(name,t.id).catch(showError)});
+    }
     if(target||(!p&&!t.remote?.from)){
       entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
     }
@@ -2716,10 +2720,13 @@ window.kotelWindowReady=(async () => {
     const running=active.filter(t=>t.state==='running'),waiting=active.filter(t=>t.state!=='running');
     return {running,waiting,counts:{running:running.length,waiting_owner:waiting.length}};
   }
+  function compactModelName(model){
+    return modelName(model).replace(/ Medium$/,' Med');
+  }
   function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
     const model=task.openai_api?effectiveTaskModel(task):task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
-    return model?modelName(model).replace(/ Medium$/,' Med'):'';
+    return model?compactModelName(model):'';
   }
   function parallelAgentLine(computer,provider,state,running,waiting,name){
     const agent=shortNames[provider]||provider;
@@ -12272,7 +12279,7 @@ window.kotelWindowReady=(async () => {
       event.preventDefault();
       handle.setPointerCapture(event.pointerId);
       const startX=event.clientX,startW=pane.getBoundingClientRect().width;
-      handle.classList.add('am-dragging');document.body.classList.add('am-resizing');
+      document.body.classList.add('am-resizing');
       const move=e=>{
         if(e.pointerId===event.pointerId)apply(startW+side*(e.clientX-startX),false);
       };
@@ -12281,7 +12288,7 @@ window.kotelWindowReady=(async () => {
         handle.removeEventListener('pointermove',move);
         handle.removeEventListener('pointerup',end);
         handle.removeEventListener('lostpointercapture',end);
-        handle.classList.remove('am-dragging');document.body.classList.remove('am-resizing');
+        document.body.classList.remove('am-resizing');
         apply(e.type==='pointerup'?startW+side*(e.clientX-startX):pane.getBoundingClientRect().width,true);
       };
       handle.addEventListener('pointermove',move);
@@ -12436,7 +12443,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)teamChat=window.initTeamChat?.({
+    if(!paneHost)teamChat=window.initTeamChat?.({compactModelName,
       taskSidebarPreview,narrowSidebar,openTaskNotification,
       syncDictation:input=>composerDictation?.sync(input),
       finishDictation:input=>composerDictation?.finishFor(input),

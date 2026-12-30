@@ -303,8 +303,8 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 				t.Fatal("coordinator pictures require a sequence in the bound room")
 			}
 			room, ok := props["room"].(map[string]any)
-			if !ok || !slices.Equal(room["enum"].([]any), []any{"workers"}) {
-				t.Fatal("coordinator can select only the workers room of its bound project")
+			if !ok || !slices.Equal(room["enum"].([]any), []any{"workers", "team"}) {
+				t.Fatal("coordinator room selector must include project Workers and Team Coordinators")
 			}
 		}
 		if entry["name"] == "continue_task" {
@@ -362,7 +362,7 @@ func TestCoordinatorSkillCoverage(t *testing.T) {
 			t.Errorf("coordinator skill omits %s", name)
 		}
 	}
-	for _, hint := range []string{"workers_unread", "reply_to", "mention", "through", "chat_seq", "sessions"} {
+	for _, hint := range []string{"workers_unread", "team_unread", "room=team", "other networks in the same Kotel team", "reply_to", "mention", "through", "chat_seq", "sessions"} {
 		if !strings.Contains(skill, hint) || !strings.Contains(conversationGuide, hint) {
 			t.Errorf("chat guidance omits %s", hint)
 		}

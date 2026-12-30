@@ -18,7 +18,7 @@ func chatPNG(t *testing.T, width int) ChatImage {
 	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, width, 1))); err != nil {
 		t.Fatal(err)
 	}
-	return ChatImage{"image/png", buf.Bytes()}
+	return ChatImage{MIME: "image/png", Data: buf.Bytes()}
 }
 func TestTeamChatImages(t *testing.T) {
 	good := chatPNG(t, 2)
@@ -26,10 +26,10 @@ func TestTeamChatImages(t *testing.T) {
 	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1)), nil); err != nil {
 		t.Fatal(err)
 	}
-	if !validChatImages([]ChatImage{good, {"image/jpeg", buf.Bytes()}}) {
+	if !validChatImages([]ChatImage{good, {MIME: "image/jpeg", Data: buf.Bytes()}}) {
 		t.Fatal("valid picture rejected")
 	}
-	for _, bad := range [][]ChatImage{{good, good, good, good, good}, {chatPNG(t, 2049)}, {{"image/png", good.Data[:34]}}, {{"image/webp", good.Data}}, {{"image/png", append(good.Data, make([]byte, 112<<10)...)}}, {{"image/svg+xml", []byte("<svg/>")}}} {
+	for _, bad := range [][]ChatImage{{good, good, good, good, good}, {chatPNG(t, 2049)}, {{MIME: "image/png", Data: good.Data[:34]}}, {{MIME: "image/webp", Data: good.Data}}, {{MIME: "image/png", Data: append(good.Data, make([]byte, 112<<10)...)}}, {{MIME: "image/svg+xml", Data: []byte("<svg/>")}}} {
 		if validChatImages(bad) {
 			t.Fatal("accepted invalid picture")
 		}
@@ -56,7 +56,7 @@ func TestTeamChatImagePages(t *testing.T) {
 	if err := png.Encode(&buf, bitmap); err != nil {
 		t.Fatal(err)
 	}
-	images := []ChatImage{{"image/png", buf.Bytes()}}
+	images := []ChatImage{{MIME: "image/png", Data: buf.Bytes()}}
 	if !validChatImages(images) {
 		t.Fatal("bad fixture")
 	}
@@ -129,9 +129,32 @@ func TestTeamChatAudience(t *testing.T) {
 		return v
 	}
 	// The first member does not need to be on the gateway.
+	displayName := "Boris Volunteer"
+	saved := call(b, ChatRequest{Action: "set_admin_name", Name: " " + displayName + " "})
+	if saved.AdminName == nil || *saved.AdminName != displayName || saved.Self != "" {
+		t.Fatal("saving a name before enrollment did not preserve the profile without joining", saved)
+	}
 	bv := enroll(b, "Alex")
 	cv := enroll(c, "Alex")
 	av := enroll(a, "A")
+	if bv.AdminName == nil || *bv.AdminName != displayName || cv.AdminName == nil || *cv.AdminName != "" {
+		t.Fatal("administrator name was not carried to the correct enrollment", bv, cv)
+	}
+	found := false
+	for _, p := range av.People {
+		if p.ID == bv.Self && p.AdminName == displayName && p.Name != displayName {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("administrator display name did not arrive independently of the network label", av.People)
+	}
+	if v := call(b, ChatRequest{Action: "set_admin_name", Name: "first\nsecond"}); v.Problem != "invalid" {
+		t.Fatal("accepted a multiline administrator name", v)
+	}
+	if v := call(b, ChatRequest{Action: "set_admin_name"}); v.AdminName == nil || *v.AdminName != "" {
+		t.Fatal("failed to clear the administrator name", v)
+	}
 	history := ChatRequest{Action: "history", Room: "all"}
 	signal := history
 	signal.Op, signal.Audience = "typing-v1", av.Rooms[0].Audience
@@ -163,6 +186,11 @@ func TestTeamChatAudience(t *testing.T) {
 	if call(second, ChatRequest{Action: "state"}).Self != av.Self {
 		t.Fatal("linked device has another identity")
 	}
+	call(second, ChatRequest{Action: "set_admin_name", Name: "Linked Name"})
+	if v := call(a, ChatRequest{Action: "state"}); v.AdminName == nil || *v.AdminName != "Linked Name" || v.Self != av.Self {
+		t.Fatal("linked device renamed a different profile or name failed to sync", v)
+	}
+	call(a, ChatRequest{Action: "set_admin_name"})
 	if call(b, ChatRequest{Action: "remove", Target: av.Device}).Problem != "permission" || len(call(b, ChatRequest{Action: "state"}).Devices) != 0 {
 		t.Fatal("foreign device management")
 	}
@@ -533,6 +561,15 @@ func TestTeamChatOnlineCounts(t *testing.T) {
 	hints.observe(history, v, 117)
 	if v.Rooms[0].Online != 1 || v.Rooms[1].Online != 0 || v.Rooms[1].Board.Online != 1 {
 		t.Fatal("stale person counted as online")
+	}
+	if got := v.Rooms[0].Presence["a"]; got.Online || got.SeenAt != 102 {
+		t.Fatalf("offline person lost last activity: %+v", got)
+	}
+	if got := v.Rooms[0].Presence["c"]; got.Online || got.SeenAt != 0 {
+		t.Fatalf("background read appeared as activity: %+v", got)
+	}
+	if _, exposed := v.Rooms[1].Presence["b"]; exposed {
+		t.Fatal("presence exposed to a room outside the participant's audience")
 	}
 }
 

@@ -31,6 +31,7 @@ func workerRosterVersion(q ChatRequest, parent, room chatGroup, people []ChatPer
 }
 
 type workerChatSeat struct {
+	ChatAgentInfo
 	Device, Source, Name string
 	Seen, Read           int64
 }
@@ -47,13 +48,13 @@ func WorkerProjectKey(peer, project string) string {
 
 func WorkerChatAuthor(id string) string { return "w:" + hash("worker-task/" + id)[:32] }
 
-func touchChatWorker(member *chatSeat, device, source, who, name string, now int64) (allowed, changed bool) {
+func touchChatWorker(member *chatSeat, device, source, who, name string, info ChatAgentInfo, now int64) (allowed, changed bool) {
 	worker, exists := member.Workers[who]
 	if exists {
 		if worker.Device != device || worker.Source != source {
 			return false, false
 		}
-		if now-worker.Seen < 30 {
+		if now-worker.Seen < 30 && worker.Name == name && worker.ChatAgentInfo == info {
 			return true, false
 		}
 	} else {
@@ -69,12 +70,12 @@ func touchChatWorker(member *chatSeat, device, source, who, name string, now int
 			}
 			delete(member.Workers, oldest)
 		}
-		worker = workerChatSeat{Device: device, Source: source, Name: name, Read: member.Since}
+		worker = workerChatSeat{Device: device, Source: source, Read: member.Since}
 	}
 	if member.Workers == nil {
 		member.Workers = map[string]workerChatSeat{}
 	}
-	worker.Seen = now
+	worker.Name, worker.ChatAgentInfo, worker.Seen = name, info, now
 	member.Workers[who] = worker
 	return true, true
 }

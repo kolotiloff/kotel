@@ -573,26 +573,29 @@ window.taskFiles = (() => {
   }
   const nativeWindow = location.pathname === '/task-pane' ? window.parent : window;
 
-  function save(doc, data, name) {
+  function saveAttachment(name, data, onResult) {
     const handler = nativeWindow.webkit?.messageHandlers?.reportFileSave;
     if (handler) {
       const id = crypto.randomUUID();
-      nativeSaves.set(id, doc);
+      nativeSaves.set(id, onResult);
       handler.postMessage({id, name, data:data || ''});
       return;
     }
     const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data || ''), ch => ch.charCodeAt(0))], {type:'application/octet-stream'}));
     const a = make('a'); a.download = name; a.href = url;
-    doc.group.panel.append(a);
+    document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  function save(doc, data, name) {
+    saveAttachment(name, data, text => setStatus(doc, text));
+  }
+
   function saved(id, result) {
-    const doc = nativeSaves.get(id);
+    const onResult = nativeSaves.get(id);
     nativeSaves.delete(id);
-    if (!doc || result === 'cancelled') return;
-    setStatus(doc, tr(result === 'saved' ? 'Файл сохранён' : 'Не удалось сохранить файл'));
+    if (result !== 'cancelled') onResult?.(tr(result === 'saved' ? 'Файл сохранён' : 'Не удалось сохранить файл'));
   }
 
   function showPicture(file, ref) {
@@ -1019,5 +1022,5 @@ window.taskFiles = (() => {
     event.preventDefault();
     showLinkMenu({path}, null, target, event.clientX, event.clientY);
   }
-  return {paragraph, link, pathMenu, open, openSeparate, htmlSnippet, sameHTMLPreviewContent, showChat, syncDock, saved, reportFileList, dropInPane, dropOnTab, finishDrag, restoreReader, dragged:() => dragged};
+  return {paragraph, link, pathMenu, open, openSeparate, htmlSnippet, sameHTMLPreviewContent, showChat, syncDock, saveAttachment, saved, reportFileList, dropInPane, dropOnTab, finishDrag, restoreReader, dragged:() => dragged};
 })();

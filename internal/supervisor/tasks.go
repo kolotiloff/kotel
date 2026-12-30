@@ -65,6 +65,8 @@ type liveRun struct {
 	turnEnded      atomic.Bool
 	turnOK         atomic.Bool
 	steerWake      chan struct{}
+	chatLatest     atomic.Int64
+	chatNotified   atomic.Int64
 }
 
 func (t *taskRuns) started(run, task string) *liveRun {
@@ -77,6 +79,20 @@ func (t *taskRuns) started(run, task string) *liveRun {
 	l.lastOutput.Store(time.Now().UnixNano())
 	t.live[run] = l
 	return l
+}
+
+func (t *taskRuns) active(run string) *liveRun {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.live[run]
+}
+
+func (l *liveRun) claimChatHint() bool {
+	if l == nil {
+		return false
+	}
+	latest, previous := l.chatLatest.Load(), l.chatNotified.Load()
+	return latest > previous && l.chatNotified.CompareAndSwap(previous, latest)
 }
 
 func (t *taskRuns) exited(run string) {
@@ -437,6 +453,8 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	live := s.tasks.started(runID, task.ID)
 	lingerDone := make(chan struct{})
 	defer close(lingerDone)
+	workerChat, stopWorkerChat := context.WithCancel(ctx)
+	defer stopWorkerChat()
 
 	type readOutcome struct {
 		result       adapters.TaskEventResult
@@ -511,6 +529,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 					identityFailure = err
 				}
 				return err
+			}
+			if spec.WorkerRoot != "" && s.server != nil {
+				go s.maintainWorkerChat(workerChat, runID, run.Receipt)
 			}
 			if task.Provider == "local" {
 				// A fast worker can ask for its brief immediately after session_init.
@@ -667,6 +688,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				ClaimSteer: func() (string, string, error) {
 					return s.store.ClaimSteerNote(runID)
 				},
+				ClaimChatHint: live.claimChatHint,
 				ConfirmSteer: func(id string) error {
 					err := s.store.ConfirmSteerNote(runID, id)
 					if err == nil {
@@ -747,6 +769,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		}
 		return cmd.ProcessState.ExitCode(), nil
 	})
+	stopWorkerChat()
 	close(stopWatch)
 	<-watchDone
 	if !detached {

@@ -22,6 +22,7 @@ type ChatSession struct {
 	Name       string    `json:"name"`
 	Client     string    `json:"client"`
 	Online     bool      `json:"online"`
+	SeenAt     int64     `json:"seenAt,omitempty"`
 	Unread     int       `json:"unread"`
 	Latest     int64     `json:"latestSeq"`
 	LatestPost *ChatPost `json:"latest,omitempty"`
@@ -44,7 +45,7 @@ func sessionDirectory(tx *sql.Tx, group chatGroup, person, viewer string, now in
 	member := group.Seats[person]
 	out := make([]ChatSession, 0, len(member.Sessions))
 	for id, session := range member.Sessions {
-		rc := ChatSession{ID: id, Audience: hash(id), Name: session.Name, Client: session.Client, Online: session.Seen > now-90}
+		rc := ChatSession{ID: id, Audience: hash(id), Name: session.Name, Client: session.Client, Online: session.Seen > now-90, SeenAt: session.Seen}
 		through := session.OwnerRead
 		if viewer != person {
 			through = session.AgentRead
@@ -87,11 +88,11 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 		}
 	}
 	member, allowed := group.Seats[device.Person]
-	if !allowed || member.Since < 0 {
+	if group.TeamOnly || !allowed || member.Since < 0 {
 		return reject("membership")
 	}
 
-	who, name := device.Person, book.People[device.Person]
+	who, name := device.Person, book.adminLabel(device.Person)
 	worker := strings.HasPrefix(q.Action, "session_")
 	agent := strings.HasPrefix(q.Action, "agent_")
 	session, exists := member.Sessions[q.Room]

@@ -729,3 +729,89 @@ func TestNativeCancelledRecheckKeepsSession(t *testing.T) {
 		t.Fatalf("lost cached reply: HTTP %d %q, reply %+v", status, message, reply)
 	}
 }
+
+func TestNativeAntigravityStartupRecovery(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	prefix, _, _ := strings.Cut(nativeScript, "assert call('read_file'")
+	prefix = strings.ReplaceAll(prefix, "PROVIDER", "antigravity")
+	_, success, _ := strings.Cut(nativeScript, "assert not os.path.exists('answer.txt')")
+	success = strings.ReplaceAll(success, "PROVIDER", "antigravity")
+	for _, tc := range []struct {
+		name, fault string
+		attempts    int
+		ok          bool
+	}{
+		{"exit before read", "if n==1: sys.exit(1)", 2, true},
+		{"clean exit before read", "if n==1: sys.exit(0)", 2, true},
+		{"persistent failure", "sys.exit(1)", 2, false},
+		{"after delivery", "call('read_task'); sys.exit(1)", 1, false},
+		{"no discovery", "", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+			defer cancel()
+			path := filepath.Join(t.TempDir(), "attempts")
+			t.Setenv("KOTEL_ATTEMPT_LOG", path)
+			script := prefix + `
+with open(os.environ['KOTEL_ATTEMPT_LOG'],'a+') as f:
+    f.seek(0)
+    urls=f.read().splitlines()
+    assert url not in urls
+    n=len(urls)+1
+    print(url,file=f)
+`
+			if tc.fault == "" {
+				script += "sys.exit(1)\n"
+			}
+			script += "rpc('tools/list')\n" + tc.fault + "\nassert 'fixture' in call('read_task')['content'][0]['text']\n" + success
+			w := &nativeSession{ctx: ctx, model: "gemini-4-neon-medium", brief: "fixture"}
+			reply := runNativeAgent(w, core.AgentPresence{Agent: "antigravity"}, []string{"/bin/sh", "-c", script, "fixture", "--no-server"})
+			data, err := os.ReadFile(path)
+			if err != nil || bytes.Count(data, []byte("\n")) != tc.attempts || (reply.Final == "official agent done") != tc.ok || (reply.Error == "") != tc.ok {
+				t.Fatalf("attempts=%d err=%v reply=%+v", bytes.Count(data, []byte("\n")), err, reply)
+			}
+		})
+	}
+}
+
+func TestNativeImagePreviewZoom(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 1100, 800))
+	for y := 0; y < 800; y++ {
+		for x := 0; x < 1100; x++ {
+			i := img.PixOffset(x, y)
+			img.Pix[i], img.Pix[i+3] = byte(x*y), 255
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	var p nativeImagePreview
+	content, failed := p.open(b.Bytes())
+	if failed || len(content) != 2 || len(content[0]["data"].([]byte)) > inlinePictureBytes || !strings.Contains(content[1]["text"].(string), p.id) {
+		t.Fatal("missing bounded preview or reference")
+	}
+	request := func(x int) json.RawMessage {
+		raw, _ := json.Marshal(map[string]any{"image_id": p.id, "x": x, "y": 500, "width": 32, "height": 24})
+		return raw
+	}
+	good := request(900)
+	crop := p.inspect(good)
+	if crop["isError"] != false {
+		t.Fatal("valid crop failed")
+	}
+	data := crop["content"].([]map[string]any)[0]["data"].([]byte)
+	decoded, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil || decoded.Bounds() != image.Rect(0, 0, 32, 24) || len(data) > inlinePictureBytes {
+		t.Fatal("incorrect crop")
+	}
+	if p.inspect(request(-1))["isError"] != true || p.inspect(request(1090))["isError"] != true {
+		t.Fatal("accepted invalid region")
+	}
+	p.open(b.Bytes())
+	if p.inspect(good)["isError"] != true {
+		t.Fatal("reused stale preview id")
+	}
+}
