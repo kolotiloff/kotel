@@ -1315,13 +1315,13 @@ func TestWaitCursorRequiresWrittenResponse(t *testing.T) {
 	defer w.Close()
 	c := coordinator{w: w}
 	id := json.RawMessage("1")
-	c.respondWithCursor(id, "lost", nil, 12)
-	if c.seenKnown {
-		t.Fatal("failed write advanced the cursor")
+	c.respondWait(id, map[string]any{}, 12, "")
+	if c.seenKnown || c.lastWaitGuidance != "" {
+		t.Fatal("failed write advanced the cursor or consumed the full waiting instructions")
 	}
 	c.w = io.Discard
-	c.respondWithCursor(id, "ok", nil, 10)
-	c.respondWithCursor(id, "older", nil, 9)
+	c.respondWait(id, map[string]any{}, 10, "")
+	c.respondWait(id, map[string]any{}, 9, "")
 	if !c.seenKnown || c.seen != 10 {
 		t.Fatalf("unexpected cursor %d", c.seen)
 	}

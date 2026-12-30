@@ -259,6 +259,33 @@ func TestCoordinatorWaitingMode(t *testing.T) {
 	}
 }
 
+// Other tools can describe the watch without consuming the first wait reply.
+// A different delivery mechanism needs its own full instructions.
+func TestRepeatedWaitGuidance(t *testing.T) {
+	c := &coordinator{watch: "kotel coordinator-watch --after CURSOR", chat: "chat-0000000000000001", w: io.Discard}
+	for i, step := range []struct {
+		client string
+		full   bool
+	}{
+		{"codex", true}, {"Codex Desktop", false},
+		{"antigravity", true}, {"agy", false},
+		{"unknown", true}, {"unknown", false}, {"codex", true},
+	} {
+		c.clientName = step.client
+		cursor := int64(i + 1)
+		ordinary := c.withWatch(map[string]any{}, cursor)
+		result := map[string]any{"cursor": cursor}
+		c.respondWait([]byte("1"), result, cursor, "")
+		full := result["waiting"] == ordinary["waiting"]
+		if full != step.full || result["watch"] != ordinary["watch"] {
+			t.Fatalf("%s at %d: full=%t watch=%v", step.client, cursor, full, result["watch"])
+		}
+		if reminder := result["waiting"].(string); !full && (reminder == "" || len(reminder) > 160) {
+			t.Fatalf("unexpected reminder %q", reminder)
+		}
+	}
+}
+
 func TestCursorCoordinatorReceivesQuestionAndReport(t *testing.T) {
 	st := newCoordinatorStore(t)
 	c := startCoordinatorWithWatch(t, st, "Game", "messenger coordinator-watch --after CURSOR")

@@ -106,6 +106,8 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 **T-585 follow-up after 1.0.59.** In an isolated six-worker fixture the roster used 1,492 of 1,616 bytes for an empty inbox. Repeated wait guidance used 860 of 967 bytes. These measurements describe payload sizes only. Compare provider usage before changing delivery.
 
+- [x] Shorten repeated coordinator wait guidance. Verified timeouts, remote reports, cursor advancement and mode changes on the [isolated pair](reports/2026-12-29-t585-wait.md).
+
 - [ ] Compare initial prompts, tool definitions and repeated instructions. Inspect chat inboxes, read receipts, event waits, task notes, command output, images, history replay and reports.
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.

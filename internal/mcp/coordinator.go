@@ -142,6 +142,8 @@ type coordinator struct {
 	// wait; seenKnown is false until its first wait (T-074).
 	seen      int64
 	seenKnown bool
+	// lastWaitGuidance is committed under out after a complete wait reply.
+	lastWaitGuidance string
 	// chat names this coordinator chat; tookOver is a one-time note that it
 	// replaced another chat of the project (T-090).
 	chat     string
@@ -383,6 +385,18 @@ func (c *coordinator) serve(in io.Reader) error {
 					c.respond(id, coordinatorResult(err.Error(), true), nil)
 					return
 				}
+				c.mu.Lock()
+				took := c.tookOver
+				c.tookOver = ""
+				c.mu.Unlock()
+				if isWaitCall(params) {
+					if m, ok := result.(map[string]any); ok {
+						if cursor, ok := m["cursor"].(int64); ok {
+							c.respondWait(id, m, cursor, took)
+							return
+						}
+					}
+				}
 				var reply map[string]any
 				if pics, ok := result.(imagesResult); ok {
 					reply = pics.reply()
@@ -390,24 +404,10 @@ func (c *coordinator) serve(in io.Reader) error {
 					raw, _ := json.Marshal(result)
 					reply = coordinatorResult(string(raw), false)
 				}
-				if !isWaitCall(params) {
-					if notice := c.unreadNotice(); notice != "" {
-						reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": notice})
-					}
+				if notice := c.unreadNotice(); notice != "" {
+					reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": notice})
 				}
-				c.mu.Lock()
-				took := c.tookOver
-				c.tookOver = ""
-				c.mu.Unlock()
-				if took != "" {
-					reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": took})
-				}
-				if m, ok := result.(map[string]any); ok && isWaitCall(params) {
-					if cursor, ok := m["cursor"].(int64); ok {
-						c.respondWithCursor(id, reply, nil, cursor)
-						return
-					}
-				}
+				appendTakeoverNote(reply, took)
 				c.respond(id, reply, nil)
 			}(req.ID, req.Params)
 		default:
@@ -554,7 +554,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 				result["budget_warnings"] = bw
 			}
 			c.attachChatStatus(ctx, result)
-			return c.withWatch(result, cursor), nil
+			return result, nil
 		}
 		if board == nil {
 			board = conversationSignal(watchCtx, c.dataRoot, c.project, c.chat, nil)
@@ -568,7 +568,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
 				res["budget_warnings"] = bw
 			}
-			return c.withWatch(res, after), nil
+			return res, nil
 		case state := <-board:
 			if c.superseded() {
 				continue
@@ -580,7 +580,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			}
 			result := map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": false}
 			state.attach(result)
-			return c.withWatch(result, after), nil
+			return result, nil
 		case <-signal:
 			signal = nil
 		case <-tick.C:
@@ -601,10 +601,42 @@ func (c *coordinator) notify(method string, params any) {
 }
 
 func (c *coordinator) respond(id json.RawMessage, result any, rpcErr any) {
-	c.respondWithCursor(id, result, rpcErr, -1)
+	c.out.Lock()
+	defer c.out.Unlock()
+	c.writeResponseLocked(id, result, rpcErr)
 }
 
-func (c *coordinator) respondWithCursor(id json.RawMessage, result any, rpcErr any, cursor int64) {
+func appendTakeoverNote(reply map[string]any, note string) {
+	if note != "" {
+		reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": note})
+	}
+}
+
+func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cursor int64, takeover string) {
+	c.out.Lock()
+	defer c.out.Unlock()
+	var guidance string
+	if result["superseded"] != true {
+		c.withWatch(result, cursor)
+		guidance = result["waiting"].(string)
+		if guidance == c.lastWaitGuidance {
+			if result["watch"] != nil {
+				result["waiting"] = "If monitoring continues, handle pending events and arm this watch once before ending the turn."
+			} else {
+				result["waiting"] = "Stay in this turn and wait again while monitoring. An empty timeout is not completion."
+			}
+		}
+	}
+	raw, _ := json.Marshal(result)
+	reply := coordinatorResult(string(raw), false)
+	appendTakeoverNote(reply, takeover)
+	if c.writeResponseLocked(id, reply, nil) {
+		c.lastWaitGuidance = guidance
+		c.markSeenLocked(cursor)
+	}
+}
+
+func (c *coordinator) writeResponseLocked(id json.RawMessage, result any, rpcErr any) bool {
 	msg := map[string]any{"jsonrpc": "2.0", "id": id}
 	if rpcErr != nil {
 		msg["error"] = rpcErr
@@ -612,12 +644,9 @@ func (c *coordinator) respondWithCursor(id json.RawMessage, result any, rpcErr a
 		msg["result"] = result
 	}
 	raw, _ := json.Marshal(msg)
-	c.out.Lock()
-	defer c.out.Unlock()
 	line := append(raw, '\n')
-	if n, err := c.w.Write(line); cursor >= 0 && err == nil && n == len(line) {
-		c.markSeenLocked(cursor)
-	}
+	n, err := c.w.Write(line)
+	return err == nil && n == len(line)
 }
 
 // CoordinatorMain is the entry for `messenger coordinator --project NAME`.
