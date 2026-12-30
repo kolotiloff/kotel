@@ -187,8 +187,8 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
       if(kind==='exec'&&+a>=0)stats=tr('Код выхода — {n}').replace('{n}',a);
       if(kind==='command_timeout')reason=tr('Истекло время выполнения команды ({n} с)').replace('{n}',a);
     }else{
-      if(kind==='edit')stats=a+' → '+b+' '+tr('байт');
-      if(kind==='write')stats=a+' '+tr('байт');
+      if(kind==='edit')stats=window.formatMegabyteNumber(a)+' → '+window.formatMegabytes(b);
+      if(kind==='write')stats=window.formatMegabytes(a);
     }
     if(kind==='timeout')reason=tr('Истекло время поиска');
     if(kind==='interrupted')stats=tr('Остановлено для уточнения');

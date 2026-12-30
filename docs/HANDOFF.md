@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-601 · Megabytes.** Storage, downloads, attachments and activity sizes now use decimal MB in Russian and English. Existing device and network quotas retain their exact byte thresholds.
+
 **T-600 · Opening task notifications.** Verified that a short archive page is filled from earlier history and the current report stays above the composer. The check covers WebKit and Chromium, including delayed pictures and repeated clicks.
 
 **T-599 · Sidebar position.** Task selection and background updates preserve the reader’s place and hovered task. Verified with 108 tasks in WebKit and Chromium, including a delayed switch between projects.

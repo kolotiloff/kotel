@@ -3151,3 +3151,7 @@ Use the built-in worker’s advertised tool definitions for reporting fields, at
 ## D-715 · 2026-12-29 · Task history after opening a notification (T-600)
 
 Refresh the selected outcome and fill unused transcript space from preceding archive pages. Stop once the viewport is full, the cursor runs out or four pages were requested. The reader can scroll up for more.
+
+## D-716 · 2026-12-29 · Megabytes in size displays (T-601)
+
+Use 1,000,000 bytes per MB throughout the UI, including storage limits. Keep the existing whole-MiB policy on the wire for older clients. Convert an edited limit to the nearest supported threshold and display the saved value to two decimal places. The field’s tooltip gives its exact size in MB. Display measured disk usage directly from bytes.

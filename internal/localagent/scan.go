@@ -18,6 +18,7 @@ import (
 )
 
 const maxScanTime = 30 * time.Second
+const maxGrepFileBytes = 2 << 20
 
 type scanCounts struct{ files, hits atomic.Int64 }
 
@@ -205,7 +206,7 @@ func (t *Toolbox) execGrep(ctx context.Context, raw string, counts *scanCounts) 
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 2<<20 {
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxGrepFileBytes {
 			return nil
 		}
 		f, err := os.Open(p)
@@ -221,7 +222,7 @@ func (t *Toolbox) execGrep(ctx context.Context, raw string, counts *scanCounts) 
 		counts.files.Add(1)
 		var rel string
 		sc := bufio.NewScanner(reader)
-		sc.Buffer(nil, (2<<20)+1)
+		sc.Buffer(nil, maxGrepFileBytes+1)
 		lineNo := 0
 		for sc.Scan() {
 			lineNo++

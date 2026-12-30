@@ -52,18 +52,58 @@ async function run(){
   };
   const table=page.getByRole('table',{name:'Компьютеры моей сети'});
   assert.equal(await table.getByRole('columnheader').count(),4);
+  const initialPolicy={...snapshot.rules.default};
+  const megabytes=mib=>mib*1048576/1e6;
+  const shownMB=mib=>Number(megabytes(mib).toFixed(2));
+  const used=await device.locator('td').nth(1).innerText();
+  assert.match(used,/ MB$/);
+  assert.ok(Math.abs(Number(used.slice(0,-3).replace(/\s/g,'').replace(',','.'))-host.report.total/1e6)<=1,used);
+  const limit=page.getByRole('spinbutton',{name:'Лимит Котла, MB',exact:true});
+  const chat=page.getByRole('spinbutton',{name:'Лимит вложений общего чата, MB',exact:true});
+  assert.equal(await limit.evaluate(n=>getComputedStyle(n).textAlign),'end');
+  assert.equal(Number(await limit.inputValue()),shownMB(initialPolicy.limit_mib));
+  const exactRussian=new Intl.NumberFormat('ru',{maximumFractionDigits:6});
+  if(shownMB(initialPolicy.limit_mib)!==megabytes(initialPolicy.limit_mib))assert.equal(await limit.getAttribute('title'),exactRussian.format(megabytes(initialPolicy.limit_mib))+' MB');
+  assert.equal(Number(await chat.getAttribute('min')),megabytes(1));
+  assert.equal(Number(await chat.getAttribute('max')),megabytes(512));
   const automatic=page.getByRole('switch',{name:'Автоочистка при нехватке места'});
   assert.equal(await automatic.getAttribute('aria-checked'),'true');
   await automatic.click();assert.equal(await automatic.getAttribute('aria-checked'),'false');
   await automatic.click();
-  const limit=page.locator('#storage-limit_mib');
-  assert.equal(await limit.evaluate(n=>getComputedStyle(n).textAlign),'end');
-  await limit.fill('5120');await limit.press('Enter');
-  await page.waitForFunction(()=>!document.getElementById('storage-limit_mib').disabled);
-  assert.equal(snapshot.rules.default.limit_mib,5120);
-  await limit.fill('4096');await limit.press('Tab');
-  await page.waitForFunction(()=>!document.getElementById('storage-limit_mib').disabled);
-  assert.equal(snapshot.rules.default.limit_mib,4096);
+  async function setNumber(field,value,key='Tab'){
+   await field.fill(String(value));await field.press(key);
+   await page.waitForFunction(()=>!document.querySelector('.am-storage-rules :disabled'));
+  }
+  await setNumber(limit,5000,'Enter');
+  assert.deepEqual(snapshot.rules.default,{...initialPolicy,limit_mib:4768});
+  assert.equal(Number(await limit.inputValue()),shownMB(4768));
+  // The maximum rounds upward and the minimum rounds upward too. Accept both
+  // the exact and displayed bounds without changing an equivalent policy.
+  await setNumber(limit,shownMB(1048576));
+  assert.equal(snapshot.rules.default.limit_mib,1048576);
+  assert.equal(await limit.evaluate(n=>{
+   const style=getComputedStyle(n),ctx=document.createElement('canvas').getContext('2d');
+   ctx.font=style.font;
+   return ctx.measureText(n.value).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+16<=n.clientWidth;
+  }),true,'maximum quota fits alongside the number control');
+  const upperWrites=commands.length;
+  await setNumber(limit,megabytes(1048576));
+  assert.equal(Number(await limit.inputValue()),shownMB(1048576));
+  assert.equal(commands.length,upperWrites);
+  await setNumber(limit,megabytes(128));
+  assert.equal(snapshot.rules.default.limit_mib,128);
+  const lowerWrites=commands.length;
+  await setNumber(limit,shownMB(128));
+  assert.equal(commands.length,lowerWrites);
+  await setNumber(limit,megabytes(initialPolicy.limit_mib));
+  await setNumber(chat,megabytes(1));
+  assert.deepEqual(snapshot.rules.default,{...initialPolicy,chat_mib:1});
+  const writes=commands.length;
+  await setNumber(chat,1.05);
+  assert.equal(Number(await chat.inputValue()),shownMB(1));
+  assert.equal(commands.length,writes,'equivalent limits must not write policy');
+  await setNumber(chat,megabytes(initialPolicy.chat_mib));
+  assert.deepEqual(snapshot.rules.default,initialPolicy);
   assert.equal(await page.locator('#storage-details').getByRole('button',{name:'Сохранить',exact:true}).count(),0);
   await capture('storage-network');
   await device.click();
@@ -89,6 +129,19 @@ async function run(){
   await page.getByRole('button',{name:'Область настроек'}).click();
   await page.getByRole('option',{name:'Моя сеть',exact:true}).click();
   await table.waitFor();
+  await page.evaluate(()=>localStorage.setItem('messenger-lang','en'));
+  await page.reload();
+  await page.locator('#settings-open').click();
+  await page.locator('.am-settings-nav [data-tab=storage]').click();
+  await page.getByRole('spinbutton',{name:'Kotel limit, MB',exact:true}).waitFor();
+  assert.equal(await page.getByRole('spinbutton',{name:'Keep free, MB',exact:true}).inputValue(),String(shownMB(initialPolicy.reserve_mib)));
+  assert.equal(await page.getByRole('spinbutton',{name:'Gateway chat media limit, MB',exact:true}).inputValue(),String(shownMB(initialPolicy.chat_mib)));
+  assert.match(await device.locator('td').nth(1).innerText(),/ MB$/);
+  const englishChat=page.getByRole('spinbutton',{name:'Gateway chat media limit, MB',exact:true});
+  const beforeInvalid=commands.length;
+  await setNumber(englishChat,1,'Enter');
+  assert.equal(await englishChat.evaluate(n=>n.validity.rangeUnderflow),true);
+  assert.equal(commands.length,beforeInvalid,'out-of-range values must not write policy');
   assert.deepEqual(errors,[]);
   console.log('Network settings, selected gateway and confirmed remote cleanup passed.');
  }finally{await browser.close();}

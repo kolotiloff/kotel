@@ -4,8 +4,16 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
   const status=document.getElementById('storage-status'),refresh=document.getElementById('storage-refresh');
   const scope=document.getElementById('storage-scope');
   const language=document.documentElement.lang||'ru';
-  const unit=new Intl.NumberFormat(language,{maximumFractionDigits:1});
-  const size=n=>n>=1e9?unit.format(n/1e9)+' '+tr('ГБ'):unit.format(n/1e6)+' '+tr('МБ');
+  const size=window.formatMegabytes;
+  // Network policies use whole MiB, including policies saved by older clients.
+  const bytesPerMiB=1048576;
+  const megabytes=mib=>mib*bytesPerMiB/1e6;
+  const roundedMB=mb=>Number(mb.toFixed(2));
+  function displayNumber(input,key,value){
+    if(!key.endsWith('_mib')){input.value=value;return;}
+    const mb=megabytes(value),shown=roundedMB(mb);
+    input.value=shown;input.title=shown===mb?'':size(value*bytesPerMiB,true);
+  }
   let view,selected='',generation=0,pendingTimer,picker;
   let saving=Promise.resolve();
   async function selectScope(id){
@@ -85,8 +93,11 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     }
     function edit(control,key,value){
       const before=values()[key];
-      if(value===before)return;
-      const display=v=>{if(control.type==='number')control.value=v;else control.setAttribute('aria-checked',String(v));};
+      const display=v=>{
+        if(control.type==='number')displayNumber(control,key,v);
+        else control.setAttribute('aria-checked',String(v));
+      };
+      if(value===before){display(before);return;}
       const confirmed=risk(values(),{...values(),[key]:value});
       const apply=()=>{
         const run=async()=>{
@@ -110,12 +121,21 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       const control=toggle(rows,key,name,current[key]);
       control.onclick=()=>edit(control,key,control.getAttribute('aria-checked')!=='true');
     }
-    const fields=[['limit_mib',tr('Лимит Котла, МиБ'),128,1048576],['reserve_mib',tr('Оставлять свободно, МиБ'),128,1048576],['keep',tr('Защищать вложения последних задач'),1,10000]];
-    if(!local||id===view.host)fields.push(['chat_mib',tr('Лимит вложений общего чата, МиБ'),1,512]);
+    const fields=[['limit_mib',tr('Лимит Котла, MB'),128,1048576],['reserve_mib',tr('Оставлять свободно, MB'),128,1048576],['keep',tr('Защищать вложения последних задач'),1,10000]];
+    if(!local||id===view.host)fields.push(['chat_mib',tr('Лимит вложений общего чата, MB'),1,512]);
     for(const [key,name,min,max] of fields){
-      const input=el('input');input.type='number';input.inputMode='numeric';input.step=1;input.min=min;input.max=max;input.required=true;
-      input.id='storage-'+key;input.value=current[key];row(rows,name,input);
-      input.onchange=()=>{if(input.reportValidity())edit(input,key,input.valueAsNumber);};
+      const capacity=key.endsWith('_mib');
+      const input=el('input');input.type='number';input.required=true;
+      input.inputMode=capacity?'decimal':'numeric';input.step=capacity?'any':'1';
+      // Both an exact boundary and its displayed, rounded value can be entered.
+      input.min=capacity?Math.min(megabytes(min),roundedMB(megabytes(min))):min;
+      input.max=capacity?Math.max(megabytes(max),roundedMB(megabytes(max))):max;
+      input.id='storage-'+key;displayNumber(input,key,current[key]);row(rows,name,input);
+      input.onchange=()=>{
+        if(!input.reportValidity())return;
+        const value=input.valueAsNumber;
+        edit(input,key,capacity?Math.round(value*1e6/bytesPerMiB):value);
+      };
       input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.reportValidity())input.blur();}};
     }
     if(local){
@@ -167,7 +187,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       const stamp=el('time',measured.toLocaleString(language,{dateStyle:'short',timeStyle:'short'}),'am-small am-muted');
       stamp.dateTime=r.measured;stamp.title=measured.toLocaleString(language);head.append(stamp);
       const p=view.rules.overrides[d.id]||view.rules.default;
-      if(r.free<p.reserve_mib*1048576||r.total>p.limit_mib*1048576)summary.append(el('p',tr('Достигнут лимит хранения или резерв свободного места.'),'am-warn-text'));
+      if(r.free<p.reserve_mib*bytesPerMiB||r.total>p.limit_mib*bytesPerMiB)summary.append(el('p',tr('Достигнут лимит хранения или резерв свободного места.'),'am-warn-text'));
       for(const [label,n] of [[tr('Занято Котлом'),r.total],[tr('Свободно на диске'),r.free],[tr('Базы данных'),r.databases],[tr('Из них база шлюза'),r.gateway_bytes],[tr('Изображения задач в базах'),r.images],[tr('Изображения общего чата на шлюзе'),r.chat_bytes],[tr('Пакеты обновлений'),r.packages]]){
         if(label===tr('Изображения общего чата на шлюзе')&&d.id!==view.host)continue;
         const line=el('div',undefined,'am-card-head');line.append(el('span',label),el('span',size(n)));summary.append(line);

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 )
 
 // Feedback about the program itself (T-135): the owner writes what is wrong
@@ -61,7 +63,7 @@ func (s *Store) AddFeedback(author, project, text, version, imageType string, im
 			return "", fmt.Errorf("%w: the picture must be PNG, JPEG or WebP", ErrRejected)
 		}
 		if len(image) > MaxFeedbackImage {
-			return "", fmt.Errorf("%w: the picture is larger than %d MB", ErrRejected, MaxFeedbackImage>>20)
+			return "", fmt.Errorf("%w: the picture is larger than %s", ErrRejected, datasize.MB(MaxFeedbackImage))
 		}
 	} else {
 		imageType = ""

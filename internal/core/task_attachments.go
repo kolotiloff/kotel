@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 )
 
 const (
@@ -49,7 +51,7 @@ func normalizeTaskAttachments(input []TaskAttachment) ([]TaskAttachment, error) 
 			return nil, fmt.Errorf("%w: invalid attachment path %q", ErrRejected, file.Path)
 		}
 		if len(file.Data) > MaxTaskAttachmentBytes-total {
-			return nil, fmt.Errorf("%w: attachments exceed %d KiB", ErrRejected, MaxTaskAttachmentBytes>>10)
+			return nil, fmt.Errorf("%w: attachments exceed %s", ErrRejected, datasize.MB(MaxTaskAttachmentBytes))
 		}
 		total += len(file.Data)
 		if len(file.Data) == 0 {

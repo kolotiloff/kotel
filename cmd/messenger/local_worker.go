@@ -17,6 +17,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
@@ -165,7 +166,7 @@ func reportImages(folder string, paths []string) ([]core.TaskImageFile, error) {
 		}
 		v, err := supervisor.ReadTaskFileForProject(context.Background(), folder, folder, false, path, "preview")
 		if err != nil || v.Format != "image" {
-			return nil, fmt.Errorf("image %d must be a readable project image up to %d MB", i+1, core.MaxTaskImage>>20)
+			return nil, fmt.Errorf("image %d must be a readable project image up to %s", i+1, datasize.MB(core.MaxTaskImage))
 		}
 		out = append(out, core.TaskImageFile{Name: v.Name, Data: v.Data})
 	}

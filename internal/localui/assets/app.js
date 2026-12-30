@@ -5022,7 +5022,7 @@ window.kotelWindowReady=(async () => {
     ['png','image/png'],['jpg','image/jpeg'],['jpeg','image/jpeg'],
     ['webp','image/webp'],['gif','image/gif'],['avif','image/avif'],['bmp','image/bmp'],
   ]);
-  const composerAttachmentLimit=tr('Вложения превышают лимит: 112 КБ или 64 файла и папки');
+  const composerAttachmentLimit=tr('Вложения превышают лимит: {size} или 64 файла и папки').replace('{size}',formatMegabytes(composerAttachmentBytes));
   let draftAttachmentContext=0;
   function composerMessage(input){
     return [input.value.trim(),...(composerAttachments.get(input)||[]).map(item=>item.text)].filter(Boolean).join('\n\n');
@@ -5332,7 +5332,7 @@ window.kotelWindowReady=(async () => {
       reset();
       const input=dropTarget();
       if(context!==draftAttachmentContext||input?.id!=='task-draft-text'||!chat.contains(document.elementFromPoint(x,y)))return;
-      const error=result.error==='limit'?tr('Вложения превышают лимит: 112 КБ или 64 файла и папки'):
+      const error=result.error==='limit'?composerAttachmentLimit:
         result.error?tr('Не удалось прочитать выбранные вложения'):addComposerReferences(input,result.groups||[]);
       report(input,error);
     };
@@ -5381,7 +5381,7 @@ window.kotelWindowReady=(async () => {
     });
     if(!sources.length)sources.push(...[...data.files].map(file=>({file})));
     let remaining=composerAttachmentBytes,count=0;
-    const limit=()=>Error(tr('Вложения превышают лимит: 112 КБ или 64 файла и папки'));
+    const limit=()=>Error(composerAttachmentLimit);
     const encode=async(file,path)=>{
       if(file.size>remaining)throw limit();
       const bytes=new Uint8Array(await file.arrayBuffer());
@@ -11028,7 +11028,9 @@ window.kotelWindowReady=(async () => {
       const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
       const data=c.toDataURL('image/jpeg',0.85);
       fbImage={type:'image/jpeg',data:data.slice(data.indexOf(',')+1)};
-      $('fb-thumb').src=data;$('fb-shot-info').textContent=tr('Снимок ')+img.width+'×'+img.height+', '+Math.round(fbImage.data.length*3/4/1024)+tr(' КБ');
+      const encoded=fbImage.data;
+      const bytes=encoded.length*3/4-(encoded.endsWith('==')?2:encoded.endsWith('=')?1:0);
+      $('fb-thumb').src=data;$('fb-shot-info').textContent=tr('Снимок ')+img.width+'×'+img.height+', '+formatMegabytes(bytes);
       $('fb-shot-empty').hidden=true;$('fb-shot-full').hidden=false;$('fb-status').textContent='';
     };
     img.onerror=()=>{URL.revokeObjectURL(url);inlineNotice($('fb-status'),tr('Картинку не удалось открыть.'),'bad');};
@@ -12734,14 +12736,7 @@ window.kotelWindowReady=(async () => {
       if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('task-draft').requestSubmit();}
     });
   }
-  const voiceMB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'megabyte',maximumFractionDigits:0});
-  const voiceGB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'gigabyte',maximumFractionDigits:2});
-  const downloadKB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'kilobyte',maximumFractionDigits:0});
-  const downloadedMB=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
   const voicePercent=new Intl.NumberFormat(amLocale,{style:'percent'});
-  function voiceSize(bytes){
-    return bytes>=1e9?voiceGB.format(bytes/1e9):voiceMB.format(bytes/1e6);
-  }
   function downloadNote(node,active,received,total,label,rest,phase='downloading'){
     const phases={preparing:tr('Подготовка…'),verifying:tr('Проверка файлов…'),extracting:tr('Распаковка…'),
       installing:tr('Установка…'),publishing:tr('Установка…'),cancelling:tr('Отмена загрузки…')};
@@ -12749,13 +12744,11 @@ window.kotelWindowReady=(async () => {
     let caption=rest;
     if(active){
       const bytes=Math.min(total>0?total:Infinity,Math.max(0,received||0));
-      const small=total>0&&total<1e6;
-      const unit=small?1e3:1e6;
       const percent=total>0?Math.floor(100*bytes/total):0;
       caption=total>0?tr('Загрузка, {downloaded} из {total} ({percent})')
-        .replace('{downloaded}',downloadedMB.format(bytes/unit)).replace('{total}',(small?downloadKB:voiceMB).format(total/unit))
+        .replace('{downloaded}',formatMegabyteNumber(bytes)).replace('{total}',formatMegabytes(total))
         .replace('{percent}',voicePercent.format(percent/100))
-        :bytes?tr('Загрузка, {size}…').replace('{size}',bytes<1e6?downloadKB.format(bytes/1e3):voiceSize(bytes)):tr('Загрузка…');
+        :bytes?tr('Загрузка, {size}…').replace('{size}',formatMegabytes(bytes)):tr('Загрузка…');
       if(phase==='node')caption='Node.js + npm — '+caption;
       node.setAttribute('role','progressbar');
       node.setAttribute('aria-label',label);
@@ -12841,7 +12834,7 @@ window.kotelWindowReady=(async () => {
         const installed=model.state==='installed';
         const downloading=model.state==='downloading';
         const installing=model.state==='installing';
-        item.size.textContent=voiceSize(model.size);
+        item.size.textContent=formatMegabytes(model.size);
         const description=descriptions[model.description];
         const heading=description?model.name+' — '+description:model.name;
         if(item.title.dataset.tooltip!==heading){
@@ -13485,7 +13478,7 @@ window.kotelWindowReady=(async () => {
           title.dataset.tooltip=heading;
         }
         const bytes=voice.package_size||voice.size;
-        size.textContent=bytes?voiceSize(bytes):'';
+        size.textContent=bytes?formatMegabytes(bytes):'';
         downloadNote(note,voice.downloading,voice.transferred,voice.size,tr('Загрузка голоса')+' '+voice.name,
           voice.installed?tr('Загружено'):tr('Не загружено'),voice.download_phase);
         if(button.dataset.action==='cancel'&&!voice.downloading&&(voice.installed||payload.download_error)){

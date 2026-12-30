@@ -1,5 +1,7 @@
 # Work log
 
+**T-601.** Network and device storage, picker limits, downloads, speech models, chat, file activity and benchmark sizes now use decimal MB. The existing RU/EN storage test covers old policy round trips, equivalent edits and the smallest allowed chat limit.
+
 **T-600.** Reproduced 391 px of unused space in a 638 px transcript when following a notification in 1.0.60. WebKit and Chromium now load past a folded older page, stop once the viewport is full and keep the latest outcome visible after its images load.
 
 **T-585.** The [whole-task comparison](reports/2026-12-29-t585-combined-task.md) covered all four changes and both the coordinator and workers. Fresh input fell by 9.4% with one worker and 19.6% with six. Both builds delivered all fourteen expected reports across the two workloads.

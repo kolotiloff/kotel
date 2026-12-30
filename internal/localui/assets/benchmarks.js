@@ -641,10 +641,11 @@
       // Earlier runs used one note for both structure and call count.
       if (note === 'invalid answer') return tr('Неверный формат ответа или количество вызовов');
     }
+    if (note === 'result file too large') return tr('Файл ответа больше {size}').replace('{size}', window.formatMegabytes(256 * 1024));
     const counts = /^(\d+\/\d+) checks$/.exec(note);
     if (counts) return tr('Пройдено проверок') + ' ' + counts[1];
     return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
-      'result file too large':'Файл ответа больше 256 КиБ', 'result file not regular':'Ожидался обычный файл ответа',
+      'result file not regular':'Ожидался обычный файл ответа',
       'result file not UTF-8':'Файл ответа не в UTF-8', 'result file unreadable':'Не удалось прочитать файл ответа',
       'chat reply without result file':'Агент ответил в чате, но не создал файл answer.json',
       'timeout during model stream without result file':'К концу задания ответ модели пришёл не полностью. Файл answer.json не найден',
@@ -1664,8 +1665,7 @@
             });
           } else {
             if (!item.installed) {
-              const size = (item.size / 1e6).toLocaleString(window.amLocale, {maximumFractionDigits:1});
-              note.textContent += ', ' + size + (english() ? ' MB' : ' МБ');
+              note.textContent += ', ' + window.formatMegabytes(item.size);
             }
             if (item.key === 'hle' || !item.installed) {
               const gear = el('button', 'am-icon-btn am-card-icon');

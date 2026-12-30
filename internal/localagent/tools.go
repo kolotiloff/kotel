@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
@@ -215,7 +216,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "report",
 					Description: reportDescription,
-					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Only the most relevant project-relative paths. Omit this optional list for large changes."},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach PNG, JPEG, GIF or WebP here using project-relative paths, up to 5 MB each. No separate shell command is needed."}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
+					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Only the most relevant project-relative paths. Omit this optional list for large changes."},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach PNG, JPEG, GIF or WebP here using project-relative paths, up to %s each. No separate shell command is needed."}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath, datasize.MB(reportfields.MaxImageBytes))),
 				},
 			},
 			ToolDef{
@@ -252,7 +253,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 			Type: "function",
 			Function: ToolFunctionDef{
 				Name:        "grep",
-				Description: "Search project text files for a regex. Use path and include to narrow large searches. Choose literal for exact text. Skips generated directories, binary files and files over 2 MiB.",
+				Description: "Search project text files for a regex. Use path and include to narrow large searches. Choose literal for exact text. Skips generated directories, binary files and files over " + datasize.MB(maxGrepFileBytes) + ".",
 				Parameters:  json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string","description":"Regex or literal search pattern"},"path":{"type":"string","description":"Optional relative subdirectory or file"},"include":{"type":"string","description":"Optional filename glob, e.g. *.cs"},"literal":{"type":"boolean","description":"Treat pattern as literal text"},"max_matches":{"type":"integer","description":"Maximum matching lines to return"}},"required":["pattern"],"additionalProperties":false}`),
 			},
 		},

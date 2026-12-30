@@ -1,5 +1,7 @@
 # Kotel roadmap
 
+- [x] **T-601** Use the same decimal megabytes in all size displays, including storage settings for existing networks.
+
 - [x] **T-600** Display available task history when opening its outcome from a notification. Checked on short and long archives.
 
 - [x] **T-599** Preserve task sidebar scroll and tooltip position through refreshes and task selection. Checked in WebKit and Chromium.

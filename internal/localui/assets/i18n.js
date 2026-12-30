@@ -31,8 +31,8 @@ window.kotelSettingsReady=(async()=>{
   'Правила сети':'Network policy',
   'Правила компьютера':'Computer policy',
   'Автоочистка при нехватке места':'Clean automatically under storage pressure',
-  'Лимит Котла, МиБ':'Kotel limit, MiB',
-  'Оставлять свободно, МиБ':'Keep free, MiB',
+  'Лимит Котла, MB':'Kotel limit, MB',
+  'Оставлять свободно, MB':'Keep free, MB',
   'Сохранять последние завершённые задачи':'Keep recent completed tasks',
   'Использовать правила сети':'Use network policy',
   'Очистить кэш':'Clear cache',
@@ -55,7 +55,7 @@ window.kotelSettingsReady=(async()=>{
   'Разрешить удалять старые изображения задач':'Allow deleting older task images',
   'Изменить автоочистку?':'Change automatic cleanup?',
   'При достижении лимита старые изображения будут удалены, в том числе единственные копии. Тексты отчётов сохранятся.':'When the limit is reached, old images will be deleted, including originals. Report text will be kept.',
-  'Лимит вложений общего чата, МиБ':'Gateway chat media limit, MiB',
+  'Лимит вложений общего чата, MB':'Gateway chat media limit, MB',
   'Очистить вложения общего чата':'Clear shared chat images',
   'Прочитанные старые изображения исчезнут из общего чата у команды. Сообщения сохранятся.':'Old read images will be removed from team chat. Message text will be kept.',
   'Изображения общего чата на шлюзе':'Chat images on the gateway',
@@ -147,7 +147,7 @@ window.kotelSettingsReady=(async()=>{
   'Ответить':'Reply',
   'Прикрепить картинки':'Attach pictures',
   'До четырёх картинок в сообщении':'Up to four pictures per message',
-  'Выберите PNG, JPEG или WebP до 16 МБ и 32 мегапикселей':'Choose PNG, JPEG or WebP up to 16 MB and 32 megapixels',
+  'Выберите PNG, JPEG или WebP до {size} и 32 мегапикселей':'Choose PNG, JPEG or WebP up to {size} and 32 megapixels',
   'Загрузить картинки':'Load pictures',
   'В чате закончилось место для картинок':'Chat picture storage is full',
   'Сеть «{name}»':'Network “{name}”',
@@ -179,7 +179,7 @@ window.kotelSettingsReady=(async()=>{
   'Здесь пока нет сообщений':'No messages yet',
   'Не отправлено. Проверьте участников.':'Not sent. Review participants.',
   'Убрать':'Dismiss',
-  'Сообщение превышает 4096 байт':'Message exceeds 4096 bytes',
+  'Сообщение превышает {size}':'Message exceeds {size}',
   'Скопировать и включить API-ключ OpenAI?':'Copy and enable the OpenAI API key?',
   'Получатель':'Destination',
   'Ключ останется на этом компьютере и сохранится у получателя. Новые задачи Codex на нём будут оплачиваться через этот ключ, даже когда вы не в сети.':'The key will stay here and be saved on the destination computer. New Codex tasks there will use this key for billing even when you are offline.',
@@ -320,8 +320,6 @@ window.kotelSettingsReady=(async()=>{
   'Скачивание':'Downloading',
   'Скачать':'Download',
   'Установлен':'Installed',
-  'ГБ':'GB',
-  'МБ':'MB',
   'Не удалось озвучить сообщение':'Could not read the message aloud',
   'Проверить уведомление':'Test notification',
   'Проверка уведомлений':'Notification test',
@@ -423,7 +421,7 @@ window.kotelSettingsReady=(async()=>{
   'Добавить файл…':'Add file…',
   'Добавить папку…':'Add folder…',
   'Убрать вложение {name}':'Remove attachment {name}',
-  'Вложения превышают лимит: 112 КБ или 64 файла и папки':'Attachments exceed 112 KB or 64 files and folders',
+  'Вложения превышают лимит: {size} или 64 файла и папки':'Attachments exceed {size} or 64 files and folders',
   'Вложения с таким именем уже добавлены':'An attachment with that name is already included',
   'Не удалось прочитать выбранные вложения':'Could not read the selected attachments',
   'Обновить лимиты учётной записи Codex':'Refresh Codex account limits',
@@ -974,7 +972,6 @@ window.kotelSettingsReady=(async()=>{
   'Выгрузить все отзывы':'Export all remarks',
   'Нужна картинка PNG, JPEG или WebP.':'A PNG, JPEG or WebP picture is needed.',
   'Снимок ':'Screenshot ',
-  ' КБ':' KB',
   'Картинку не удалось открыть.':'The picture could not be opened.',
   'Напишите, что не так, или приложите снимок.':'Write what is wrong, or attach a screenshot.',
   'Отзыв сохранён. Спасибо!':'Remark saved. Thank you!',
@@ -1641,7 +1638,6 @@ window.kotelSettingsReady=(async()=>{
   'Код выхода — {n}':'Exit code — {n}',
   'Изменяет файл':'Editing file',
   'Изменил файл':'Edited file',
-  'байт':'bytes',
   'Истекло время поиска':'Search timed out',
   'Запрос к запущенной команде':'Request to a running command',
   'Истекло время выполнения команды ({n} с)':'Command timed out ({n} s)',
@@ -2245,7 +2241,7 @@ window.kotelSettingsReady=(async()=>{
   'Неверный формат ответа':'Invalid answer format',
   'Агент ответил в чате, но не создал файл answer.json':'The agent replied in chat but did not create answer.json',
   'Файл ответа не найден':'Answer file not found',
-  'Файл ответа больше 256 КиБ':'Answer file exceeds 256 KiB',
+  'Файл ответа больше {size}':'Answer file exceeds {size}',
   'Ожидался обычный файл ответа':'Expected a regular answer file',
   'Файл ответа не в UTF-8':'Answer file is not UTF-8',
   'Не удалось прочитать файл ответа':'Could not read the answer file',
@@ -2269,6 +2265,10 @@ window.kotelSettingsReady=(async()=>{
   // Read a sample in the voice language, even when the interface uses another one.
   window.amSpeechSamples={ru:'Так звучит этот голос.',en:'This is a sample of this voice.'};
   window.amLocale=lang==='en'?'en-US':'ru-RU';
+  const mbNumber=new Intl.NumberFormat(window.amLocale,{maximumFractionDigits:2});
+  const mbExact=new Intl.NumberFormat(window.amLocale,{maximumFractionDigits:6});
+  window.formatMegabyteNumber=(bytes,exact=false)=>(exact||bytes<1e6?mbExact:mbNumber).format(bytes/1e6);
+  window.formatMegabytes=(bytes,exact=false)=>window.formatMegabyteNumber(bytes,exact)+' MB';
   window.tr=(s,context)=>{const key=context?context+'|'+s:s;return lang==='en'&&Object.hasOwn(EN,key)?EN[key]:s;};
   document.documentElement.lang=lang;
   if(lang!=='en')return;

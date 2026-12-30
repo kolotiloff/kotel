@@ -383,14 +383,15 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   function identity(){return {scope:view?.scope,self:view?.self};}
   // Re-encode a bounded copy. No paths, original names or camera metadata travel.
   const formats=['image/png','image/jpeg','image/webp'];
-  const pictureError=tr('Выберите PNG, JPEG или WebP до 16 МБ и 32 мегапикселей');
+  const maxPictureBytes=16*1024*1024;
+  const pictureError=tr('Выберите PNG, JPEG или WebP до {size} и 32 мегапикселей').replace('{size}',formatMegabytes(maxPictureBytes,true));
   let pictures=[],preparation=null;
   function pictureBlob(p){
     if(!formats.includes(p.mimeType))throw Error(pictureError);
     return new Blob([Uint8Array.from(atob(p.data),c=>c.charCodeAt(0))],{type:p.mimeType});
   }
   async function preparePicture(file,budget){
-    if(!formats.includes(file.type)||file.size>16*1024*1024)throw Error(pictureError);
+    if(!formats.includes(file.type)||file.size>maxPictureBytes)throw Error(pictureError);
     const img=new Image(),url=URL.createObjectURL(file);
     try{img.src=url;await img.decode();}
     finally{URL.revokeObjectURL(url);}
@@ -1473,7 +1474,8 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     if(dictating){finishDictation(input);return;}
     const r=current(),text=input.value.trim();
     if(!r||(!text&&!pictures.length)||busy||preparation||unresolved()||(mention&&!r.people.includes(mention)))return;
-    if(new TextEncoder().encode(text).length>4096){message(tr('Сообщение превышает 4096 байт'));return;}
+    const maxMessageBytes=4096;
+    if(new TextEncoder().encode(text).length>maxMessageBytes){message(tr('Сообщение превышает {size}').replace('{size}',formatMegabytes(maxMessageBytes)));return;}
     if(view.local&&!r.bound)return;
     if(drafts.get(room)?.audience!==r.audience){
       if(!view.local)showMembers(true);

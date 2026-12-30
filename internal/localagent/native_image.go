@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
+
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 )
 
 const (
@@ -83,7 +85,7 @@ func readNativeFile(target string) ([]byte, *NativeImage, error) {
 	return nil, im, err
 }
 
-var errNativeImageSize = errors.New("image exceeds 16 MiB. Use a smaller copy")
+var errNativeImageSize = errors.New("image exceeds " + datasize.MB(nativeImageSource) + ". Use a smaller copy")
 
 func nativePreview(data []byte) (*NativeImage, error) {
 	if len(data) > nativeImageSource {
@@ -132,5 +134,5 @@ func nativePreview(data []byte) (*NativeImage, error) {
 			return &NativeImage{MIME: "image/jpeg", Data: buf.Bytes()}, nil
 		}
 	}
-	return nil, errors.New("cannot fit image preview in 1 MiB")
+	return nil, errors.New("cannot fit image preview in " + datasize.MB(nativeImageBytes))
 }

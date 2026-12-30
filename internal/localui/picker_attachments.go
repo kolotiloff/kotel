@@ -6,10 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/google/safeopen"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 )
+
+var errPickedAttachmentSize = errors.New("Вложения занимают больше " + strings.ReplaceAll(datasize.MB(core.MaxTaskAttachmentBytes), ".", ",") + ".")
 
 // readPickedAttachments reads only what the owner selected in the OS dialog.
 func readPickedAttachments(selected string) ([]core.TaskAttachment, error) {
@@ -37,7 +41,7 @@ func readPickedAttachments(selected string) ([]core.TaskAttachment, error) {
 				return errors.New("Вложения должны быть обычными файлами или папками без символических ссылок.")
 			}
 			if info.Size() > int64(remaining) {
-				return errors.New("Вложения занимают больше 112 КБ.")
+				return errPickedAttachmentSize
 			}
 			item.Data, err = readPickedFile(readRoot, rel, remaining)
 			if err != nil {
@@ -66,7 +70,7 @@ func readPickedFile(root, name string, limit int) ([]byte, error) {
 	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if len(data) > limit {
-		return nil, errors.New("Вложения занимают больше 112 КБ.")
+		return nil, errPickedAttachmentSize
 	}
 	return data, err
 }

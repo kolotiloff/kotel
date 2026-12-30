@@ -15,6 +15,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 	"github.com/kolotiloff/agent-messenger/internal/tasknotes"
 )
@@ -31,7 +32,7 @@ const taskInstructions = "Kotel worker tools for this task only. Call read_task 
 
 func taskTools() []map[string]any {
 	images := map[string]any{"type": "array", "maxItems": core.MaxTaskImages, "items": map[string]any{"type": "string", "maxLength": 300},
-		"description": "optional paths of pictures to show (PNG, JPEG, GIF or WebP, up to 5 MB each), such as a screenshot; relative paths are in the project folder"}
+		"description": "optional paths of pictures to show (PNG, JPEG, GIF or WebP, up to " + datasize.MB(core.MaxTaskImage) + " each), such as a screenshot; relative paths are in the project folder"}
 	text := func(desc string) map[string]any {
 		return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"text"},
 			"properties": map[string]any{"text": map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxDispositionText, "description": desc}, "images": images}}
@@ -376,7 +377,7 @@ func taskImageArgs(store *core.Store, run string, args map[string]any) ([]core.T
 			return nil, fmt.Errorf("picture %s: %v", path, err)
 		}
 		if !info.Mode().IsRegular() || info.Size() > core.MaxTaskImage {
-			return nil, fmt.Errorf("picture %s must be a file of at most %d MB", path, core.MaxTaskImage>>20)
+			return nil, fmt.Errorf("picture %s must be a file of at most %s", path, datasize.MB(core.MaxTaskImage))
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {

@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/datasize"
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
 // T-175: a worker's pictures (a screenshot of the scene, a chart) reach the
@@ -19,7 +22,7 @@ const (
 	// MaxTaskImages is how many pictures one report or question may carry.
 	MaxTaskImages = 4
 	// MaxTaskImage is the largest picture accepted, in bytes.
-	MaxTaskImage = 5 << 20
+	MaxTaskImage = reportfields.MaxImageBytes
 )
 
 // TaskImageTypes are the picture types accepted, by detected content type.
@@ -64,7 +67,7 @@ func checkTaskImages(images []TaskImageFile) ([]string, error) {
 	types := make([]string, len(images))
 	for i, img := range images {
 		if len(img.Data) == 0 || len(img.Data) > MaxTaskImage {
-			return nil, fmt.Errorf("%w: picture %s must be 1 byte to %d MB", ErrRejected, img.Name, MaxTaskImage>>20)
+			return nil, fmt.Errorf("%w: picture %s must be nonempty and at most %s", ErrRejected, img.Name, datasize.MB(MaxTaskImage))
 		}
 		kind := http.DetectContentType(img.Data)
 		if !TaskImageTypes[kind] {

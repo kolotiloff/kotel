@@ -627,7 +627,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await remove.waitFor();
       const status=content(first).locator('#answer-status');
       const send=content(first).locator('#answer-send');
-      assert.match(await status.textContent(),/112 КБ или 64/);
+      assert.match(await status.textContent(),/0,114688 MB или 64/);
       assert.equal(await send.isEnabled(),false);
       await remove.click();
       assert.equal(await send.isEnabled(),true);
