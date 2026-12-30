@@ -110,6 +110,8 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
 
+**T-597 · Worker chat follow-up.** Completed compact receipts and conditional rosters in the worker tool. A two-profile gateway outage, coordinator takeover and directed messages passed the isolated checks. Six warm empty inboxes used 684 bytes; six acknowledgements used 222 bytes. Continue the provider comparison when live trials resume.
+
 ## Priority 1: Speed up automated checks
 
 The owner moved the full test speedup ahead of the release. Use hosted job execution times rather than time waiting for a runner.

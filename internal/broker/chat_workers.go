@@ -1,6 +1,34 @@
 package broker
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
+
+// An older gateway ignores the marker and returns its full worker response.
+const WorkerRosterOp = "worker-roster-v1:"
+
+// People is sorted by chatAudience. Read cursors and heartbeats do not
+// change the roster. A replacement coordinator retains the public seat ID.
+func workerRosterVersion(q ChatRequest, parent, room chatGroup, people []ChatPerson) string {
+	type member struct {
+		ChatPerson
+		Device, Binding string
+		Since           int64
+	}
+	list := make([]member, 0, len(people))
+	for _, p := range people {
+		id := p.ID
+		m := member{ChatPerson: p, Since: room.Seats[id].Since}
+		if person, ok := strings.CutPrefix(id, "c:"); ok {
+			agent := parent.Seats[person].Agent
+			m.Device, m.Binding = agent.Device, agent.Verifier
+		}
+		list = append(list, m)
+	}
+	data, _ := json.Marshal([]any{q.Scope, q.Room, q.Target, q.Link, list})
+	return hash(string(data))
+}
 
 type workerChatSeat struct {
 	Device, Source, Name string

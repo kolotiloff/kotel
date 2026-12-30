@@ -35,11 +35,16 @@ def check_chat():
     names = [entry['name'] for entry in rpc('tools/list')['tools']]
     assert 'project_chat' in names, 'project_chat missing from native MCP tools/list: ' + ', '.join(names)
     inbox = json.loads(tool('project_chat', action='inbox'))
+    assert inbox['people'] and 'roster_version' not in inbox, inbox
+    repeated = json.loads(tool('project_chat', action='inbox'))
+    assert 'people' not in repeated and repeated['messages'] == inbox['messages'], repeated
     message, = inbox['messages']
     assert message['text'] == 'Coordinator fixture message', inbox
     reply = json.loads(tool('project_chat', action='send', text='Paired worker reply',
                             op_id='paired-fixture-reply', reply_to=message['seq']))
     assert reply['recorded'], reply
+    receipt = json.loads(tool('project_chat', action='read', through=message['seq']))
+    assert receipt == dict(through=message['seq'], unread=0, more=False), receipt
 
 try:
     check_chat()

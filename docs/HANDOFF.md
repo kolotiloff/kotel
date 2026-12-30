@@ -8,6 +8,8 @@
 
 **T-594** · Settings → Storage shows dated measurements for each paired computer and the gateway. Network defaults and per-device overrides persist on the gateway. Remote cleanup rechecks the preview on the selected device. Include this with T-586–593 in the next signed release.
 
+**T-597** · Worker chat acknowledgements and roster updates are implemented on `feat/t-597-worker-chat-receipts`. The two-profile test covered takeover, addressed messages and a 48-second disconnect. The native CLI fixture also checked the actual tool responses. Include in the next functional release.
+
 **T-593** · Task rows and task/file tabs open on click. Sort handles use grab and switch to grabbing during an actual drag.
 
 **T-592** · Verified package retention for successful and failed publication. Existing archives are swept when the next package replaces the current one.

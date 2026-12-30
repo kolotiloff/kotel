@@ -3091,3 +3091,7 @@ Every member measures its own disk. The gateway holds the shared policy, optiona
 ## D-698 · 2026-12-29 · Show the notification dismissal deadline (T-595)
 
 Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Fill a straight two-pixel strip at the bottom until dismissal. The rounded card clips its ends. Pause dismissal for pointer hover and keyboard focus. Show the strip only for notices that have a deadline.
+
+## D-700 · 2026-12-29 · Worker chat acknowledgement and roster reuse (T-597)
+
+A read confirms the durable cursor and remaining unread count. Inbox and history deliver the roster to each fresh tool session and refresh it when its version changes. Versioning covers room, worker, project route, membership boundaries, visible names and coordinator bindings. Failed requests clear the session version. Previous gateways can return full results. See [Project workers](TEAM_CHAT.md#project-workers).

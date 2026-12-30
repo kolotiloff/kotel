@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -42,7 +44,8 @@ func TestProjectWorkerChat(t *testing.T) {
 		return view
 	}
 	host.server.SetPersonalChatHandler(host.store.LocalCoordinatorChat)
-	check(host.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	port := freeLocalPort(t)
+	check(host.server.Enable(broker.ScopeLocal, port))
 	invite, err := host.server.Invite(host.server.Status().Host.Addresses[0])
 	check(err)
 	check(remote.server.Connect(ctx, invite.Code, "Remote"))
@@ -238,4 +241,93 @@ func TestProjectWorkerChat(t *testing.T) {
 			t.Fatal("worker request escaped its assignment", err)
 		}
 	}
+	t.Run("conditional roster and confirmed reads across reconnect", func(t *testing.T) {
+		var client adapters.ProjectChatSession
+		remoteCall := func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+			v, err := remote.WorkerConversation(ctx, second.ID, second.Receipt, args)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(v)
+		}
+		call := func(args any) map[string]json.RawMessage {
+			t.Helper()
+			raw, err := client.Call(ctx, encode(args), remoteCall)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result map[string]json.RawMessage
+			if err = json.Unmarshal(raw, &result); err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		if call(inbox)["people"] == nil || call(inbox)["people"] != nil ||
+			call(map[string]any{"action": "history", "include_people": true})["people"] == nil {
+			t.Fatal("expected initial and explicitly refreshed rosters only")
+		}
+		_, _, err := host.store.ClaimCoordinator("Game", "replacement", platform.Observation{})
+		check(err)
+		replacement := func(q core.CoordinationRequest) {
+			t.Helper()
+			_, err := host.ProjectConversation(ctx, "Game", "replacement", encode(q))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		replacement(core.CoordinationRequest{Action: "inbox"})
+		if _, err := host.ProjectConversation(ctx, "Game", "coordinator", encode(core.CoordinationRequest{Action: "workers_inbox", Room: "workers"})); err == nil {
+			t.Fatal("previous coordinator retained room access")
+		}
+		if call(inbox)["people"] == nil || call(inbox)["people"] != nil {
+			t.Fatal("replacement with the same public seat must refresh the roster once")
+		}
+		currentRoom := admin(history).Rooms[1].Workers
+		sendToRemote := func(op string) {
+			replacement(core.CoordinationRequest{Action: "workers_send_directed", Room: "workers", Audience: currentRoom.Audience, Op: op, Text: op, Mention: secondID})
+		}
+		sendToRemote("before-disconnect")
+		var pending []broker.ChatPost
+		result := call(inbox)
+		check(json.Unmarshal(result["messages"], &pending))
+		if len(pending) == 0 || pending[len(pending)-1].Text != "before-disconnect" || pending[len(pending)-1].Mention != secondID || result["people"] != nil {
+			t.Fatal("directed post missing from conditional inbox")
+		}
+		seq := pending[len(pending)-1].Seq
+		sendToRemote("after-first-cursor")
+		read := core.CoordinationRequest{Action: "read", Read: seq}
+		check(host.server.Disable())
+		if _, err := client.Call(ctx, encode(read), remoteCall); err == nil {
+			t.Fatal("gateway outage acknowledged a read")
+		}
+		check(host.server.Enable(broker.ScopeLocal, port))
+		result = call(inbox)
+		check(json.Unmarshal(result["messages"], &pending))
+		if len(pending) < 2 || pending[len(pending)-2].Seq != seq || result["people"] == nil {
+			t.Fatal("offline read advanced the cursor or lost the roster")
+		}
+		ack := call(read)
+		if len(ack) != 3 || string(ack["unread"]) != "1" || string(ack["more"]) != "true" || string(ack["through"]) != string(encode(seq)) {
+			t.Fatal("incomplete receipt", ack)
+		}
+		if !reflect.DeepEqual(call(read), ack) {
+			t.Fatal("replayed receipt changed the cursor")
+		}
+		result = call(inbox)
+		check(json.Unmarshal(result["messages"], &pending))
+		if result["people"] != nil || len(pending) != 1 || pending[0].Text != "after-first-cursor" || pending[0].Mention != secondID {
+			t.Fatal("remaining mention was lost or replayed")
+		}
+		for _, p := range worker(host, first, inbox).(map[string]any)["messages"].([]broker.ChatPost) {
+			if p.Seq == seq || p.Seq == pending[0].Seq {
+				t.Fatal("mention woke an unrelated worker")
+			}
+		}
+		read.Read = pending[0].Seq
+		ack = call(read)
+		if len(ack) != 3 || string(ack["unread"]) != "0" || string(ack["more"]) != "false" {
+			t.Fatal("room not drained", ack)
+		}
+	})
+
 }
