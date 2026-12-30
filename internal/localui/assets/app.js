@@ -2720,10 +2720,13 @@ window.kotelWindowReady=(async () => {
     const running=active.filter(t=>t.state==='running'),waiting=active.filter(t=>t.state!=='running');
     return {running,waiting,counts:{running:running.length,waiting_owner:waiting.length}};
   }
+  function compactModelName(model){
+    return modelName(model).replace(/ Medium$/,' Med');
+  }
   function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
     const model=task.openai_api?effectiveTaskModel(task):task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
-    return model?modelName(model).replace(/ Medium$/,' Med'):'';
+    return model?compactModelName(model):'';
   }
   function parallelAgentLine(computer,provider,state,running,waiting,name){
     const agent=shortNames[provider]||provider;
@@ -12440,7 +12443,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)teamChat=window.initTeamChat?.({modelName,
+    if(!paneHost)teamChat=window.initTeamChat?.({compactModelName,
       taskSidebarPreview,narrowSidebar,openTaskNotification,
       syncDictation:input=>composerDictation?.sync(input),
       finishDictation:input=>composerDictation?.finishFor(input),

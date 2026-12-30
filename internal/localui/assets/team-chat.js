@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTaskNotification,syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({compactModelName,taskSidebarPreview,narrowSidebar,openTaskNotification,syncDictation,finishDictation,activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -1090,16 +1090,30 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
     const p=view.people.find(v=>v.id===id);
     return p?p.name+(view.people.some(v=>v.id!==id&&v.name===p.name)?' ('+id.slice(0,6)+')':''):'';
   }
-  function workerName(id,r,fallback='',includeRole=true){
+  function workerIdentity(id,r,fallback,includeRole){
     const raw=view.people.find(p=>p.id===id)?.name||fallback;
     const name=raw.replace(/ #[\da-f]{6}(?= |$)/iu,'');
     const info=r?.presence?.[id];
     const label=name.replace(/^(?:Воркер|Worker) /u,'');
-    if(!info?.computer&&!info?.model)return includeRole?name:label;
+    if(!info?.computer&&!info?.model)return [includeRole?name:label];
     const provider=label.replace(/ на .*| \(«.*»\)$/u,'');
-    const model=info.model?modelName(info.model):'';
-    const agent=model.toLowerCase().startsWith(provider.toLowerCase())?model:[provider,model].filter(Boolean).join(' ');
-    return [info.computer,agent].filter(Boolean).join(', ');
+    const model=info.model?compactModelName(info.model):'';
+    const base=[info.computer,provider].filter(Boolean).join(', ');
+    if(!model||model===provider)return [base];
+    if(!provider)return [[info.computer,model].filter(Boolean).join(', ')];
+    const suffix=model.toLowerCase().startsWith(provider.toLowerCase()+' ')?model.slice(provider.length+1):model;
+    return [base,suffix];
+  }
+  function workerName(id,r,fallback='',includeRole=true){
+    return workerIdentity(id,r,fallback,includeRole).join(' ');
+  }
+  function fitWorkerLabel(node,id,r,fallback=''){
+    const [base,model]=workerIdentity(id,r,fallback,false);
+    // Keep any task title or ordinal that distinguishes otherwise identical senders.
+    if(!model||node.textContent!==base+' '+model)return;
+    const line=el('span',undefined,'am-team-worker-label');
+    line.append(el('span',base),el('span',' '+model));
+    node.replaceChildren(line);
   }
   const agentSignature=r=>r?.people?.map(id=>[r.presence?.[id]?.computer,r.presence?.[id]?.model]);
   function projectTitle(r){
@@ -1177,18 +1191,45 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       else markRead();
     }
   }
-  // Use the project initial for coordinators. Hash the rest of the name
-  // as well so people sharing an initial can have different colors.
-  function participantColor(node,id,name){
-    const r=current();
+  function participantIdentity(r,id,name){
     if(id.startsWith('c:')){
       name=(r?.id===teamBoard?view.people.find(p=>p.id===id)?.project:projectTitle(r))||name;
     }else if(id.startsWith('w:'))name=workerName(id,r,name,false);
     const label=(name||'').trim().normalize();
     let hash=0;
     for(const c of label.toLowerCase())hash=(Math.imul(hash,31)+c.codePointAt(0))>>>0;
-    node.dataset.tone=hash%8;
-    return Array.from(label)[0]?.toUpperCase()||'?';
+    return {tone:hash%8,initial:Array.from(label)[0]?.toUpperCase()||'?'};
+  }
+  // Resolve collisions once per room snapshot, independently of message order.
+  // Assign workers after admins and coordinators so new tasks cannot shift their colors.
+  const roomIdentities=new WeakMap();
+  function participantColor(node,id,name){
+    const r=current();
+    if(r&&!roomIdentities.has(r)){
+      const identities=new Map(),used=new Set();
+      const rank=id=>id.startsWith('w:')?2:id.startsWith('c:')?1:0;
+      const ids=[...r.people].sort((a,b)=>rank(a)-rank(b)||(a<b?-1:a>b?1:0));
+      const labels=new Map(ids.map(key=>[key,key.startsWith('w:')?'':sender(key,r,'')]));
+      for(const session of r.sessions||[])labels.set(session.id,session.name);
+      for(const [key,label] of labels){
+        const identity=participantIdentity(r,key,label);
+        let tone=identity.tone;
+        // Step across the palette instead of picking an adjacent shade.
+        while(used.size<8&&used.has(tone))tone=(tone+5)%8;
+        if(used.size>=8)tone=used.size;
+        used.add(tone);
+        identities.set(key,{...identity,tone});
+      }
+      roomIdentities.set(r,identities);
+    }
+    const {initial,tone}=roomIdentities.get(r)?.get(id)||participantIdentity(r,id,name);
+    if(tone<8)node.dataset.tone=tone;
+    else{
+      // Space extra hues around the color wheel by the golden angle.
+      node.dataset.tone='extra';
+      node.style.setProperty('--am-person-hue',String((tone-8)*137.508%360));
+    }
+    return initial;
   }
   function avatar(owner,id,name){
     const a=el('span',undefined,'am-team-avatar');
@@ -1248,6 +1289,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       const role=worker?tr('Воркер'):!id.includes(':')&&name!==tr('Администратор')?tr('Администратор'):'';
       const info=el('span',undefined,'am-team-person-info'),heading=el('span',undefined,'am-team-person-heading');
       const label=el('span',name,'am-team-person-name');
+      if(worker)fitWorkerLabel(label,id,r);
       if(!task)label.title=name;
       if(id.startsWith('c:')&&computer)label.title+='\n'+computer;
       if(r.changedAt?.[id]){
@@ -1579,6 +1621,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
               if(active())message(unavailable);
             }finally{link.disabled=false;}
           },'am-meta-author am-worker-link');
+          fitWorkerLabel(link,p.author,current(),p.name);
           link.dataset.tooltip=tr('Открыть задачу');
           const describeTask=async()=>{
             if(!active())return;

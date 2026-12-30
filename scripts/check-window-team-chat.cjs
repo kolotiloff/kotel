@@ -56,7 +56,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
             board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal',
               sessions:entry==='solo'?[{id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}]:[]},
-            ...(entry==='solo'?{workers:{id:'w:work',name:'Котёл',people:['a','c:a','w:editor'],unread:0,audience:'workers',presence:{'w:editor':{online:true,computer:'MacBook',model:'gpt-5.3-codex'}}}}:{})});
+            ...(entry==='solo'?{workers:{id:'w:work',name:'Котёл',people:['a','c:a','w:editor'],unread:0,audience:'workers',presence:{'w:editor':{online:true,computer:'MacBook',model:'gpt-6.2-sol[effort=medium]'}}}}:{})});
           const posts=data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:
             data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:
             data.room==='w:work'?[
@@ -156,10 +156,24 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }));
       assert(offsets.length&&offsets.every(px=>px<=1),'avatar and first author line centers differ by '+offsets+' px');
     }
+    async function checkWorkerLabel(label){
+      const result=await label.evaluate(node=>{
+        const line=node.querySelector('.am-team-worker-label');
+        const [agent,model]=line.children;
+        const fits=()=>model.getBoundingClientRect().bottom<=line.getBoundingClientRect().bottom+1;
+        const wide=fits(),color=getComputedStyle(node).color;
+        node.style.maxInlineSize=Math.ceil(agent.getBoundingClientRect().width+8)+'px';
+        const narrow=!fits()&&agent.scrollWidth<=agent.clientWidth&&model.getBoundingClientRect().top>=line.getBoundingClientRect().bottom-1;
+        node.style.removeProperty('max-inline-size');
+        return wide&&narrow&&fits()&&[agent,model].every(n=>getComputedStyle(n).color===color);
+      });
+      assert(result,'only the model drops out of a narrow worker label and returns on resize');
+    }
     if(process.env.CHAT_ROSTER_CAPTURE_DIR){
       const now=Math.floor(Date.now()/1000),online={online:true};
       const verified={a:online,b:{online:false},'c:team-fpv':{...online,computer:'MacBook'},'c:team-radio':{computer:'PC-2',online:false,seenAt:now-1200},
-        'c:a':{...online,computer:'MacBook'},'w:editor':{...online,computer:'Mac mini',model:'gpt-5.3-codex'},'w:assets':{computer:'PC-1',model:'gpt-5.3-codex',online:false,seenAt:now-3300}};
+        'c:a':{...online,computer:'MacBook'},'w:editor':{...online,computer:'Mac mini',model:'gpt-6.2-sol[effort=medium]'},'w:assets':{computer:'PC-1',model:'gpt-6.3-astra[effort=medium]',online:false,seenAt:now-3300}};
+      const extraWorkers=[];
       const room=(id,people)=>({id,people,audience:id,unread:0,presence:verified});
       const rooms=[
         {...room('all',['a','b']),teamCoordinators:room('team-coordinators',['a','b','c:team-fpv','c:team-radio'])},
@@ -178,7 +192,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       events=(q,send)=>send({ok:true,result:{state:'active',self:'a',scope:'fixture',team:'HFM Games',adminName:'Алексей Колотилов',
         people:[{id:'a',name:'Алексей',adminName:'Алексей Колотилов'},{id:'b',name:'Север',adminName:'Анна'},
           {id:'c:team-fpv',name:'FPVKD («Алексей»)',project:'FPVKD'},{id:'c:team-radio',name:'Радио («Север»)',project:'Радио'},
-          {id:'w:editor',name:'Воркер Codex #a12b34'},{id:'w:assets',name:'Воркер Codex #b23c45'}],
+          {id:'w:editor',name:'Воркер Codex #a12b34'},{id:'w:assets',name:'Воркер Codex #b23c45'},...extraWorkers],
         workerTitles:{'w:editor':workerTaskTitle,'w:assets':'Расставить авиацию на аэродроме'},room:q.room,rooms,posts:q.room==='team-coordinators'?teamMessages:q.room==='w:fpv'?workerMessages:[]}});
       const page=await openFixture();
       await page.evaluate(theme=>document.documentElement.dataset.theme=theme,process.env.CHAT_ROSTER_THEME||'dark');
@@ -190,7 +204,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         ['team-coordinators','team-coordinators',['Алексей Колотилов','Анна','Координатор FPVKD','Координатор Радио']],
         ['fpv','project-admins',['Алексей Колотилов']],
         ['c:fpv','project-coordinators',['Алексей Колотилов','Координатор FPVKD']],
-        ['w:fpv','project-workers',['Алексей Колотилов','Координатор FPVKD','Mac mini, Codex 5.3','PC-1, Codex 5.3']],
+        ['w:fpv','project-workers',['Алексей Колотилов','Координатор FPVKD','Mac mini, Codex Sol 6.2 Med','PC-1, Codex Astra 6.3 Med']],
       ];
       for(const [id,file,names] of views){
         await list.locator(`[data-room="${id}"]`).click();
@@ -219,16 +233,27 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           assert.deepEqual(await chat.locator('article .am-team-quote strong').allTextContents(),[names[0],names[2]]);
           await page.mouse.move(8,365);
           await checkAvatarAlignment(chat);
+          await checkWorkerLabel(chat.locator('article .am-worker-link'));
           await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'worker-messages.png')});
         }
         await chat.locator('#team-chat-members').click();
         await roster.waitFor();
         assert.deepEqual(await roster.locator('.am-team-person-name').allTextContents(),names);
         assert.equal(await roster.getByText('Вы',{exact:true}).count(),0);
+        const tones=await roster.locator('.am-team-person-name').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color));
+        assert.equal(new Set(tones).size,names.length,'participants have distinct colors');
+        if(id==='w:fpv'){
+          for(const selector of ['.am-worker-link','article .am-team-avatar','article[data-seq="5"] .am-team-quote strong']){
+            assert.equal(await chat.locator(selector).evaluate(node=>getComputedStyle(node).color),tones[2]);
+          }
+        }
         for(const row of await roster.locator('.am-team-person').all()){
           assert(await row.evaluate(node=>{
             const icon=node.querySelector('.am-team-avatar');
-            return icon.offsetWidth===icon.offsetHeight&&getComputedStyle(icon).color===getComputedStyle(node.querySelector('.am-team-person-name')).color;
+            const name=node.querySelector('.am-team-person-name');
+            const a=icon.getBoundingClientRect(),b=name.getBoundingClientRect();
+            return Math.abs(a.top+a.height/2-b.top-b.height/2)<=1&&
+              icon.offsetWidth===icon.offsetHeight&&getComputedStyle(icon).color===getComputedStyle(name).color;
           }));
         }
         for(const name of names.filter(n=>n.startsWith('Координатор '))){
@@ -240,8 +265,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,file+'.png')});
         if(file==='project-workers'){
           const worker=roster.locator('.am-team-recipient').last();
+          await checkWorkerLabel(worker.locator('.am-team-person-name'));
           assert.deepEqual(await worker.locator('.am-team-person-info > *').allTextContents(),
-            ['PC-1, Codex 5.3Воркер','Расставить авиацию на аэродроме']);
+            ['PC-1, Codex Astra 6.3 MedВоркер','Расставить авиацию на аэродроме']);
           const row=roster.locator('.am-team-person').filter({hasText:workerTaskTitle});
           const style=()=>row.evaluate(node=>{
             const css=getComputedStyle(node);
@@ -259,23 +285,38 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await chat.locator('#team-chat-members').click();
       await roster.locator('.am-team-task-title').last().click();
       const draft=chat.locator('textarea');
-      assert.equal(await draft.inputValue(),'@PC-1, Codex 5.3 ');
+      assert.equal(await draft.inputValue(),'@PC-1, Codex Astra 6.3 Med ');
       await draft.fill('');
       // Two tasks on the same host and model still have independent addresses.
       verified['w:assets'].computer='Mac mini';
+      verified['w:assets'].model=verified['w:editor'].model;
       await list.locator('[data-room="c:fpv"]').click();
       await list.locator('[data-room="w:fpv"]').click();
       await chat.locator('#team-chat-members').click();
       await page.waitForFunction(()=>document.querySelectorAll('#team-chat-roster .am-team-person-name').length===4&&
-        document.querySelectorAll('#team-chat-roster .am-team-person-name')[3].textContent==='Mac mini, Codex 5.3');
+        document.querySelectorAll('#team-chat-roster .am-team-person-name')[3].textContent==='Mac mini, Codex Sol 6.2 Med');
       await roster.locator('.am-team-task-title').last().click();
-      assert.equal(await draft.inputValue(),'@Mac mini, Codex 5.3, Расставить авиацию на аэродроме ');
+      assert.equal(await draft.inputValue(),'@Mac mini, Codex Sol 6.2 Med, Расставить авиацию на аэродроме ');
       const sentToWorker=page.waitForRequest(req=>req.url().endsWith('/api/team-chat')&&req.postDataJSON().action==='send_linked');
       await draft.pressSequentially('Проверьте сцену');
       await draft.press('Enter');
       const payload=(await sentToWorker).postDataJSON();
       assert.equal(payload.mention,'w:assets');
       assert.equal(payload.text,'Проверьте сцену');
+      // Identical labels still need distinct colors past the eight base tones.
+      for(let i=0;i<6;i++){
+        const id='w:extra'+i;
+        extraWorkers.push({id,name:'Воркер Codex'});
+        verified[id]=verified['w:editor'];
+        rooms[1].workers.people.push(id);
+      }
+      await list.locator('[data-room="c:fpv"]').click();
+      await list.locator('[data-room="w:fpv"]').click();
+      await chat.locator('#team-chat-members').click();
+      const names=roster.locator('.am-team-person-name');
+      await names.nth(9).waitFor();
+      const colors=await names.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color));
+      assert.equal(new Set(colors).size,10);
       assert.deepEqual(errors,[]);
       console.log(engine,'captured five participant lists');
       return;
@@ -1345,11 +1386,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             const fromWorker=chat.locator('article[data-seq="3"]');
             await fromWorker.locator('.am-message-content',{hasText:'Проверяю сборку.'}).waitFor();
             const fromCoordinator=chat.locator('article[data-seq="4"]');
-            assert.equal(await fromWorker.locator('.am-meta-author').innerText(),'MacBook, Codex 5.3');
+            assert.equal(await fromWorker.locator('.am-meta-author').innerText(),'MacBook, Codex Sol 6.2 Med');
             assert.equal(await fromCoordinator.locator('.am-meta-author').innerText(),'Координатор Котёл');
             assert.equal(await fromWorker.locator('.am-team-addressee').innerText(),'Координатор Котёл');
             assert.equal(await fromCoordinator.locator('.am-team-addressee').count(),0);
-            assert.equal(await fromCoordinator.locator('.am-team-quote strong').innerText(),'MacBook, Codex 5.3');
+            assert.equal(await fromCoordinator.locator('.am-team-quote strong').innerText(),'MacBook, Codex Sol 6.2 Med');
             assert.equal(await fromCoordinator.locator('.am-team-quote span').innerText(),'Проверяю сборку.');
             const authorStyles=await chat.locator('.am-team-feed article .am-meta-author').evaluateAll(nodes=>
               nodes.map(node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];}));
@@ -1358,7 +1399,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.notEqual(authorStyles[0][0],authorStyles[1][0]);
             assert.equal(authorStyles[0][1],authorStyles[1][1]);
             await input.pressSequentially('@Cod');
-            assert.equal(await input.inputValue(),'@MacBook, Codex 5.3');
+            assert.equal(await input.inputValue(),'@MacBook, Codex Sol 6.2 Med');
             await input.press('Space');
             await input.pressSequentially('Кто меняет настройки сборки?');
             await input.press('Enter');
@@ -1366,11 +1407,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(sent.at(-1).room,'w:work');
             assert.equal(sent.at(-1).mention,'w:editor');
             await chat.locator('#team-chat-members').click();
-            const workerRow=chat.getByRole('button',{name:/MacBook, Codex 5.3.*Воркер/});
+            const workerRow=chat.getByRole('button',{name:/MacBook, Codex Sol 6.2 Med.*Воркер/});
             assert.equal(await workerRow.locator('.am-team-task-title').textContent(),workerTaskTitle);
             assert.equal(await workerRow.getAttribute('data-tooltip'),workerTaskTitle);
             await workerRow.click();
-            assert.equal(await input.inputValue(),'@MacBook, Codex 5.3 ');
+            assert.equal(await input.inputValue(),'@MacBook, Codex Sol 6.2 Med ');
             assert.equal(await input.evaluate(node=>document.activeElement===node),true);
             await input.pressSequentially('Проверьте импортер.');
             await input.press('Enter');
@@ -1379,7 +1420,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(sent.at(-1).mention,'w:editor');
             assert.equal(sent.at(-1).text,'Проверьте импортер.');
             await capture('workers');
-            const workerLink=fromWorker.getByRole('button',{name:'MacBook, Codex 5.3'});
+            const workerLink=fromWorker.getByRole('button',{name:'MacBook, Codex Sol 6.2 Med'});
             const tooltip=page.locator('.am-button-tooltip:popover-open');
             assert(!actions.includes('worker_task'),'rendering chat does not make per-worker task requests');
             await workerLink.hover();
@@ -1404,7 +1445,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(await menu.getByRole('menuitem').first().innerText(),'Написать в чат');
             if(process.env.CHAT_ENTRY_CAPTURE)await menu.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-task-menu.png'});
             await menu.getByRole('menuitem',{name:'Написать в чат'}).click();
-            await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='@MacBook, Codex 5.3 ');
+            await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='@MacBook, Codex Sol 6.2 Med ');
             assert.equal(await input.evaluate(node=>document.activeElement===node),true);
             await capture('addressed-worker');
           }else{
