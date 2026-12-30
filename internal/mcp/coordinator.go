@@ -324,20 +324,20 @@ func (c *coordinator) serve(in io.Reader) error {
 				c.clientName = p.ClientInfo.Name
 			}
 			c.mu.Unlock()
-			name := "kotel"
-			instructions := c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project
+			// An owner-enabled chat already gets its coordination workflow in the launch prompt.
+			name := "kotel-task"
+			instructions := strings.TrimPrefix(conversationGuide, "\n")
 			if c.task == nil {
+				name = "kotel"
+				instructions = c.waitingInstructions() + coordinatorInstructions + "\nProject: " + c.project + conversationGuide
 				_ = c.store.TouchCoordinatorClient(c.project, p.ClientInfo.Name)
 				_ = c.store.RefreshCoordinatorProcess(c.project, c.chat, c.self)
-			} else {
-				name = "kotel-task"
-				instructions = adapters.ChatCoordinatorInstructions
 			}
 			c.respond(req.ID, map[string]any{
 				"protocolVersion": p.ProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 				"serverInfo":      map[string]any{"name": name, "version": "0.2.0"},
-				"instructions":    instructions + conversationGuide,
+				"instructions":    instructions,
 			}, nil)
 		case req.Method == "ping":
 			c.respond(req.ID, map[string]any{}, nil)

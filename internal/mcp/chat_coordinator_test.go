@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
@@ -117,8 +118,22 @@ func TestChatCoordinatorReceivesRemoteReport(t *testing.T) {
 			client.send(99, "initialize", map[string]any{"protocolVersion": "2025-06-18"})
 			handshake, _ := client.expect(99, 5*time.Second)
 			instructions := handshake["result"].(map[string]any)["instructions"].(string)
-			checkSharedAgentGuidance(t, instructions)
-			if !strings.Contains(instructions, "Team sharing is limited to local models") || strings.Contains(instructions, "split_workspace") || strings.Contains(instructions, "team- id") {
+			if strings.TrimSpace(instructions) != strings.TrimSpace(conversationGuide) {
+				t.Fatal("expected only the project conversation guide in the chat handshake")
+			}
+			args, err := adapters.TaskArgs(adapters.TaskRunSpec{
+				Provider: "codex", CLI: "codex", Messenger: "kotel", Profile: adapters.ProfileWorker,
+				DB: workerPath, RunID: run.ID, Receipt: run.Receipt, OwnerChat: true, CoordinatorDB: path,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			prompt := args[len(args)-1]
+			if strings.Count(prompt, adapters.ChatCoordinatorInstructions) != 1 || strings.Contains(instructions, adapters.ChatCoordinatorInstructions) {
+				t.Fatal("expected the coordination workflow exactly once, in the owner chat launch")
+			}
+			checkSharedAgentGuidance(t, prompt)
+			if !strings.Contains(prompt, "Team sharing is limited to local models") || strings.Contains(prompt, "split_workspace") || strings.Contains(prompt, "team- id") {
 				t.Fatal("chat instructions do not reflect personal cloud routing")
 			}
 			client.send(100, "tools/list", nil)

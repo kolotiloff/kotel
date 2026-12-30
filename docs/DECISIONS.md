@@ -3123,3 +3123,7 @@ Keep the visible task in place while opening a conversation or receiving a backg
 ## D-708 · 2026-12-29 · Blocking questions from shared Antigravity (T-585)
 
 A coordinator-managed shared Antigravity worker can end a successful CLI turn with an explicit blocking question in its final reply. The project computer advertises and interprets the format, validates the current task receipt and records the existing question disposition. Ordinary final replies retain their report semantics. An answer resumes the task through its existing question ID and continuation mechanism.
+
+## D-709 · 2026-12-29 · Coordinator workflow in an owner-enabled chat (T-585)
+
+Deliver the coordination workflow in the launch prompt of an owner-enabled chat. Its task MCP handshake supplies the project conversation guide. Keep the full handshake for external coordinators, which have no Kotel launch prompt.
