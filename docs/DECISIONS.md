@@ -3107,3 +3107,7 @@ A project coordinator can read its recorded note delivery state by operation ID 
 ## D-704 · 2026-12-29 · Shared Antigravity task inputs (T-585)
 
 Advertise run-scoped owner attachment references in the current native brief only when it has inputs. Use the existing read_file call and negotiated image transport. The project computer validates the active task receipt and resolves the exact attachment from this run. Keep attachment content and temporary references out of persistent worker history.
+
+## D-705 · 2026-12-29 · Task counts in project headings (T-598)
+
+Keep the count visible next to a project name when its rows open or close. Count the tasks in that group from the existing sidebar data.

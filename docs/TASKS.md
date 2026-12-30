@@ -1,5 +1,7 @@
 # Tasks
 
+**T-598 · Completed on the development branch.** Keep the current task count beside each project in the task sidebar, including expanded groups.
+
 **T-595 signed update verification** · Verify the existing 1.0.60 draft using the build-specific macOS offline expectation. The queue, preferences and enrolled device survived the isolated signed 1.0.59 to 1.0.60 check.
 
 **T-595 acceptance** · Network and selected-device controls autosave. Original attachment removal retains explicit confirmation. WebKit and Chromium passed scope selection and the lower-edge notification timer, including pause and dismissal. Use a straight clipped strip and shared section typography in settings.

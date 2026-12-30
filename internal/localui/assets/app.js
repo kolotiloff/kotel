@@ -3172,16 +3172,15 @@ window.kotelWindowReady=(async () => {
       button.append(icon,el('span',projectTitle(name)));
       button.dataset.sidebarFocus='folder:'+key;
       const rows=el('div',undefined,'am-sidebar-task-rows');
-      const count=sidebarTaskCount(tasks.length);
+      if(tasks.length||taskListView(name)){
+        button.append(sidebarTaskCount(tasks.length));
+        button.setAttribute('aria-description',tasksWord(tasks.length));
+      }
       function showFolder(expanded){
         if(expanded)icon.append(front);else front.remove();
         rows.hidden=!expanded;
-        count.hidden=expanded;
         button.setAttribute('aria-expanded',String(expanded));
-        if(expanded)button.removeAttribute('aria-description');
-        else button.setAttribute('aria-description',tasksWord(tasks.length));
       }
-      button.append(count);
       showFolder(!collapsedFolders.has(key));
       button.disabled=!tasks.length;
       button.addEventListener('click',()=>{

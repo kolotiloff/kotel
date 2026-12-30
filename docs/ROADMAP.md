@@ -1,5 +1,7 @@
 # Kotel roadmap
 
+- [x] **T-598** Show the current task count next to each project name in the sidebar. Verified project and computer groupings.
+
 **T-595 signed update verification** · Resume the existing signed 1.0.60 draft after the release test correction. The application revision stays at 2a12462c.
 
 **T-595 review** · Verified the compact storage scope, immediate saves and settings card headings and the straight lower-edge notification timer. Proceed to combined release checks.

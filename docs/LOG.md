@@ -1,5 +1,7 @@
 # Work log
 
+**T-598.** Verified project totals in the task sidebar for expanded, folded, nested and empty projects, during initial loading and after archiving a task.
+
 **T-585.** The shared Antigravity worker opened all eight requested task and correction inputs on the isolated pair. Ordinary briefs contained references only. The empty control retained its previous brief. See the [paired attachment check](reports/2026-12-29-t585-native-attachments.md).
 
 **T-585.** The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) checked advancing and replayed waits, long report history, explicit preview reads, and continuation of a task with attached inputs on the shared Antigravity route. The measurements uncovered gaps in native attachment discovery and clipped report history.

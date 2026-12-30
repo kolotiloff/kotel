@@ -3199,6 +3199,7 @@ if (require.main === module) (async()=>{
       await group('По проекту');
       const gameFolder=machines.locator('.am-sidebar-folder').filter({has:browserPreview.getByRole('button',{name:'Игра',exact:true})});
       const gameButton=gameFolder.locator('.am-folder-heading');
+      assert.equal(await gameButton.locator('.am-sidebar-task-count:visible').textContent(),'3');
       await checkGroupPlus(gameFolder.locator('.am-folder-row'));
       assert.equal(await browserPreview.locator('#task-draft-project').inputValue(),'game');
       assert.equal(await gameFolder.locator('.am-sidebar-task-title').filter({hasText:'Мак, Экран настроек'}).count(),1);
@@ -3207,7 +3208,7 @@ if (require.main === module) (async()=>{
       assert.equal(await gameButton.locator('.am-sidebar-task-count').textContent(),'3');
       assert.equal(await gameButton.locator('.am-sidebar-task-count').isVisible(),true);
       await gameButton.click();
-      assert.equal(await gameButton.locator('.am-sidebar-task-count').isVisible(),false);
+      assert.equal(await gameButton.locator('.am-sidebar-task-count:visible').textContent(),'3');
       await gameButton.click({button:'right'});
       const projectMenu=browserPreview.locator('#device-menu');
       const projectSettings=projectMenu.getByRole('menuitem',{name:'Настройки проекта'});
@@ -3302,6 +3303,7 @@ if (require.main === module) (async()=>{
       await browserPreview.locator('#task-head').getByText('Экран настроек',{exact:true}).waitFor();
       await group('По проекту и компьютеру');
       const reverseGame=machines.locator('.am-sidebar-folder').filter({has:browserPreview.getByRole('button',{name:'Игра',exact:true})});
+      assert.equal(await reverseGame.locator('.am-folder-heading .am-sidebar-task-count:visible').textContent(),'3');
       const reverseLocal=reverseGame.locator('[data-computer=local]');
       const reversePC=reverseGame.locator('[data-computer=pc1]');
       assert.equal(await reversePC.locator('.am-group-new').count(),0);
