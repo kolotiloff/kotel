@@ -126,7 +126,8 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] Shorten repeated `start_task` waiting instructions while keeping the current command. Verified all six reports in the [paired dispatch comparison](reports/2026-12-29-t585-dispatch-acknowledgments.md).
 - [x] Rank remaining repetitions by fresh and cached input on the isolated pair. See the [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) for per-event savings and six-worker totals.
 - [x] Deliver a short initial result for long commands and let the worker retrieve lines from the captured output. The [paired command-output check](reports/2026-12-29-t585-command-output.md) covers failure diagnostics, isolated references, note acknowledgment, a single command execution and report delivery.
-- [ ] Reference already-visible unchanged lines in overlapping file reads. Verify changed lines, reads after compaction and task isolation.
+- [x] Reference already-visible unchanged lines in overlapping file reads. The [paired comparison](reports/2026-12-29-t585-overlapping-reads.md) covers changed rows and loss of the source during compaction. File and task isolation have focused regression coverage.
+- [ ] Shorten repeated waiting guidance on coordinator answers and continuations. Compare fresh and cached input and verify that the coordinator can still receive the report.
 - [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
 
 ## Priority 1: Speed up automated checks

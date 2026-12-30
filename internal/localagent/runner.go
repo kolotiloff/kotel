@@ -590,6 +590,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 	history = append(history, userMsg)
 
+	var reads fileReadView
 	var totalUsage UsageMetrics
 	var finalText string
 	var lastPromptTokens int64
@@ -597,7 +598,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	// Auxiliary inferences consume tokens but do not grant more tool steps.
 	recordUsage := func(usage UsageMetrics, action string, runSteps int, entries ...JournalEntry) error {
 		totalUsage.Add(usage)
-		step, snapshot := metrics.observe(usage, action, history, len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
+		step, snapshot := metrics.observe(usage, action, reads.project(history), len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
 		snapshot.RunSteps, snapshot.StepLimit = runSteps, profile.MaxSteps
 		if len(entries) == 0 {
 			// No completed message entered the context.
@@ -660,7 +661,7 @@ stepLoop:
 
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
-		if len(steering) == 0 && ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
+		if len(steering) == 0 && ShouldCompact(reads.project(history), lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
 			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail, ownerUpdate)
 			if ok {
 				toolbox.outputs.remindAfterCompaction(&compacted[compactRecapIndex])
@@ -674,6 +675,8 @@ stepLoop:
 					return journalFailure(step-1, err)
 				}
 				history = compacted
+				reads = fileReadView{}
+				calls.forgetTools("read_file")
 				updateCompacted = ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes
 				compactions++
 				lastPromptTokens = 0
@@ -717,7 +720,7 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:    model,
-			Messages: history, Images: images,
+			Messages: reads.project(history), Images: images,
 			ToolChoice:      toolChoice,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
@@ -997,12 +1000,7 @@ stepLoop:
 			} else if tc.Function.Name == "read_file" && count == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
-				if previousReadVisible(history, outcome.Output) {
-					if len(outcome.Output) > 512 {
-						header, _, _ := strings.Cut(outcome.Output, "\n")
-						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
-					}
-				} else {
+				if !previousReadVisible(history, outcome.Output) {
 					calls.forget(callSig)
 					count = calls.add(callSig)
 				}
@@ -1188,7 +1186,7 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, sumErr := client.StreamChat(ctx, ChatRequest{
 			Model:           model,
-			Messages:        history,
+			Messages:        reads.project(history),
 			Tools:           nil,
 			ReasoningEffort: profile.Effort,
 		}, StreamCallbacks{

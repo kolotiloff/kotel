@@ -3135,3 +3135,7 @@ Send the full waiting instructions in the first delivered start acknowledgment a
 ## D-711 · 2026-12-29 · Worker command output references (T-585)
 
 Show the beginning and end of long combined command output at first delivery. Let the active worker use the existing numbered read tool to retrieve the immutable capture by reference. Keep process status and pending-note signals in the initial response. Bound retention per run, identify any missing bytes and expire handles when the run ends. [Paired measurement and delivery checks](reports/2026-12-29-t585-command-output.md).
+
+## D-712 · 2026-12-29 · File-read evidence in the active model context (T-585)
+
+Keep literal file reads in the worker journal. Shorten overlapping ranges when building the model request, using only matching numbered rows previously shown for the same path in its surviving tool history. Rebuild that view and reset the read loop guard after compaction. External CLIs that manage their own context receive the literal ranges.

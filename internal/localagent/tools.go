@@ -674,7 +674,7 @@ func (t *Toolbox) readFileLines(in readFileInput, target string, data []byte) To
 	if len(data) == 0 {
 		n = 0
 	} else if start > 1 || end < n {
-		b.WriteString("Partial read. Check the remaining lines before concluding that text is missing.\n")
+		b.WriteString(partialReadFooter)
 	} else if target != "" && len(content) > 512 && len(content) <= 64<<10 {
 		fullRead = content
 	}
