@@ -765,13 +765,16 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
   });
   input.addEventListener('pointerdown',hideSuggestions);
   input.addEventListener('blur',()=>{hideSuggestions();sizeComposer(input);});
+  function teamProjectName(id,r){
+    const entry=view.people?.find(p=>p.id===id);
+    if(!entry)return '';
+    const duplicate=view.people.some(p=>p.id!==id&&p.project===entry.project&&r.people.includes(p.id));
+    return entry.project&&!duplicate?entry.project:person(id);
+  }
   const recipient=id=>{
     const r=current();
     if(!r?.people.includes(id))return '';
-    if(r.id===teamBoard&&id.startsWith('c:')){
-      const project=view.people?.find(p=>p.id===id)?.project;
-      return project&&r.people.filter(other=>view.people?.find(p=>p.id===other)?.project===project).length===1?project:person(id);
-    }
+    if(r.id===teamBoard&&id.startsWith('c:'))return teamProjectName(id,r);
     const name=sender(id,r,'');
     if(id.startsWith('c:')&&r.people.some(other=>other!==id&&sender(other,r,'')===name)){
       return name+' («'+person(id.slice(2))+'»)';
@@ -815,7 +818,8 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
   }
   function postLinks(article,p){
     if(p.mention){
-      const name=recipient(p.mention)||p.mentionName||disconnected();
+      const name=current()?.id===teamBoard&&p.mention.startsWith('c:')?
+        sender(p.mention,current(),p.mentionName):recipient(p.mention)||p.mentionName||disconnected();
       const to=el('div',undefined,'am-team-tag am-team-addressee');
       to.append(el('span',tr('Кому'),'am-team-context-label'),' ',el('span',name));
       to.title=name;
@@ -1093,14 +1097,13 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
     return [info.computer,agent].filter(Boolean).join(', ');
   }
   const agentSignature=r=>r?.people?.map(id=>[r.presence?.[id]?.computer,r.presence?.[id]?.model]);
+  function projectTitle(r){
+    return r?.parent?view.rooms.find(room=>room.id===r.parent)?.name||r.name:'';
+  }
   function sender(id,r,fallback){
-    const entry=view.people?.find(p=>p.id===id);
     if(id.startsWith('c:')){
-      if(r?.id===teamBoard){
-        const project=entry?.project||entry?.name||fallback;
-        if(project)return tr('Координатор {project}').replace('{project}',()=>project);
-      }
-      return tr('Координатор');
+      const project=r?.id===teamBoard?teamProjectName(id,r)||fallback:projectTitle(r);
+      return project?tr('Координатор {project}').replace('{project}',()=>project):tr('Координатор');
     }
     if(id.startsWith('w:')){
       const name=workerName(id,r,fallback);
@@ -1111,6 +1114,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       return name+' '+(same.indexOf(id)+1);
     }
     if(id.startsWith('s:'))return person(id)||fallback;
+    const entry=view.people?.find(p=>p.id===id);
     if(entry)return entry.adminName||(typeof view.adminName==='string'?tr('Администратор'):entry.name);
     return fallback;
   }
@@ -1222,16 +1226,12 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       },'am-team-row am-team-person am-team-recipient'):el('div',undefined,'am-team-row am-team-person');
       const worker=id.startsWith('w:'),computer=r.presence?.[id]?.computer;
       const task=worker&&view.workerTitles?.[id];
-      let name=worker?workerName(id,r,'',false):sender(id,r),role='';
-      if(worker)role=tr('Воркер');
-      else if(id.startsWith('c:')&&computer){
-        const project=r.id===teamBoard?view.people.find(p=>p.id===id)?.project:'';
-        name=project?computer+', '+project:computer;
-        role=tr('Координатор');
-      }else if(!id.includes(':')&&name!==tr('Администратор'))role=tr('Администратор');
+      const name=worker?workerName(id,r,'',false):sender(id,r);
+      const role=worker?tr('Воркер'):!id.includes(':')&&name!==tr('Администратор')?tr('Администратор'):'';
       const info=el('span',undefined,'am-team-person-info'),heading=el('span',undefined,'am-team-person-heading');
       const label=el('span',name,'am-team-person-name');
       if(!task)label.title=name;
+      if(id.startsWith('c:')&&computer)label.title+='\n'+computer;
       if(r.changedAt?.[id]){
         const when=new Date(r.changedAt[id]*1000).toLocaleString(document.documentElement.lang||undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
         label.title+='\n'+tr('Смена координатора {time}').replace('{time}',when);
@@ -1513,7 +1513,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
   }
   function paint(items=posts){
     const out=(newer?[]:view.outbox||[]).filter(x=>!items.some(p=>p.op===x.request.op&&p.author===view.self));
-    const key=JSON.stringify([current()?.people,agentSignature(current()),view.people,view.workerTitles,items[0]?.seq,items.at(-1)?.seq,out,more,newer,firstUnread,items.map(p=>p.readBy||0),new Date().toDateString()]);
+    const key=JSON.stringify([current()?.people,projectTitle(current()),agentSignature(current()),view.people,view.workerTitles,items[0]?.seq,items.at(-1)?.seq,out,more,newer,firstUnread,items.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=items===posts?key:'';
     watch.disconnect();feed.replaceChildren();

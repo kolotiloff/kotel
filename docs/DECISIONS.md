@@ -3218,3 +3218,7 @@ Use the coordinator binding's computer for each project, including its entry in 
 ## D-729 · 2026-12-30 · Compact chat participants (T-603)
 
 Keep activity tracking for delivery and membership. Omit presence captions in the participant list. Show the computer first, followed by the worker model or the coordinator project in the team room. Put the task on its own line. Keep the participant row transparent on hover and press, with the full title in the existing tooltip and a keyboard focus cue on the name.
+
+## D-730 · 2026-12-30 · Coordinator names in chat (T-603)
+
+Display the coordinator role and the project title as a single name. Use the directory project for Team Coordinators and the parent project for its Coordinators and Workers rooms. A computer can change independently of the project and belongs in the participant tooltip. Preserve short team address completion and use the exact participant ID for delivery. The computer-first format in D-729 still applies to workers.
