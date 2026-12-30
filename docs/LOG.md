@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The [cache-aware comparison](reports/2026-12-29-t585-cache-priorities.md) measured the remaining repeats on the isolated pair. A command preview saved 1,339 fresh tokens per sampled long output, overlapping file reads 614–657 per read, repeated coordinator confirmations 178 per action and shorter instructions 156 per new worker session.
+
 **T-585.** Six `start_task` acknowledgments used 1,447 reference tokens, down from 2,360. The [isolated paired check](reports/2026-12-29-t585-dispatch-acknowledgments.md) delivered all six reports, including an early report during later launches.
 
 **T-585.** Measured [model input on the isolated pair with one and six workers](reports/2026-12-29-t585-worker-activity.md). The short assignment produced 8,364 and 50,181 reference input tokens. Neither idle observation produced a worker model request. Each of six coordinator dispatch acknowledgments repeated the same waiting instructions.
