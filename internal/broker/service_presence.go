@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"strings"
 	"time"
 )
@@ -46,6 +47,16 @@ func (s *Service) RunPresence(ctx context.Context) {
 		case <-ticker.C:
 		case <-s.presenceWake:
 		}
+	}
+}
+
+// Only for read-only status probes after a dropped transport response.
+func waitForStatusProbe(ctx context.Context) error {
+	select {
+	case <-time.After(time.Duration(200+rand.IntN(301)) * time.Millisecond):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -379,7 +390,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	contact := false
 	if lostPresenceReply(err) && call.Err() == nil {
 		check, stop := context.WithTimeout(call, 3*time.Second)
-		_, checkErr := Check(check, *c)
+		// Let simultaneous short requests drain before the single read-only
+		// probe. Stagger probes from members behind the same NAT.
+		checkErr := waitForStatusProbe(check)
+		if checkErr == nil {
+			_, checkErr = Check(check, *c)
+		}
 		stop()
 		contact = checkErr == nil
 		if checkErr != nil {
@@ -391,10 +407,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if s.member == nil || *s.member != *c {
 		return
 	}
-	// Both the report and its independent probe can be reset under load.
-	// Keep a live membership only while authenticated inbox or team reads confirm
-	// it within two ordinary inbox intervals. Never mask a refusal or revocation.
-	if lostPresenceReply(err) && s.reachable && time.Since(s.lastMemberRead) < 6*time.Second {
+	// Repeated resets must never extend the grace period themselves. Only
+	// authenticated contact with this membership starts a new interval.
+	if err == nil || contact {
+		s.lastMemberRead = time.Now()
+	}
+	if lostPresenceReply(err) && s.reachable && time.Since(s.lastMemberRead) < PresenceInterval {
 		contact = true
 	}
 	s.checkedAt, s.reachable, s.memberErr = time.Now().UTC().Format(time.RFC3339), err == nil, ""

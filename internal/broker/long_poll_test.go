@@ -12,6 +12,9 @@ import (
 )
 
 func TestLongPollLimitsAndRelease(t *testing.T) {
+	if maxConnectionsPerPublicSource-publicPollLimit < 6 {
+		t.Fatal("idle public waits leave too few slots for member requests")
+	}
 	var slots longPollSlots
 	reserve := func(addr string) func() {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -30,12 +33,12 @@ func TestLongPollLimitsAndRelease(t *testing.T) {
 		}
 	}
 	// The listener treats IPv6 addresses within the same /64 as one source.
-	fill("[2001:db8::1]:8000", maxConnectionsPerPublicSource/2)
+	fill("[2001:db8::1]:8000", publicPollLimit)
 	if reserve("[2001:db8::2]:9000") != nil {
 		t.Fatal("shared IPv6 source exceeded its budget")
 	}
-	for i := 1; i < maxPublicConnections/maxConnectionsPerPublicSource; i++ {
-		fill(fmt.Sprintf("203.0.113.%d:8000", i), maxConnectionsPerPublicSource/2)
+	for i := 1; i < maxPublicConnections/(2*publicPollLimit); i++ {
+		fill(fmt.Sprintf("203.0.113.%d:8000", i), publicPollLimit)
 	}
 	if reserve("203.0.113.200:8000") != nil {
 		t.Fatal("public polls consumed reserved slots")
@@ -106,7 +109,7 @@ func TestBusyWatchesStillDeliverReadyWork(t *testing.T) {
 		b.polls.mu.Lock()
 		count := b.polls.total
 		b.polls.mu.Unlock()
-		if count == maxConnectionsPerPublicSource/2 {
+		if count == publicPollLimit {
 			break
 		}
 		select {
@@ -179,7 +182,7 @@ func TestCancelledModelPollLeavesJobForNextHost(t *testing.T) {
 			r := httptest.NewRequest("POST", "/", nil)
 			r.RemoteAddr = "203.0.113.1:8000"
 			if full {
-				for i := 0; i < maxConnectionsPerPublicSource/2; i++ {
+				for i := 0; i < publicPollLimit; i++ {
 					release := b.polls.reserve(r)
 					if release == nil {
 						t.Fatal("unexpected refusal")

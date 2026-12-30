@@ -9836,7 +9836,15 @@ window.kotelWindowReady=(async () => {
       renderAgents();autoCheck();
     }catch(_){}
   }
-  const loadStorage=window.createStoragePage?.({el,tr,postAPI,askConfirm,enhanceSelect,syncSelects});
+  // Passive reads leave connection reporting to the membership monitor.
+  // Never put raw transport diagnostics into settings cards.
+  const connectionProblem=text=>/(?:сервер .*недоступен|нет связи|нет соединения|не удалось связаться|сообщения сети не получены|недоступен:|connection (?:reset|refused|closed|aborted)|broken pipe|network is unreachable|network error|failed to fetch|socket hang up|dial tcp|i\/o timeout|context deadline exceeded|\bEOF\b|wsarecv|forcibly closed)/i.test(text||'');
+  function settingsFailure(message){
+    if(!connectionProblem(message))return false;
+    if(!server?.member?.connected||server.member.reachable)showNotice(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'),'bad');
+    return true;
+  }
+  const loadStorage=window.createStoragePage?.({el,tr,postAPI,askConfirm,enhanceSelect,syncSelects,connectionProblem,settingsFailure});
   let syncSettingsNavigation;
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
@@ -10388,7 +10396,7 @@ window.kotelWindowReady=(async () => {
     const pairedStatus=$('team-paired-status');
     let pairedText='';
     if(paired){
-      if(pending)pairedText=lastTeamSummary?'':tr('Проверяем команду на сервере сети…');
+      if(pending||connectionProblem(setup.problem))pairedText='';
       else if(setup.problem)pairedText=tr(setup.problem);
       else if(!connected)pairedText=tr('Для настройки разрешений подключите сеть к команде.');
       else if(!setup.membership&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы отключить сеть от команды.');
@@ -10416,9 +10424,9 @@ window.kotelWindowReady=(async () => {
     shared.querySelector('[data-team-member-gateway]').textContent=setup.gateway||'';
     const teamConnected=connected&&!setup.problem&&!setup.leaving&&(directory?.reachable??paired);
     const teamStatus=$('team-link-status');
-    teamStatus.textContent=pending?tr('Проверяем…'):teamConnected?tr('Подключено'):tr('Нет связи');
-    teamStatus.classList.toggle('am-good',teamConnected&&!pending);
-    teamStatus.title=server.paired_team?.problem||setup.problem||'';
+    teamStatus.textContent=teamConnected?tr('Подключено'):tr('Нет связи');
+    teamStatus.classList.toggle('am-good',teamConnected);
+    teamStatus.title=connectionProblem(setup.problem)?'':setup.problem||'';
     const leave=shared.querySelector('[data-team-open=leave]');
     leave.hidden=!!setup.leaving;
     $('team-transfer-status').hidden=!setup.leaving;
@@ -10443,10 +10451,13 @@ window.kotelWindowReady=(async () => {
       }
       group.append(networkComputerRow(peer.id,peer.name,teamOnline(peer,directory),false,peer.version));
     }
-    roster.replaceChildren(roster.tHead,...groups.values());
+    const bodies=[...groups.values()];
+    if(roster.tBodies.length!==bodies.length||bodies.some((body,i)=>!body.isEqualNode(roster.tBodies[i]))){
+      roster.replaceChildren(roster.tHead,...bodies);
+    }
     const empty=$('team-roster-empty');
     roster.hidden=!groups.size;empty.hidden=!!groups.size;
-    empty.textContent=pending?tr('Проверяем…'):!directory?tr('Обновите Котёл на сервере своей сети, чтобы увидеть компьютеры команды.'):
+    empty.textContent=!directory?tr('Обновите Котёл на сервере своей сети, чтобы увидеть компьютеры команды.'):
       !teamConnected?tr('Список компьютеров команды пока недоступен.'):tr('Компьютеры других сетей появятся здесь, когда эти сети присоединятся к команде.');
     const pendingProject=server.team_project_request;
     const r=pendingProject?{projectRequest:true,from:pendingProject.source,frame:{project:pendingProject.project,task:pendingProject.id,text:pendingProject.text}}:teamAssignments&&team.requests?.[0],dialog=$('team-request');
@@ -10490,7 +10501,8 @@ window.kotelWindowReady=(async () => {
     }catch(error){
       if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;
       const msg=tr(error.message);
-      if(isJoin){setTeamJoinAlert(msg,true);}
+      if(settingsFailure(msg)){if(isJoin)setTeamJoinAlert('');}
+      else if(isJoin){setTeamJoinAlert(msg,true);}
       else{inlineNotice(status,msg,'bad');status.classList.add('am-bad');}
       return false;
     }
@@ -10670,7 +10682,7 @@ window.kotelWindowReady=(async () => {
     if(!server||autoUpdateBusy)return;
     const on=!server.auto_update;autoUpdateBusy=true;serverGen++;$('auto-update-status').textContent='';renderAutoUpdate();
     try{const answer=await postAPI('/api/server-action',{action:'auto_update',on},28000);server=answer.result;renderServer();}
-    catch(error){inlineNotice($('auto-update-status'),capital(error.message),'bad');}
+    catch(error){if(!settingsFailure(error.message))inlineNotice($('auto-update-status'),capital(error.message),'bad');}
     finally{autoUpdateBusy=false;serverGen++;renderAutoUpdate();}
   }
   function loadServer(){
@@ -10714,8 +10726,7 @@ window.kotelWindowReady=(async () => {
     }
     catch(error){
       if(gen===serverGen&&!serverBusy){
-        if(pairedSetup){server.paired_team={problem:error.message};renderServer();}
-        $('host-state').textContent=error.message;$('member-state').textContent='';
+        if(pairedSetup){server.paired_team={interrupted:true};renderServer();}
       }
     }
     return false;
@@ -10735,9 +10746,12 @@ window.kotelWindowReady=(async () => {
     return host?.name||m?.address||'';
   }
   function renderNotes(){
-    if(server)server.accept_part={error:server.network_error||server.task_list_error||''};
+    if(server)server.accept_part={accept:server.accept,sharing:server.team_model_sharing};
     const m=server?.member;
-    const offlineKey=m?.connected&&!m.reachable&&m.checked_at?(m.address||'-'):'';
+    const memberKey=m?.broker_id||m?.address||'-';
+    if(lastMemberOfflineKey!==memberKey)lastMemberOfflineKey='';
+    const offlineKey=m?.connected&&!m.reachable&&m.checked_at?memberKey:'';
+    if(!m?.connected)lastMemberOfflineKey='';
     if(offlineKey&&offlineKey!==lastMemberOfflineKey){
       lastMemberOfflineKey=offlineKey;
       showNotice(tr('Нет связи с сервером ')+memberServerLabel(m),'bad');
@@ -10748,7 +10762,8 @@ window.kotelWindowReady=(async () => {
     for(const section of ['host','member','accept']){
       const n=$(section+'-status'),own=notes[section],part=section==='accept'?server?.accept_part:server?.[section];
       if(own&&own.bad&&part&&JSON.stringify(part)!==own.state&&!serverBusy)notes[section]=null;
-      const inlineError=section==='member'&&m?.connected&&!m.reachable?null:part?.error?{text:capital(part.error),bad:true}:null;
+      const localProblem=section==='host'||(section==='member'&&!m?.connected);
+      const inlineError=localProblem&&part?.error&&!connectionProblem(part.error)?{text:capital(part.error),bad:true}:null;
       const shown=notes[section]||inlineError;
       inlineNotice(n,shown?.text,shown?.kind||'bad');n.classList.toggle('am-bad',!!shown?.bad);
     }
@@ -10959,11 +10974,12 @@ window.kotelWindowReady=(async () => {
       const answer=await postAPI('/api/server-action',body,28000);
       result=answer.result;
       if(body.action!=='invite')server=result;
-      if(body.action==='check'){const m=server.member;note(section,m.reachable?tr('Связь есть, устройство на сервере.'):(m.error||tr('Связи нет.')),!m.reachable,m.reachable);}
+      if(body.action==='check')note(section,'');
       else if(!transferAction)note(section,done,false,true);
     }catch(error){
       if(transferAction)transferActionError={text:error.message,at:new Date().toISOString(),id:server?.transfer?.id,state:server?.transfer?.state};
-      else note(section,error.message,true);
+      else if(!settingsFailure(error.message))note(section,error.message,true);
+      else note(section,'');
     }finally{
       transferRequest='';serverBusy=false;serverGen++;renderServer();
       // Start and stop swap places: keep focus on the one now shown.
@@ -11171,8 +11187,8 @@ window.kotelWindowReady=(async () => {
     projectOptions($('project-settings-select'),options,selection,options.length===0);
     syncSelects();
     const status=$('project-settings-load');
-    status.hidden=!selection||!!name&&!settingsProjectError;
-    inlineNotice(status,settingsProjectError||(name?'':tr('Загружаем настройки проекта…')),settingsProjectError?'bad':'updating');
+    status.hidden=!selection||!settingsProjectError||connectionProblem(settingsProjectError);
+    inlineNotice(status,status.hidden?'':settingsProjectError,'bad');
     $('project-settings-retry').hidden=!settingsProjectError;
     $('project-none').hidden=!!selection;
     $('project-page-fields').hidden=!name;
@@ -11517,7 +11533,7 @@ window.kotelWindowReady=(async () => {
     const edit=contextEdit={};
     contextSave.disabled=true;
     $('agent-context-fields').hidden=true;
-    setStatus('agent-context-scope',tr('Загружаем настройки…'));
+    setStatus('agent-context-scope','');
     setStatus('agent-context-status','');
     contextDialog.showModal();
     try{
@@ -11534,7 +11550,7 @@ window.kotelWindowReady=(async () => {
     }catch(error){
       if(contextEdit!==edit)return;
       setStatus('agent-context-scope','');
-      setStatus('agent-context-status',tr(error.message));
+      if(!settingsFailure(error.message))setStatus('agent-context-status',tr(error.message));
     }
   }
   async function saveContextSettings(){
@@ -11555,7 +11571,7 @@ window.kotelWindowReady=(async () => {
     try{
       await postAPI('/api/server-action',{action:'codex-context',revision:edit.revision,choices},28000);
       contextDialog.close();
-    }catch(error){setStatus('agent-context-status',tr(error.message));}
+    }catch(error){if(!settingsFailure(error.message))setStatus('agent-context-status',tr(error.message));}
     finally{
       contextCancel.disabled=contextModel.disabled=contextMode.disabled=contextTokens.disabled=false;
       syncSelects();

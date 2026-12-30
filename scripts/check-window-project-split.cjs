@@ -412,7 +412,7 @@ if (require.main === module) (async()=>{
         const switches=panel.getByRole('switch');
         const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
         await panel.locator('#team-local-toggle:enabled').waitFor();
-        await panel.locator('#accept-status').getByText('Общий список задач не получен (код 400)').waitFor();
+        assert.equal((await panel.locator('#accept-status').textContent()).trim(),'','a background task-list failure must not change the Permissions card');
         delete network.task_list_error;
         assert.deepEqual(await states(),['mixed','false','false']);
         assert.equal(await panel.getByRole('region',{name:'Мак'}).getByRole('switch').count(),1);

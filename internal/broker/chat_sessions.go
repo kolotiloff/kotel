@@ -17,6 +17,7 @@ type chatSession struct {
 }
 
 type ChatSession struct {
+	Worker     string    `json:"worker,omitempty"`
 	Audience   string    `json:"audience"`
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`

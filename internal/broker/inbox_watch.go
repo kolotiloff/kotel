@@ -221,6 +221,7 @@ func (s *Service) waitInboxResponse(ctx context.Context, n Network, after int64,
 	if current, ok := s.Network(); !ok || current != n {
 		return false, nil, ErrNetworkChanged
 	}
+	s.noteMemberRead(c)
 	alignInboxClock(out.Messages, out.ServerTime)
 	return out.Ready, out.Messages, nil
 }

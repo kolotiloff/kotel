@@ -202,6 +202,15 @@ func (s *Service) PairedTeam(ctx context.Context, n Network, in NetworkTeamReque
 		client.Transport.(*http.Transport).ResponseHeaderTimeout = client.Timeout
 	}
 	status, err := call(ctx, client, http.MethodPost, c.Address, networkTeamPath, c.DeviceKey, in, &reply)
+	// Team status uses POST but only reads the authenticated directory.
+	// Give short requests time to drain and discard any partial response.
+	if in.Action == "team-status" && lostPresenceReply(err) && waitForStatusProbe(ctx) == nil {
+		if current, ok := s.Network(); !ok || current != n {
+			return NetworkTeam{}, ErrNetworkChanged
+		}
+		reply = networkTeamReply{}
+		status, err = call(ctx, client, http.MethodPost, c.Address, networkTeamPath, c.DeviceKey, in, &reply)
+	}
 	if err != nil {
 		// A lost status read does not mean the network left its team. Only
 		// preserve display data until the next regular poll, never retry writes.

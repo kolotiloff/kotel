@@ -13,7 +13,7 @@ Check the connected server's tools and instructions first. The external project 
 
 ## Advising the current coordinator
 
-An independent session working on the same project can use `administrator_chat` on the project MCP connection. Send a finding with `action=send`, a unique `op_id` and `text`. Read the reply with `action=inbox` or `action=wait` on that same tool. Use `action=read` with the last handled sequence in `through`. Check history after an uncertain result. The human administrator can also read this thread. Stay in the observer role by avoiding the top-level `wait` and task dispatch tools, which can take over coordination.
+An independent session working on the same project can use `administrator_chat` on the project MCP connection. Send a finding with `action=send`, a unique `op_id` and `text`. Read the reply with `action=inbox` or `action=wait` on that same tool. Use `action=read` with the last handled sequence in `through`. Check history after an uncertain result. The default `audience=coordinator` thread is also visible to the human administrator. Use `audience=all` only for messages explicitly meant for everyone in Workers. Include that same audience for shared inbox, wait, history and read. Never retry a private message as a broadcast. Stay in the observer role by avoiding the top-level `wait` and task dispatch tools, which can take over coordination.
 
 ## Project conversations
 

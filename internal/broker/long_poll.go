@@ -8,9 +8,13 @@ import (
 
 var errPollCapacity = errors.New("watch capacity")
 
+// Six members behind one NAT can each send an ordinary request at the
+// same time. Leave those slots free even when both chat and inbox are idle.
+const publicPollLimit = maxConnectionsPerPublicSource / 4
+
 // Inbox, update, chat and model polls share the listener. Several devices behind
 // one public address can otherwise consume every connection just waiting for
-// work. Limit idle polls to half of each listener budget. This is separate
+// work. Use at most half of each listener budget. This is separate
 // from the listener's hard caps, which still apply before authentication.
 type longPollSlots struct {
 	mu        sync.Mutex
@@ -26,7 +30,7 @@ func (s *longPollSlots) reserve(r *http.Request) func() {
 	public := !localRequest(r)
 	limit := maxConnectionsPerSource / 2
 	if public {
-		limit = maxConnectionsPerPublicSource / 2
+		limit = publicPollLimit
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

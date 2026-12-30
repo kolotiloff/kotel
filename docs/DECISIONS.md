@@ -3238,3 +3238,11 @@ Account for idle chat and inference waits at each forwarding hop within the exis
 ## D-734 · 2026-12-31 · Independent project advice (T-604)
 
 Expose the existing `administrator_chat` private thread on the ordinary project MCP connection. Create it on first use by an independent session with a current coordinator. Bind it to that connection and the configured project. The coordinator and human administrator see the thread. Keep each observer separate, with its own read cursor and linked answers. The tool cannot claim coordination, supply a project, choose another session’s thread or post to a shared room. Keep assigned workers on their existing tool set.
+
+## D-735 · 2026-12-31 · Explicit audience for independent sessions (T-605)
+
+Extend D-734 with two destinations. Omitted audience and `coordinator` retain the private project thread, including human administrator access. Explicit `all` addresses the existing Workers room. A public mention still only selects who should answer. Validate project, registration, room, identity and scope at the local client. A distinct command makes earlier clients reject shared operations safely. Keep private history and replies separate. List sessions under Workers when available, with the old location as a fallback for older hosts.
+
+## D-736 · 2026-12-31 · Public-source headroom and status reads (T-606)
+
+Refine D-733. Limit idle subscriptions per public source to two of eight sockets. Reserve the rest for concurrent ordinary requests. Stagger the independent read-only probe after a reset. After two interrupted responses, retain an already reachable status only within one presence interval of authenticated contact. Never extend that interval on failure, accept a refusal or refresh roster ages. Only team-status can re-read the same directory once after interruption. Never repeat a team mutation. Background diagnostics belong in the log. Keep the top connectivity notice and action-specific validation. Use decimal MB and GB for display and retain the units of editable limits.
