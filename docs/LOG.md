@@ -1,5 +1,9 @@
 # Work log
 
+**T-603.** Published [Kotel 1.0.62 (363)](https://github.com/kolotiloff/kotel/releases/tag/v1.0.62) at `1c3a4d6f41118f677b0ceae53cc69b8ef5129c6b`. The [release run](https://github.com/kolotiloff/kotel/actions/runs/52755822809) verified in-place upgrades and the public update channel on Apple silicon and both Windows and Linux architectures. The Mac check ran on the second attempt after the first expired in the queue. All five published manifests match the signed draft and source revision.
+
+**T-603.** Merged [PR #485](https://github.com/kolotiloff/kotel/pull/485) after all 16 enabled hosted jobs passed. The first Mac Go 1.25 job could not acquire a runner and passed on retry. Rechecked cross-project and cross-network messages, linked replies, selective wake and skill coverage. A separate paired CLI fixture used read_file on a 1600 × 950 JPEG in a remote project and fetched a 60 × 60 region using inspect_image. The [live runs](reports/2026-12-30-t603-antigravity.md) cover chat pictures and recovery before task delivery.
+
 **T-603.** Restored the original sending clock, sent check and read double check below outgoing messages. Removed visible status words while retaining tooltips and accessible labels. Checked both themes in Chromium and WebKit.
 
 **T-603.** Moved the time and outgoing read status below the message bubble. Dropped the inline space reserved for the time and checks. Kept the reader count on hover and the separate pending and failure states. Checked the worker and coordinator examples in light and dark themes in Chromium and WebKit.
