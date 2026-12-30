@@ -114,6 +114,11 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 ## Token usage audit (T-585)
 
+**Current step after 1.0.60.** [The signed release is public](https://github.com/kolotiloff/kotel/releases/tag/v1.0.60). The floating-chat follow-up is [PR #478](https://github.com/kolotiloff/kotel/pull/478). Continue the token audit from the [measured baseline](reports/T-585-token-baseline.md).
+
+- [x] Measure worker and coordinator startup instructions, schemas, empty and busy worker inboxes, read acknowledgements and repeated wait guidance on isolated stores with one and six workers.
+- [x] Separate the archived provider counters into fresh input, cached input and output and record the missing matched chat comparison.
+
 **T-585 follow-up after 1.0.59.** In an isolated six-worker fixture the roster used 1,492 of 1,616 bytes for an empty inbox. Repeated wait guidance used 860 of 967 bytes. These measurements describe payload sizes only. Compare provider usage before changing delivery.
 
 - [x] Shorten repeated coordinator wait guidance. Verified timeouts, remote reports, cursor advancement and mode changes on the [isolated pair](reports/2026-12-29-t585-wait.md).
