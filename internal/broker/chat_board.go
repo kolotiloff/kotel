@@ -19,6 +19,8 @@ type chatBinding struct {
 	Seen             int64 `json:",omitempty"`
 	Read             int64
 	WorkerRead       int64 `json:",omitempty"`
+	TeamRead         int64 `json:",omitempty"`
+	TeamSince        int64 `json:",omitempty"`
 }
 
 func boardRoom(id string) bool { return len(id) == 34 && strings.HasPrefix(id, "c:") }

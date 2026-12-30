@@ -47,13 +47,18 @@ func (t *chatActivity) observe(q ChatRequest, v *ChatView, now int64) {
 	for i := range v.Rooms {
 		room := &v.Rooms[i]
 		t.countOnline(room)
+		if room.TeamCoordinators != nil {
+			t.countOnline(room.TeamCoordinators)
+		}
 		if room.Board != nil {
 			t.countOnline(room.Board)
 		}
 	}
 	for i := range v.Rooms {
 		room := &v.Rooms[i]
-		if room.ID != v.Room {
+		if v.Room == TeamCoordinatorsRoom {
+			room = room.TeamCoordinators
+		} else if room.ID != v.Room {
 			room = room.Board
 		}
 		if room == nil || room.ID != v.Room || room.Invited || room.Audience == "" || !slices.Contains(room.People, v.Self) {

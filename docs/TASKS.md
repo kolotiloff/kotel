@@ -1,5 +1,7 @@
 # Tasks
 
+**T-603 · Team coordinator chat.** Give the Team section Administrators and Coordinators. Allow active project coordinators to post, mention and reply across projects. Implementation is on `feat/t-603-team-coordinators-chat`.
+
 **T-602 · Network storage measurements.** Request a new sample from each active network member on Refresh. Show individual progress, measurement errors, offline clients, timeouts and older versions while preserving the previous successful sample. Implemented in PR #482 and published in 1.0.61 (362). The hosted checks and signed upgrades on all five targets passed. The release workflow now defaults to the `macos-26` runner used for 1.0.61.
 
 **T-601 · Completed on the development branch.** Use uppercase MB throughout size displays, including limits, downloads and sub-megabyte attachments.

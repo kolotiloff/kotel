@@ -11,7 +11,7 @@ const agentDelivery = ` AND NOT EXISTS (
  SELECT 1 FROM chat_refs r LEFT JOIN chat_refs parent ON parent.seq=r.reply_to
  WHERE r.seq=chat_posts.seq AND ((r.mention<>'' AND r.mention<>?) OR
  (r.mention='' AND parent.mention<>'' AND chat_posts.author=parent.mention
- AND NOT (chat_posts.room LIKE 'w:%' AND EXISTS (
+ AND NOT ((chat_posts.room LIKE 'w:%' OR chat_posts.room='team-coordinators') AND EXISTS (
  SELECT 1 FROM chat_posts original WHERE original.seq=r.reply_to AND original.author=?)))))`
 
 type ChatQuote struct {

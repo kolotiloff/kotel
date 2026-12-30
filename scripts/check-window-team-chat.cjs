@@ -89,15 +89,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         if(data.action==='read')read=Math.max(data.read,read);
         if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
+        const teamBoard={id:'team-coordinators',people:['a','b','c:team-studio','c:team-radio'],unread:0,audience:'team-board'};
+        const teamPosts=[{author:'c:team-radio',name:'Радио',text:'Согласуем общий коммит?',seq:12,at:1700000000}];
         const workers=data.room==='w:studio'&&data.action==='history';
         const unchanged=workers&&data.op==='history-v1:worker-page';
-        return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
-          typing:data.op==='typing-v1'?typing:undefined,projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
+        return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'},{id:'c:team-studio',name:'Работа'},{id:'c:team-radio',name:'Радио'}],
+          typing:data.op==='typing-v1'?typing:undefined,projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone',teamCoordinators:teamBoard},
             {id:'studio',name:'Работа',online:2,unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
              workers:{id:'w:studio',name:'Работа',online:unchanged?2:1,people:['a','b','c:b'],unread:0,audience:'workers'},
              board:{id:'c:studio',name:'Работа',online:2,offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
           historyVersion:workers?'worker-page':undefined,unchanged,
-          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:workers?(unchanged?undefined:[{author:'b',text:'Worker room',imageCount:1,seq:10,at:1700000000}]):data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
+          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='team-coordinators'?teamPosts:workers?(unchanged?undefined:[{author:'b',text:'Worker room',imageCount:1,seq:10,at:1700000000}]):data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'Mock',projects:[{name:'Mock',folder:'/demo'}],agents:[],tasks:[],shared:[],tasks_enabled:true},
@@ -602,6 +604,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const teamTab=channel('all');
     assert.equal(await teamTab.getAttribute('aria-current'),'true');
     await teamTab.press('ArrowDown');
+    const teamCoordinatorsTab=channel('team-coordinators');
+    assert.equal(await teamCoordinatorsTab.evaluate(n=>n===document.activeElement),true);
+    await teamCoordinatorsTab.press('ArrowDown');
     assert.equal(await channel('studio').evaluate(n=>n===document.activeElement),true);
     await channel('studio').click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='Проверю и напишу сюда.');
@@ -683,6 +688,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await chat.locator('.am-team-picker input').isVisible(),false);
     await channel('all').click();
     await chat.locator('header h3',{hasText:'Команда «Студия»'}).waitFor();
+    await switchChannel('team-coordinators');
+    await chat.locator('article[data-seq="12"]',{hasText:'Согласуем общий коммит?'}).waitFor();
+    await input.fill('@Радио');
+    await chat.getByRole('option',{name:'Радио'}).click();
+    await input.fill('Готов к проверке.');
+    await input.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+    assert.equal(sent.at(-1).room,'team-coordinators');
+    assert.equal(sent.at(-1).mention,'c:team-radio');
+    await switchChannel('all');
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
     const muted=await sounds();
     latest={...latest,seq:5};
@@ -715,7 +730,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await input.isVisible(),false);
     assert.equal(await picker.locator('.am-team-avatar,.am-team-symbol,button svg').count(),0);
     const labels=picker.locator('.am-team-channel > :first-child');
-    assert.deepEqual(await labels.allTextContents(),['Общий чат','Администраторы','Координаторы','Воркеры']);
+    assert.deepEqual(await labels.allTextContents(),['Администраторы','Координаторы','Администраторы','Координаторы','Воркеры']);
     const positions=await picker.locator('.am-team-project-name,.am-team-project-row > :first-child').evaluateAll(nodes=>nodes.map(node=>{
       const range=document.createRange();
       range.selectNodeContents(node);

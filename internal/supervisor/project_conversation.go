@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,20 +18,25 @@ import (
 // mapping from a title, a checkout path or another device's active session.
 func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, projects []core.ChatProject) (bool, error) {
 	changed := false
-	if broker.IsNetworkChat(v.Scope) {
+	teamBoard := len(v.Rooms) > 0 && v.Rooms[0].TeamCoordinators != nil
+	if broker.IsNetworkChat(v.Scope) || teamBoard {
+		action := "open_project"
+		if teamBoard {
+			action = "open_team_project"
+		}
 		// Publish the project's public title and opaque key even when the
 		// drawer on the coordinator's computer has never been opened.
 		known := map[string]string{}
-		for _, r := range v.Rooms {
-			if r.Origin && (r.Workers == nil || r.WorkerKey != "") {
+		for _, r := range slices.Concat(v.Rooms, v.TeamProjects) {
+			if r.ProjectKey != "" && (teamBoard || r.Origin && (r.Workers == nil || r.WorkerKey != "")) {
 				known[r.ProjectKey] = r.Name
 			}
 		}
 		for _, p := range projects {
-			if p.Session == "" || known[p.Key] == p.Name {
+			if name, exists := known[p.Key]; p.Session == "" || exists && (teamBoard || name == p.Name) {
 				continue
 			}
-			opened, e := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: p.Key, Name: p.Name, Target: s.workerProjectKey(p.Local)})
+			opened, e := s.chatExchange(ctx, broker.ChatRequest{Action: action, Scope: v.Scope, Self: v.Self, Op: p.Key, Name: p.Name, Target: s.workerProjectKey(p.Local)})
 			if e != nil {
 				return changed, e
 			}
@@ -40,7 +46,19 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView, p
 			}
 		}
 	}
+	visibleKeys := make(map[string]bool)
 	for _, room := range v.Rooms {
+		if room.ProjectKey != "" {
+			visibleKeys[room.ProjectKey] = true
+		}
+	}
+	rooms := append([]broker.ChatRoom(nil), v.Rooms...)
+	for _, room := range v.TeamProjects {
+		if !visibleKeys[room.ProjectKey] {
+			rooms = append(rooms, room)
+		}
+	}
+	for _, room := range rooms {
 		if broker.IsNetworkChat(v.Scope) && !room.Origin {
 			continue
 		}
@@ -163,11 +181,20 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return nil, core.ErrRejected
 	}
 	q := broker.ChatRequest{Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
-	if a.Room != "" {
-		if a.Room != "workers" || a.Thread != "" {
-			return nil, core.ErrRejected
-		}
+	if a.Room != "" && a.Thread != "" {
+		return nil, core.ErrRejected
+	}
+	switch a.Room {
+	case "":
+	case "workers":
 		q.Room = "w:" + route.Room
+	case "team":
+		if broker.IsPersonalChat(route.Scope) {
+			return nil, errors.New("The team coordinators room requires an enrolled team chat.")
+		}
+		q.Room, q.Target = broker.TeamCoordinatorsRoom, route.Room
+	default:
+		return nil, core.ErrRejected
 	}
 	if a.Thread != "" {
 		if !broker.IsProjectSessionRoom(route.Room, a.Thread) || a.Mention != "" || a.Action == "images" || a.Action == "status" {
@@ -246,6 +273,10 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 			unread += room.Workers.Unread
 			seq, through = max(seq, room.Workers.Latest.Seq), 0
 		}
+		if team := room.TeamCoordinators; team != nil && team.Unread > 0 && team.Latest != nil {
+			unread += team.Unread
+			seq, through = max(seq, team.Latest.Seq), 0
+		}
 		for _, thread := range room.Sessions {
 			if thread.Unread > 0 {
 				unread += thread.Unread
@@ -282,6 +313,9 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
 	if room.Workers != nil {
 		result["workers_unread"] = room.Workers.Unread
+	}
+	if room.TeamCoordinators != nil {
+		result["team_unread"] = room.TeamCoordinators.Unread
 	}
 	if a.Thread != "" {
 		result["thread"] = a.Thread

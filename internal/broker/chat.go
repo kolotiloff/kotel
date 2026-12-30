@@ -80,17 +80,18 @@ type ChatPost struct {
 	Op             string     `json:"op"`
 }
 type ChatRoom struct {
-	Workers    *ChatRoom        `json:"workers,omitempty"`
-	WorkerKey  string           `json:"workerKey,omitempty"`
-	Sessions   []ChatSession    `json:"sessions,omitempty"`
-	Online     int              `json:"online,omitempty"`
-	ChangedAt  map[string]int64 `json:"changedAt,omitempty"`
-	Origin     bool             `json:"origin,omitempty"`
-	Offline    []string         `json:"offline,omitempty"`
-	Mapped     bool             `json:"mapped,omitempty"`
-	Board      *ChatRoom        `json:"board,omitempty"`
-	Bound      bool             `json:"bound,omitempty"`
-	ProjectKey string           `json:"projectKey,omitempty"`
+	TeamCoordinators *ChatRoom        `json:"teamCoordinators,omitempty"`
+	Workers          *ChatRoom        `json:"workers,omitempty"`
+	WorkerKey        string           `json:"workerKey,omitempty"`
+	Sessions         []ChatSession    `json:"sessions,omitempty"`
+	Online           int              `json:"online,omitempty"`
+	ChangedAt        map[string]int64 `json:"changedAt,omitempty"`
+	Origin           bool             `json:"origin,omitempty"`
+	Offline          []string         `json:"offline,omitempty"`
+	Mapped           bool             `json:"mapped,omitempty"`
+	Board            *ChatRoom        `json:"board,omitempty"`
+	Bound            bool             `json:"bound,omitempty"`
+	ProjectKey       string           `json:"projectKey,omitempty"`
 
 	InvitedByMe []string  `json:"invitedByMe,omitempty"`
 	ID          string    `json:"id"`
@@ -104,7 +105,8 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
-	RosterVersion string `json:"rosterVersion,omitempty"`
+	TeamProjects  []ChatRoom `json:"teamProjects,omitempty"`
+	RosterVersion string     `json:"rosterVersion,omitempty"`
 	notify        []string
 	EventCursor   string `json:"eventCursor,omitempty"`
 
@@ -145,6 +147,7 @@ type chatSeat struct {
 	InvitedBy   string
 }
 type chatGroup struct {
+	TeamOnly           bool   `json:",omitempty"`
 	Source             string `json:",omitempty"`
 	ProjectKey, Origin string
 	ID, Name           string
@@ -179,6 +182,9 @@ func (b *chatBook) remove(device string) {
 	for _, g := range b.Groups {
 		delete(g.Seats, id)
 	}
+	b.Groups = slices.DeleteFunc(b.Groups, func(group chatGroup) bool {
+		return group.TeamOnly && len(group.Seats) == 0
+	})
 }
 
 func loadChat(tx *sql.Tx) (chatBook, error) {
@@ -222,11 +228,11 @@ func (q ChatRequest) ValidPost() bool {
 			q.Audience == hash(q.Room) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && q.Mention == "" && q.ReplyTo >= 0 &&
 			len(q.Images) == 0 && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
 	}
-	if q.ReplyTo < 0 || q.Mention != "" && !(boardRoom(q.Room) && boardRoom(q.Mention) ||
+	if q.ReplyTo < 0 || q.Mention != "" && !((boardRoom(q.Room) || q.Room == TeamCoordinatorsRoom) && boardRoom(q.Mention) ||
 		workerChatID(q.Room) && chatRecipient(q.Mention)) {
 		return false
 	}
-	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room) || WorkerChatRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
+	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || q.Room == TeamCoordinatorsRoom || len(q.Room) == 32 || boardRoom(q.Room) || WorkerChatRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
 }
 func chatAudience(g chatGroup) (ids []string, stamp string) {
 	var audience []string
@@ -455,7 +461,11 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return reject("membership")
 		}
 		changed = true
-	case "open_project":
+	case "open_project", "open_team_project":
+		teamOnly := q.Action == "open_team_project"
+		if teamOnly && team == "" {
+			return reject("permission")
+		}
 		// Only the originating person can resolve this local project key.
 		// Never reuse a room based on a display name supplied by a peer.
 		if q.Room != "" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || !validDeviceName(q.Name) {
@@ -471,9 +481,15 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 					seat.WorkerKey = q.Target
 					g.Seats[d.Person], changed = seat, true
 				}
-				if team == "" && g.Name != q.Name {
+				if (team == "" || g.TeamOnly) && g.Name != q.Name {
 					book.Groups[i].Name = q.Name
 					changed = true
+				}
+				if g.TeamOnly && !teamOnly {
+					if book.projectRooms() >= 32 {
+						return reject("full")
+					}
+					book.Groups[i].TeamOnly, changed = false, true
 				}
 				q.Room = g.ID
 				break
@@ -482,7 +498,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		if q.Room != "" {
 			break
 		}
-		if len(book.Groups) >= 32 {
+		if (teamOnly && len(book.Groups)-book.projectRooms() >= 128) || (!teamOnly && book.projectRooms() >= 32) {
 			return reject("full")
 		}
 		id, e := randomHex(16)
@@ -493,7 +509,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		if hexKey.MatchString(q.Target) {
 			seat.WorkerKey = q.Target
 		}
-		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, Source: source, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: seat}})
+		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, TeamOnly: teamOnly, Source: source, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: seat}})
 		q.Room = id
 		changed = true
 	case "invite":
@@ -501,7 +517,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return reject("permission")
 		}
 		for _, g := range book.Groups {
-			if g.ID != q.Room {
+			if g.ID != q.Room || g.TeamOnly {
 				continue
 			}
 			seat, member := g.Seats[d.Person]
@@ -515,7 +531,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return reject("membership")
 		}
 	case "project":
-		if len(book.Groups) >= 32 || !validDeviceName(q.Name) || len(q.People) == 0 || len(q.People) > 128 {
+		if book.projectRooms() >= 32 || !validDeviceName(q.Name) || len(q.People) == 0 || len(q.People) > 128 {
 			return reject("permission")
 		}
 		id, e := randomHex(16)
@@ -566,8 +582,19 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		q.Room = "all"
 	}
 	var selected chatGroup
+	teamBoard := q.Room == TeamCoordinatorsRoom
+	agent := strings.HasPrefix(q.Action, "agent_")
+	var teamRoom chatGroup
+	var teamCoordinators map[string]teamCoordinator
+	if teamBoard || (team != "" && agent && (q.Action == "agent_status" || q.Action == "agent_inbox")) {
+		if team == "" {
+			return reject("membership")
+		}
+		teamRoom, teamCoordinators = teamBoardGroup(book)
+	}
 	for _, g := range book.Groups {
-		if g.ID == q.Room || ((boardRoom(q.Room) || WorkerChatRoom(q.Room)) && g.ID == q.Room[2:]) {
+		if g.ID == q.Room || ((boardRoom(q.Room) || WorkerChatRoom(q.Room)) && g.ID == q.Room[2:]) ||
+			teamBoard && ((!agent && g.ID == "all") || (agent && g.ID != "all" && g.ID == q.Target)) {
 			selected = g
 		}
 	}
@@ -575,9 +602,17 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	if !allowed || seat.Since < 0 {
 		return reject("membership")
 	}
+	if selected.TeamOnly {
+		switch q.Action {
+		case "open_team_project", "bind", "unbind", "agent_status", "agent_inbox", "agent_watch":
+		default:
+			if !teamBoard || !agent {
+				return reject("permission")
+			}
+		}
+	}
 	parent := selected
 	who := d.Person
-	agent := strings.HasPrefix(q.Action, "agent_")
 	worker := strings.HasPrefix(q.Action, "worker_")
 	workers := WorkerChatRoom(q.Room)
 	board := boardRoom(q.Room)
@@ -590,7 +625,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return reject("project")
 		}
 		for _, g := range book.Groups {
-			if g.ID == q.Room {
+			if g.ID == q.Room || g.TeamOnly {
 				continue
 			}
 			other := g.Seats[d.Person]
@@ -619,12 +654,12 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			switch {
 			case seat.Agent == nil:
 				v.notifyRoom(parent, "")
-				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Since}
+				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Since, TeamSince: last}
 			case seat.Agent.Verifier != q.Link:
 				v.notifyRoom(parent, "")
 				// Record the switch in the same transaction as the new binding.
 				// The initial claim and a repeated binding are silent.
-				if last < 100000 {
+				if last < 100000 && !selected.TeamOnly {
 					op, e := randomHex(16)
 					if e != nil {
 						return nil, e
@@ -634,7 +669,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 						return nil, e
 					}
 				}
-				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Agent.Read, WorkerRead: seat.Agent.WorkerRead, ChangedAt: now, InheritedThrough: last}
+				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Agent.Read, WorkerRead: seat.Agent.WorkerRead, TeamRead: seat.Agent.TeamRead, TeamSince: seat.Agent.TeamSince, ChangedAt: now, InheritedThrough: last}
 			}
 		} else {
 			if q.Op != "" {
@@ -648,11 +683,17 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			seat.Agent = nil
 		}
+		if q.Action == "bind" && !selected.TeamOnly && team != "" {
+			book.adoptTeamBinding(selected.ID, d.Person, d.ID, q.Op, seat.Agent)
+		}
 		selected.Seats[d.Person] = seat
 		changed = true
 	}
+	if changed && team != "" && (q.Action == "bind" || q.Action == "unbind") {
+		v.notifyRoom(book.Groups[0], "")
+	}
 	if agent {
-		if selected.Source != source || (!board && !workers) || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
+		if selected.Source != source || (!board && !workers && !teamBoard) || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
 			return reject("permission")
 		}
 		if q.Action == "agent_watch" {
@@ -670,6 +711,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 		who = "c:" + d.Person
+		if teamBoard {
+			who = teamCoordinatorID(parent, d.Person)
+		}
 		v.Self = who
 		q.Action = strings.TrimPrefix(q.Action, "agent_")
 		if inbox {
@@ -707,6 +751,13 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		selected = boardGroup(selected)
 		seat = selected.Seats[who]
+	}
+	if teamBoard {
+		selected = teamRoom
+		seat = selected.Seats[who]
+		if _, ok := selected.Seats[who]; !ok {
+			return reject("permission")
+		}
 	}
 	if q.Action == "images" {
 		v.Images, err = readChatImages(tx, q.Room, seat.Since, q.Seq)
@@ -750,20 +801,26 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				if _, ok := selected.Seats[q.Mention]; !ok || q.Mention == who {
 					return reject("recipient")
 				}
-				if workers {
+				if teamBoard {
+					label = teamCoordinators[q.Mention].name(book)
+				} else if workers {
 					label = projectChatName(book, parent, q.Mention)
 				} else {
 					label = book.People[q.Mention[2:]]
 				}
 			}
+			recipient := q.Mention
 			if q.ReplyTo != 0 {
-				var to string
-				err = tx.QueryRow("SELECT coalesce(r.mention,'') FROM chat_posts LEFT JOIN chat_refs r USING(seq) WHERE room=? AND seq=? AND seq>?"+ordinaryPost, q.Room, q.ReplyTo, seat.Since).Scan(&to)
+				var to, author string
+				err = tx.QueryRow("SELECT coalesce(r.mention,''),chat_posts.author FROM chat_posts LEFT JOIN chat_refs r USING(seq) WHERE room=? AND seq=? AND seq>?"+ordinaryPost, q.Room, q.ReplyTo, seat.Since).Scan(&to, &author)
 				if errors.Is(err, sql.ErrNoRows) || (agent || worker) && to != "" && to != who {
 					return reject("reply")
 				}
 				if err != nil {
 					return nil, err
+				}
+				if teamBoard && recipient == "" && to != "" && who == to {
+					recipient = author
 				}
 			}
 			if q.Action == "lookup" {
@@ -794,6 +851,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				}
 			}
 			name := boardName(book, who)
+			if teamBoard && agent {
+				name = teamCoordinators[who].name(book)
+			}
 			if worker {
 				name = q.Name + " («" + book.People[d.Person] + "»)"
 			}
@@ -814,9 +874,14 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				}
 			}
 			v.Recorded = true
-			v.notifyRoom(parent, "")
-			if board || workers {
-				v.notifyPost(parent, who, q.Mention)
+			if teamBoard {
+				v.notifyRoom(book.Groups[0], "")
+				v.notifyTeamCoordinators(teamCoordinators, who, recipient)
+			} else {
+				v.notifyRoom(parent, "")
+				if board || workers {
+					v.notifyPost(parent, who, q.Mention)
+				}
 			}
 		}
 		return v, nil
@@ -836,6 +901,15 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		seat.Read = q.Read
 		selected.Seats[who] = seat
+		if teamBoard {
+			if agent {
+				teamCoordinators[who].binding.TeamRead = q.Read
+			} else {
+				member := parent.Seats[d.Person]
+				member.BoardRead = q.Read
+				parent.Seats[d.Person] = member
+			}
+		}
 		if board {
 			member := parent.Seats[d.Person]
 			if agent {
@@ -860,7 +934,11 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			parent.Seats[d.Person] = member
 		}
 		changed = true
-		v.notifyRoom(parent, "")
+		if teamBoard {
+			v.notifyRoom(book.Groups[0], "")
+		} else {
+			v.notifyRoom(parent, "")
+		}
 	}
 	if changed {
 		switch q.Action {
@@ -899,9 +977,21 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				return nil, e
 			}
 			v.Rooms[0].Workers = &workerSummary
+			if teamRoom.ID != "" {
+				teamSelf := teamCoordinatorID(parent, d.Person)
+				summary, e := roomSummary(tx, teamRoom, teamSelf)
+				if e != nil {
+					return nil, e
+				}
+				v.Rooms[0].TeamCoordinators = &summary
+			}
 		}
 		for _, id := range r.People {
-			v.People = append(v.People, ChatPerson{ID: id, Name: projectChatName(book, parent, id)})
+			name := projectChatName(book, parent, id)
+			if entry, ok := teamCoordinators[id]; teamBoard && ok {
+				name = entry.name(book)
+			}
+			v.People = append(v.People, ChatPerson{ID: id, Name: name})
 		}
 		if compactWorker {
 			v.RosterVersion = workerRosterVersion(q, parent, selected, v.People)
@@ -935,6 +1025,13 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				r.ProjectKey = s.LocalKey
 			}
 			r.Mapped = r.ProjectKey != "" || s.LocalKey != "" || s.Agent != nil
+			if g.TeamOnly {
+				if r.Origin {
+					r.Board = &ChatRoom{Bound: s.Agent != nil && s.Agent.Device == d.ID}
+					v.TeamProjects = append(v.TeamProjects, r)
+				}
+				continue
+			}
 			if !r.Invited {
 				r.WorkerKey = s.WorkerKey
 				r.People, r.Audience = chatAudience(g)
@@ -988,8 +1085,24 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			v.Rooms = append(v.Rooms, r)
 		}
+		if team != "" {
+			room, coordinators := teamBoardGroup(book)
+			summary, e := roomSummary(tx, room, d.Person)
+			if e != nil {
+				return nil, e
+			}
+			for _, id := range summary.People {
+				if entry, ok := coordinators[id]; ok {
+					v.People = append(v.People, ChatPerson{ID: id, Name: entry.name(book)})
+					if entry.binding.Seen == 0 || now-entry.binding.Seen > 90 {
+						summary.Offline = append(summary.Offline, id)
+					}
+				}
+			}
+			v.Rooms[0].TeamCoordinators = &summary
+		}
 	}
-	if q.Action == "open_project" {
+	if q.Action == "open_project" || q.Action == "open_team_project" {
 		v.Room = q.Room
 	}
 	// A desktop read acknowledgment only needs updated counters. Sending

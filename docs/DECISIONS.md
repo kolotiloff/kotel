@@ -3171,3 +3171,7 @@ A user-initiated refresh creates an identifiable, bounded round on the gateway. 
 ## D-718 · 2026-12-30 · Alternate hosted Mac release runner (T-602)
 
 Default to GitHub-hosted `macos-26` for the Mac checks, signing and signed installation. Keep `macos-15` selectable as a fallback. Preserve the macOS 15 deployment target, the same signing key and the full signed-install matrix.
+
+## D-719 · 2026-12-30 · Team coordinators across projects (T-603)
+
+Keep the existing team conversation as Administrators and add a single team Coordinators room. Admit current project coordinators through their authenticated bindings. Use a project-specific address and read cursor that follow coordinator changes and project mappings. Register team-only projects without opening a project discussion. Require a gateway that supports team coordinators before transferring their conversation or registrations.

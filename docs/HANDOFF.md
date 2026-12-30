@@ -40,6 +40,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-603 · Team coordinator chat.** Team Administrators retains the former general room. Team Coordinators supports cross-project messages and uses the existing project coordinator claims. See [the chat guide](TEAM_CHAT.md#team-coordinator-conversation). Await review and a release.
+
 **T-585** · 1.0.60 is public. The [chat follow-up](https://github.com/kolotiloff/kotel/pull/478) passed its hosted checks at ccd5a462. The [one- and six-worker baseline](reports/T-585-token-baseline.md) identified repeated worker acknowledgements and unchanged rosters. The compact responses are included in T-597. Matched provider trials await an isolated test login.
 
 **T-591** · The release candidate includes upper-right notification cards with equal top and right gaps. Opening a task outcome explicitly reveals the latest report even in an existing tab. Short completed reports align above the composer. Loading pictures keeps a pinned transcript at its end.

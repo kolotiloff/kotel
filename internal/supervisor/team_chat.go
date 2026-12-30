@@ -96,7 +96,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		}
 		return nil, core.ErrRejected
 	}
-	if q.Action == "bind" || q.Action == "unbind" || q.Action == "enter" {
+	if q.Action == "bind" || q.Action == "unbind" || q.Action == "enter" || q.Action == "open_team_project" {
 		return nil, core.ErrRejected
 	}
 	// An older desktop backend must reject a linked send instead of silently
@@ -287,9 +287,9 @@ func (s *Supervisor) flushTeamChat(ctx context.Context) bool {
 	return false
 }
 
-// Keep personal projects discoverable from another paired desktop when
-// the coordinator computer has no window open. Never enroll a team member.
-func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
+// Keep active projects discoverable in chat when the coordinator computer
+// has no window open. Never enroll a team member.
+func (s *Supervisor) publishChatProjects(ctx context.Context) {
 	n, ok := s.server.Network()
 	if !ok {
 		return
@@ -299,8 +299,8 @@ func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	scope := n.PersonalChatScope()
-	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state", Scope: scope})
-	if err != nil || v.Scope != scope {
+	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err != nil || v.Scope != scope && v.Team == "" {
 		return
 	}
 	if v.State != "standalone" && v.State != "active" {
@@ -341,7 +341,7 @@ func (s *Supervisor) resumeChatDelivery() {
 func (s *Supervisor) runTeamChat(ctx context.Context) {
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
-	s.publishPersonalProjects(ctx)
+	s.publishChatProjects(ctx)
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
 		s.chatRetryPending.Store(false)
@@ -355,7 +355,7 @@ func (s *Supervisor) runTeamChat(ctx context.Context) {
 			return
 		case <-retry:
 		case <-tick.C:
-			s.publishPersonalProjects(ctx)
+			s.publishChatProjects(ctx)
 		case <-s.chatWake:
 		}
 	}

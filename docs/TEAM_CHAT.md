@@ -34,7 +34,7 @@ All room members can read a directed post and its answer. Only the addressed coo
 
 ## Switching project tabs (T-558)
 
-The compact team view opens the chat list with the back arrow. At a panel width of 560 pixels or more the list stays to the left of the conversation. The Team section holds the general chat. Project sections open Administrators, Coordinators and Workers directly. Each channel has a separate unread count. The header and composer stay in place during a history read. Reply cards clip a straight, contrasting rule to their rounded outline. Drafts, quotes, addresses and attachments stay separate.
+The compact team view opens the chat list with the back arrow. At a panel width of 560 pixels or more the list stays to the left of the conversation. The Team section opens Administrators and Coordinators. Project sections open Administrators, Coordinators and Workers directly. Each channel has a separate unread count. The header and composer stay in place during a history read. Reply cards clip a straight, contrasting rule to their rounded outline. Drafts, quotes, addresses and attachments stay separate.
 
 **Dictation (T-559).** On desktops with task dictation, use the microphone beside Send or the existing dictation shortcut while the chat field has focus. Chat shares the task language, model, input mode and silence settings. The plus changes to Cancel during recording and recognition. Existing attachments stay in the draft. Finish dictating to insert text at the cursor or replace a selection. Review the draft and send it separately. Changing the room or its audience, closing chat or hiding the conversation cancels recording and discards late results.
 
@@ -108,6 +108,14 @@ The first two cases display text before the history response. An uncached room w
 Cold visits still needed one page each (665–669 ms with the artificial delay). The older gateway fixture verifies that the fallback refresh updates presence without replacing the worker post or downloading its picture again.
 
 **Event fixture (D-680).** In separate WebKit and Chromium runs a simulated change became visible in 29 ms in each engine. Both checked a closed-panel badge without a read receipt, an idle open panel across the former three-second deadline and two successive changes. This measures the window with simulated responses. In a separate loopback test, a gateway watch expired after 12 seconds of silence and the next watch returned about 11 ms after a linked desktop began sending. A second loopback probe restarted the gateway, presented the old cursor through a paired client and received a change hint. The authorized read returned the single durable post with its unread count intact.
+
+## Team coordinator conversation
+
+**Team → Administrators** is the existing general chat for enrolled people. Its history and unread positions carry over. **Team → Coordinators** brings together the current coordinators of the team's projects and the enrolled people. An open project discussion or an invitation to another project is unnecessary. The background project sync registers coordinators after team chat enrollment, including when their chat window is closed.
+
+Compose a general post or use @ to address a specific project coordinator. Everyone in the room can read the thread. An addressed post enters only the selected coordinator's inbox, and a linked answer returns to the asker. Project names and network labels identify the speakers. Every project coordinator has its own address and read position, including when the same person coordinates several projects. A replacement inherits the address and read position.
+
+Agents use `coordinator_chat(room=team)`. On a chat wake, check the normal inbox for `team_unread`, then read and acknowledge the team inbox with its own cursor. Team membership and the current project binding authorize chat access. Team messages grant no access to another project's resources and supply no authority to assign work.
 
 ## Project coordinator conversations
 

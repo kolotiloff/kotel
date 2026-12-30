@@ -87,7 +87,7 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 		}
 	}
 	member, allowed := group.Seats[device.Person]
-	if !allowed || member.Since < 0 {
+	if group.TeamOnly || !allowed || member.Since < 0 {
 		return reject("membership")
 	}
 

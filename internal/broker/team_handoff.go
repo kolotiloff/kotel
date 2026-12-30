@@ -12,6 +12,7 @@ import (
 )
 
 type teamHost struct {
+	TeamCoordinators               bool `json:"teamCoordinators,omitempty"`
 	References                     bool `json:"references,omitempty"`
 	Pictures                       bool `json:"pictures,omitempty"`
 	Address, BrokerID, Fingerprint string
@@ -253,12 +254,17 @@ func beginHandoff(ctx context.Context, tx *sql.Tx, c TeamConnection) error {
 		return err
 	}
 	rows.Close()
-	var chat, pictures, refs bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM meta WHERE key='chat_book'), EXISTS(SELECT 1 FROM chat_images), EXISTS(SELECT 1 FROM chat_refs)").Scan(&chat, &pictures, &refs); err != nil {
+	var chat, pictures, refs, teamCoordinators bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM meta WHERE key='chat_book'),
+		EXISTS(SELECT 1 FROM chat_images), EXISTS(SELECT 1 FROM chat_refs),
+		EXISTS(SELECT 1 FROM chat_posts WHERE room=?) OR EXISTS(
+			SELECT 1 FROM meta, json_each(meta.value, '$.Groups')
+			WHERE meta.key='chat_book' AND json_extract(json_each.value, '$.TeamOnly')=1)`,
+		TeamCoordinatorsRoom).Scan(&chat, &pictures, &refs, &teamCoordinators); err != nil {
 		return err
 	}
 	for _, m := range choices {
-		if chat && !m.Host.Chat || pictures && !m.Host.Pictures || refs && !m.Host.References {
+		if chat && !m.Host.Chat || pictures && !m.Host.Pictures || refs && !m.Host.References || teamCoordinators && !m.Host.TeamCoordinators {
 			continue
 		}
 		m.Chat = chat
@@ -319,7 +325,7 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 	s.mu.Lock()
 	b := s.broker
 	if b != nil {
-		q.Host = &teamHost{BrokerID: b.id, Fingerprint: b.fingerprint, Chat: true, Pictures: true, References: true}
+		q.Host = &teamHost{BrokerID: b.id, Fingerprint: b.fingerprint, Chat: true, Pictures: true, References: true, TeamCoordinators: true}
 		if addresses := s.addressesLocked(); len(addresses) > 0 {
 			q.Host.Address = addresses[0]
 		}
@@ -348,6 +354,10 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 		acknowledged = ackErr == nil
 	}
 	reply, err = c.Call(ctx, q)
+	if errors.Is(err, errTeamFormat) && q.Host != nil && q.Host.TeamCoordinators {
+		q.Host.TeamCoordinators = false
+		reply, err = c.Call(ctx, q)
+	}
 	if errors.Is(err, errTeamFormat) && q.Offer.Version != "" {
 		// Gateways with the earlier offer format reject unknown fields before applying the sync.
 		q.Offer.Version = ""

@@ -273,7 +273,8 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     if(key==='coordinators-alerts'||key==='coordinators-sound')return pref('coordinators');
     return true;
   }
-  const roomType=r=>r.workerRoom?'workers':r.parent||r.session?'coordinators':r.id==='all'?'general':'admins';
+  const teamBoard='team-coordinators';
+  const roomType=r=>r.id===teamBoard?'coordinators':r.workerRoom?'workers':r.parent||r.session?'coordinators':r.id==='all'?'general':'admins';
   const enabled=(r,key)=>pref(roomType(r)+'-'+key);
   const unreadCount=r=>r&&enabled(r,'badge')?r.unread||0:0;
   const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
@@ -315,7 +316,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   const headings=el('div',undefined,'am-chat-options am-small am-muted');
   headings.append(el('span',tr('Чат')),...columns.map(([,text])=>el('span',text)));
   channels.append(headings);
-  for(const [key,name] of [['general',tr('Общий чат')],['admins',tr('Администраторы')],['coordinators',tr('Координаторы')],['workers',tr('Воркеры')]]){
+  for(const [key,name] of [['general',tr('Администраторы команды')],['admins',tr('Администраторы')],['coordinators',tr('Координаторы')],['workers',tr('Воркеры')]]){
     const row=el('div',undefined,'am-chat-options');
     row.append(el('span',name),...columns.map(([option,text])=>chatSwitch(key+'-'+option,name+', '+text)));
     channels.append(row);
@@ -377,9 +378,10 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     if(trigger.title!==caption){trigger.title=caption;trigger.setAttribute('aria-label',caption);}
   }
   function roomName(r){
-    const name=x=>x.id==='all'?tr('Общий'):x.name;
+    if(r.id==='all')return tr('Администраторы');
+    if(r.id===teamBoard)return tr('Координаторы');
     if(r.parent)return roomName(view.rooms.find(x=>x.id===r.parent));
-    return name(r)+(view.rooms.some(x=>!x.parent&&x.id!==r.id&&name(x)===name(r))?' ('+r.id.slice(0,6)+')':'');
+    return r.name+(view.rooms.some(x=>!x.parent&&x.id!==r.id&&x.name===r.name)?' ('+r.id.slice(0,6)+')':'');
   }
   function visible(){return !thread.inert&&!drawer.hidden&&!document.hidden&&document.hasFocus()&&!root.querySelector('dialog[open]');}
   function atBottom(){return !newer&&feed.scrollTop+feed.clientHeight>=feed.scrollHeight-8;}
@@ -558,7 +560,8 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   input.setAttribute('aria-controls',menu.id);
   input.setAttribute('aria-autocomplete','list');
   function mentionToken(){
-    if(!current()?.parent||current().session||input.selectionStart!==input.selectionEnd)return null;
+    const r=current();
+    if((!r?.parent&&r?.id!==teamBoard)||r.session||input.selectionStart!==input.selectionEnd)return null;
     const end=input.selectionStart,part=input.value.slice(0,end).match(/(?:^|\s)@([^\s@]*)$/u);
     return part?{start:end-part[1].length-1,end,query:part[1].toLowerCase()}:null;
   }
@@ -620,7 +623,11 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   input.addEventListener('keyup',e=>{
     if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))suggest();
   });
-  const recipient=id=>current()?.workerRoom?(person(id)?sender(id,current(),''):''):person(id.slice(2));
+  const recipient=id=>{
+    const r=current();
+    if(r?.id===teamBoard)return person(id);
+    return r?.workerRoom?(person(id)?sender(id,r,''):''):person(id.slice(2));
+  };
   const disconnected=()=>current()?.workerRoom?tr('Участник больше не подключён'):tr('Координатор больше не подключён');
   function quoteButton(p,seq){
     const quote=button('',()=>{
@@ -819,7 +826,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         for(const id of noticeKeys.keys())clearNotice(id);
       }
       if(next.rooms)next.rooms=next.rooms.flatMap(r=>{
-        if(!r.board)return [r];
+        if(!r.board)return r.teamCoordinators?[r,r.teamCoordinators]:[r];
         r.board.parent=r.id;
         const sessions=(r.board.sessions||[]).map(s=>({...s,session:true,parent:r.id,people:[],bound:true}));
         const workers=r.workers?{...r.workers,workerRoom:true,parent:r.id,bound:true}:null;
@@ -879,7 +886,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     finally{busy=false;refresh(q.action==='cancel_link');}
   }
   function person(id){
-    if(id.startsWith('c:')){
+    if(id.startsWith('c:')&&!view.people.some(p=>p.id===id)){
       if(view.local)return tr('Координатор');
       const name=person(id.slice(2));
       return name?tr('Координатор сети «{name}»').replace('{name}',()=>name):'';
@@ -889,11 +896,11 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   }
   function sender(id,r,fallback){
     const name=person(id)||fallback;
-    if(view.local||!r?.parent||id.startsWith('c:')||id.startsWith('s:')||id.startsWith('w:'))return name;
+    if(view.local||(!r?.parent&&r?.id!==teamBoard)||id.startsWith('c:')||id.startsWith('s:')||id.startsWith('w:'))return name;
     return tr('Администратор сети «{name}»').replace('{name}',()=>name);
   }
   function roomLabel(r){
-    return r.id==='all'?tr('Общий чат'):tr('Проект «{name}»').replace('{name}',roomName(r));
+    return r.id==='all'||r.id===teamBoard?roomName(r):tr('Проект «{name}»').replace('{name}',roomName(r));
   }
   const participants=n=>actionCount(n,[tr('участник'),tr('участника'),tr('участников')]);
   function updateParticipants(r,split){
@@ -933,9 +940,9 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     if(split&&railTitle.textContent!==team)railTitle.textContent=team;
     const home=view?.local?tr('Сеть «{name}»').replace('{name}',()=>view.networkName):
       view?.team?tr('Команда «{name}»').replace('{name}',()=>view.team):label;
-    const heading=on?tr('Участники'):project?roomLabel(project):listing&&!view?.local?team:home;
+    const heading=on?tr('Участники'):project?.id===teamBoard?home:project?roomLabel(project):listing&&!view?.local?team:home;
     if(title.textContent!==heading){title.textContent=heading;title.removeAttribute('title');}
-    const topic=project?.session?project.name:project?.workerRoom?tr('Воркеры'):project&&!view.local?(project.parent?tr('Координаторы'):tr('Администраторы')):'';
+    const topic=project?.id===teamBoard?tr('Координаторы'):room==='all'&&!view?.local&&!listing&&!on&&r?tr('Администраторы'):project?.session?project.name:project?.workerRoom?tr('Воркеры'):project&&!view.local?(project.parent?tr('Координаторы'):tr('Администраторы')):'';
     if(subtitle.textContent!==topic){subtitle.textContent=topic;subtitle.hidden=!topic;}
     const context=topic?heading+', '+topic:heading;
     if(feed.getAttribute('aria-label')!==context)feed.setAttribute('aria-label',context);
@@ -1035,19 +1042,19 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       copy.title=tr('Добавьте сервер MCP в настройки агента. Сессия появится в списке автоматически.');
       roster.append(copy);
     }
-    if(project&&project.id!=='all'&&!project.mapped&&!project.projectKey&&view.projects?.length){
+    if(project&&project.id!=='all'&&project.id!==teamBoard&&!project.mapped&&!project.projectKey&&view.projects?.length){
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
       roster.append(select);
     }
     if(view.devices?.some(d=>!d.person))roster.append(button(tr('Мои устройства'),()=>show('teamchat')));
-    if(r.parent||r.id==='all')return;
+    if(r.parent||r.id==='all'||r.id===teamBoard)return;
     for(const id of r.invitedByMe||[]){
       if(r.people.includes(id))continue;
       const row=el('div',undefined,'am-team-row');
       row.append(el('span',person(id)),button(tr('Отозвать приглашение'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
-    const available=view.people.filter(p=>!r.people.includes(p.id)&&!r.invitedByMe?.includes(p.id));
+    const available=view.people.filter(p=>!p.id.includes(':')&&!r.people.includes(p.id)&&!r.invitedByMe?.includes(p.id));
     if(!available.length)return;
     const invite=button(tr('Пригласить участника'),()=>{
       invite.hidden=true;
@@ -1209,7 +1216,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     const offset=list.scrollTop,first=!list.childElementCount;
     list.replaceChildren();
     const local=(view.projects||[]).map(p=>({id:p.key,name:p.name,local:true}));
-    const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&(!view.local||r.local||r.board));
+    const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&r.id!==teamBoard&&(!view.local||r.local||r.board));
     search.hidden=projects.length<(view.local?6:3);
     if(search.hidden)search.value='';
     function channel(r,name,project=''){
@@ -1225,10 +1232,12 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
     }
-    const general=view.rooms.find(r=>r.id==='all'),team=tr('Команда','team');
-    if(!view.local&&general&&(search.hidden||!query||[team,view.team,tr('Общий чат')].some(s=>s?.toLocaleLowerCase().includes(query)))){
+    const team=tr('Команда','team');
+    const channels=view.rooms.filter(r=>r.id==='all'||r.id===teamBoard).filter(r=>
+      search.hidden||!query||[team,view.team,roomName(r)].some(s=>s?.toLocaleLowerCase().includes(query)));
+    if(!view.local&&channels.length){
       list.append(el('h4',team,'am-team-project-name'));
-      channel(general,tr('Общий чат'));
+      for(const r of channels)channel(r,roomName(r),team);
     }
     for(const r of projects){
       if(!search.hidden&&!roomName(r).toLocaleLowerCase().includes(query))continue;
@@ -1281,7 +1290,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     const bottom=!scrollSignature||atBottom();scrollSignature=items===posts?key:'';
     watch.disconnect();feed.replaceChildren();
     if(more)feed.append(pageButton('older',tr('Ранее')));
-    if(!items.length&&!out.length)feed.append(hint(!view.local&&current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
+    if(!items.length&&!out.length)feed.append(hint(!view.local&&current()?.people?.length===1&&room!=='all'&&room!==teamBoard?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
     let day='';
     for(const p of items){
       const time=new Date(p.at*1000),date=time.toDateString(),now=new Date();
@@ -1488,7 +1497,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     attach.disabled=busy||!!preparation||pictures.length>=4;
     send.disabled=dictating||(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
-  function unresolved(){return current()?.parent&&(!view.local||current().workerRoom)&&!current().session&&/(?:^|\s)@/u.test(input.value);}
+  function unresolved(){const r=current();return (r?.parent||r?.id===teamBoard)&&(!view.local||r.workerRoom)&&!r.session&&/(?:^|\s)@/u.test(input.value);}
   input.oninput=()=>{
     typingUntil=input.value.trim()?Date.now()+4500:0;
     saveDraft();suggest();updateSend();

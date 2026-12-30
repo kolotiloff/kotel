@@ -672,8 +672,10 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	agent(a, inbox, true)
 	// Rejoining as a human alone must not resurrect the removed route.
 	human(a, broker.ChatRequest{Action: "invite", Room: id, Target: south.Self})
-	human(b, broker.ChatRequest{Action: "accept", Room: id})
-	agent(b, inbox, false)
+	rejoined := human(b, broker.ChatRequest{Action: "accept", Room: id})
+	if rejoined.Rooms[1].Board.Bound || len(agent(b, inbox, true)["messages"].([]broker.ChatPost)) != 0 {
+		t.Fatal("human-only rejoin exposed the shared project to its team coordinator")
+	}
 	mapped := human(b, broker.ChatRequest{Action: "map_project", Room: id, Op: southKey})
 	if !mapped.Rooms[1].Board.Bound || agent(b, inbox, true)["unread"] != 0 || len(human(b, broker.ChatRequest{Action: "history", Room: board}).Posts) != 0 {
 		t.Fatal("rejoin exposed an earlier membership")
@@ -853,7 +855,7 @@ func TestTeamChatNetworkProjects(t *testing.T) {
 	pair(source, "Source")
 	_, _, err := source.store.ClaimCoordinator("Game", "one", platform.Observation{})
 	check(err)
-	source.publishPersonalProjects(ctx)
+	source.publishChatProjects(ctx)
 	open := broker.ChatRequest{Action: "open"}
 	v := call(host, open)
 	if !v.Local || !broker.IsNetworkChat(v.Scope) || v.NetworkName != "North" || len(v.Rooms) != 2 {
@@ -950,7 +952,7 @@ func TestTeamChatNetworkProjects(t *testing.T) {
 	// A separate checkout with the same title must not seize the first route.
 	_, _, err = reader.store.ClaimCoordinator("Game", "other", platform.Observation{})
 	check(err)
-	reader.publishPersonalProjects(ctx)
+	reader.publishChatProjects(ctx)
 	if h := call(host, history); len(h.Rooms) != 3 || h.Rooms[1].Name != h.Rooms[2].Name || len(h.Posts) != 3 {
 		t.Fatal("merged projects by name")
 	}
@@ -966,5 +968,120 @@ func TestTeamChatNetworkProjects(t *testing.T) {
 	check(host.server.Revoke(n.Self))
 	if r, e := reader.server.TeamChat(ctx, history); e == nil && (r.State == "active" || len(r.Posts) > 0) {
 		t.Fatal("revoked reader")
+	}
+}
+
+func TestTeamCoordinatorsAcrossProjects(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	s, _ := netComputer(t, ctx, "Host")
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.server.SetTeamNetworkName(func() string { return "North" }, nil)
+	check(s.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	check(s.server.EnrollTeam(ctx, "", "Studio", ""))
+	check(s.store.CreateProject("Website", t.TempDir()))
+	check(s.store.CreateProject("Radio", t.TempDir()))
+	for _, project := range []string{"Game", "Website", "Radio"} {
+		_, _, err := s.store.ClaimCoordinator(project, project, platform.Observation{})
+		check(err)
+	}
+	out, err := s.TeamChat(ctx, []byte(`{"action":"open"}`))
+	check(err)
+	window := out.(chatWindow)
+	if len(window.Rooms) != 1 || window.Rooms[0].TeamCoordinators == nil || len(window.Rooms[0].TeamCoordinators.People) != 4 {
+		t.Fatalf("expected one administrator and three coordinators without opening project rooms: %+v", window.Rooms)
+	}
+	call := func(project, session string, req core.CoordinationRequest) (map[string]any, error) {
+		data, err := json.Marshal(req)
+		check(err)
+		out, err := s.ProjectConversation(ctx, project, session, data)
+		if err != nil {
+			return nil, err
+		}
+		return out.(map[string]any), nil
+	}
+	agent := func(project string, req core.CoordinationRequest) map[string]any {
+		t.Helper()
+		v, err := call(project, project, req)
+		check(err)
+		return v
+	}
+	inbox := core.CoordinationRequest{Room: "team", Action: "inbox"}
+	game, website := agent("Game", inbox), agent("Website", inbox)
+	if game["self"] == website["self"] {
+		t.Fatal("two project coordinators on one network share an address")
+	}
+	status := core.CoordinationRequest{Action: "status", Op: "events-v1"}
+	websiteCursor := agent("Website", status)["eventCursor"]
+	radioCursor := agent("Radio", status)["eventCursor"]
+	send := core.CoordinationRequest{
+		Room: "team", Action: "send", Op: "cross-project", Text: "Can Website review the shared commit?",
+		Audience: game["audience"].(string), Mention: website["self"].(string),
+	}
+	if agent("Game", send)["recorded"] != true {
+		t.Fatal("team send failed")
+	}
+	if after := agent("Website", status); after["unread"] != 1 || after["eventCursor"] == websiteCursor {
+		t.Fatal("addressed coordinator did not receive a wake", after)
+	}
+	if after := agent("Radio", status); after["unread"] != 0 || after["eventCursor"] != radioCursor {
+		t.Fatal("team message woke an unrelated coordinator", after)
+	}
+	if projectInbox := agent("Website", core.CoordinationRequest{Action: "inbox"}); projectInbox["team_unread"] != 1 || len(projectInbox["messages"].([]broker.ChatPost)) != 0 {
+		t.Fatal("team message leaked into the project inbox", projectInbox)
+	}
+	posts := agent("Website", inbox)["messages"].([]broker.ChatPost)
+	if len(posts) != 1 || posts[0].Text != send.Text || posts[0].Author != game["self"] {
+		t.Fatal(posts)
+	}
+	agent("Website", core.CoordinationRequest{Room: "team", Action: "read", Read: posts[0].Seq})
+	agent("Website", core.CoordinationRequest{
+		Room: "team", Action: "send", Op: "reply", Audience: website["audience"].(string),
+		Text: "I can review it.", Reply: posts[0].Seq,
+	})
+	if got := agent("Game", inbox)["messages"].([]broker.ChatPost); len(got) != 1 || got[0].ReplyTo != posts[0].Seq {
+		t.Fatal("reply did not reach the asker", got)
+	}
+	if got := agent("Radio", inbox)["messages"].([]broker.ChatPost); len(got) != 0 {
+		t.Fatal("directed reply reached an unrelated inbox", got)
+	}
+	_, _, err = s.store.ClaimCoordinator("Website", "Replacement", platform.Observation{})
+	check(err)
+	if _, err := call("Website", "Website", inbox); err == nil {
+		t.Fatal("retired project coordinator retained team access")
+	}
+	replacement, err := call("Website", "Replacement", inbox)
+	check(err)
+	if replacement["self"] != website["self"] || replacement["unread"] != 0 {
+		t.Fatal("replacement lost the address or read cursor", replacement)
+	}
+	desktop := func(req broker.ChatRequest) chatWindow {
+		t.Helper()
+		req.Scope, req.Self = window.Scope, window.Self
+		data, err := json.Marshal(req)
+		check(err)
+		out, err := s.TeamChat(ctx, data)
+		check(err)
+		return out.(chatWindow)
+	}
+	if v := desktop(broker.ChatRequest{Action: "history", Room: broker.TeamCoordinatorsRoom}); len(v.Posts) != 2 || v.Rooms[0].Unread != 0 {
+		t.Fatal("team conversation was unavailable to the administrator or appeared in Administrators", v.Posts)
+	}
+	websiteRoute, ok := s.store.ProjectChatRoute("Website", "Replacement")
+	if !ok {
+		t.Fatal("missing replacement route")
+	}
+	if v := desktop(broker.ChatRequest{Action: "open_project", Op: websiteRoute.Key}); len(v.Rooms) != 2 || v.Rooms[1].ID != websiteRoute.Room {
+		t.Fatal("opening the project did not reuse its registration")
+	}
+	replacement, err = call("Website", "Replacement", inbox)
+	check(err)
+	if replacement["self"] != website["self"] || replacement["unread"] != 0 {
+		t.Fatal("opening a project changed its team address or read position", replacement)
 	}
 }
