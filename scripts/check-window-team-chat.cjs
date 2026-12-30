@@ -522,7 +522,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await selfName.evaluate(node=>{node.textContent=node.title;});
     await roster.getByText('Не в сети',{exact:true}).waitFor();
     await roster.getByText('В сети',{exact:true}).waitFor();
-    await roster.getByText(/Не в сети · Последняя активность/).waitFor();
+    await roster.getByText(/^Был .* в \d{1,2}:\d{2}$/).waitFor();
     assert.equal(await roster.getByRole('button',{name:/ключить координатора/}).count(),0);
     await page.keyboard.press('Escape');
     assert.equal(await input.inputValue(),'');

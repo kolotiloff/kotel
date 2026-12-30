@@ -1076,11 +1076,14 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   let rosterPresence='';
   const presenceSignature=r=>JSON.stringify(Object.entries(r?.presence||{}).map(([id,p])=>[id,p.online,p.online?0:p.seenAt]));
   function presenceLabel(p){
-    if(!p)return tr('Нет данных об активности');
-    if(p.online)return tr('В сети');
-    if(!p.seenAt)return tr('Не в сети');
-    const when=new Date(p.seenAt*1000).toLocaleString(document.documentElement.lang||undefined,{dateStyle:'short',timeStyle:'short'});
-    return tr('Не в сети · Последняя активность: {time}').replace('{time}',when);
+    if(p?.online)return tr('В сети');
+    if(!p?.seenAt)return tr('Не в сети');
+    const seen=new Date(p.seenAt*1000),today=new Date();
+    const locale=document.documentElement.lang||undefined;
+    const time=seen.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
+    if(seen.toDateString()===today.toDateString())return tr('Был в {time}').replace('{time}',time);
+    const date=seen.toLocaleDateString(locale,{day:'numeric',month:'long',year:seen.getFullYear()===today.getFullYear()?undefined:'numeric'});
+    return tr('Был {date} в {time}').replace('{date}',date).replace('{time}',time);
   }
   function renderRoster(){
     const r=current();
