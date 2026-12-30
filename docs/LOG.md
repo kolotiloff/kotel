@@ -1,5 +1,7 @@
 # Work log
 
+**T-603.** Matched the space between the recipient or quote and the message body to the 12 px bubble padding. Kept 4 px between an explicit recipient and a separate quoted author. Measured direct messages and replies in Chromium and WebKit in both themes.
+
 **T-603.** Shared compact model formatting with the task sidebar and kept the computer and agent visible when the model does not fit. Aligned participant avatars to the first name line above the task. Resolved color conflicts across the current roster, messages and quoted names. Checked ten participant colors including identical worker labels, width changes, avatar positions and mention targeting in both themes in Chromium and WebKit.
 
 **T-603.** Removed the self badge from all five participant lists and kept the role beside the name. Centered incoming avatars on the first author line. Checked coordinator and worker alignment within one CSS pixel in Chromium and WebKit in both themes.

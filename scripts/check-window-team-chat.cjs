@@ -156,6 +156,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }));
       assert(offsets.length&&offsets.every(px=>px<=1),'avatar and first author line centers differ by '+offsets+' px');
     }
+    async function checkReplySpacing(chat){
+      const gaps=await chat.locator('.am-team-feed article > :is(.am-team-addressee,.am-team-quote)').evaluateAll(nodes=>nodes.map(header=>{
+        const bubble=header.parentElement,body=header.nextElementSibling;
+        const inset=parseFloat(getComputedStyle(bubble).paddingBottom);
+        const gap=body.getBoundingClientRect().top-header.getBoundingClientRect().bottom;
+        return {gap,inset,grouped:body.matches('.am-team-quote')};
+      }));
+      assert(gaps.length&&gaps.every(({gap,inset,grouped})=>grouped?gap<inset:Math.abs(gap-inset)<=1),JSON.stringify(gaps));
+    }
     async function checkWorkerLabel(label){
       const result=await label.evaluate(node=>{
         const line=node.querySelector('.am-team-worker-label');
@@ -224,6 +233,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             nodes.map(n=>getComputedStyle(n,'::before').backgroundColor)),authors.slice().reverse());
           await page.mouse.move(8,365);
           await checkAvatarAlignment(chat);
+          await checkReplySpacing(chat);
           await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'team-messages.png')});
         }
         if(id==='w:fpv'){
@@ -233,6 +243,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           assert.deepEqual(await chat.locator('article .am-team-quote strong').allTextContents(),[names[0],names[2]]);
           await page.mouse.move(8,365);
           await checkAvatarAlignment(chat);
+          await checkReplySpacing(chat);
           await checkWorkerLabel(chat.locator('article .am-worker-link'));
           await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'worker-messages.png')});
         }
@@ -1395,6 +1406,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             const authorStyles=await chat.locator('.am-team-feed article .am-meta-author').evaluateAll(nodes=>
               nodes.map(node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];}));
             await checkAvatarAlignment(chat);
+            await checkReplySpacing(chat);
             assert.equal(authorStyles.length,2);
             assert.notEqual(authorStyles[0][0],authorStyles[1][0]);
             assert.equal(authorStyles[0][1],authorStyles[1][1]);
