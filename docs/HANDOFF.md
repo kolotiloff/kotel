@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**1.0.61 (362) · PR #482 release checks.** The [first hosted run](https://github.com/kolotiloff/kotel/actions/runs/52593506332) found six storage status literals that bypassed the translation helper and a Chromium timeout in the update-watch fixture. The labels now use the existing translation keys, and the fixture waits for the response carrying its new network state. The focused translation check and the storage and update-watch scenarios passed locally in Chromium and WebKit. Hosted checks and all five signed installation jobs are required before publication.
+
 **1.0.61 (362) · Combined release candidate.** Integrates T-585 and T-596 through T-602. On the isolated pair, both warm-cache measurements arrived 114 ms after a member requested them. Suspending the member for 48 seconds retained its previous measurement; after restarting the gateway, the same round completed. A failed scan on one device retained its last value while the other completed. The standalone path and both browser engines were also checked. The public release follows hosted CI and signed installation on all five targets. Live hosted Codex usage measurement remains deferred pending a test login.
 
 **T-602 · Refreshing storage measurements.** The Storage window can ask the gateway and each enrolled computer for a fresh read-only measurement. Each row keeps its last successful sample through disconnection or a failed scan. The gateway records the refresh independently of cleanup requests.

@@ -1,5 +1,7 @@
 # Work log
 
+**T-602.** Routed all storage measurement statuses through the translation dictionary and synchronized the update-watch browser fixture with the matching network response. The focused translation test and both browser engines passed locally.
+
 **T-602.** Added a network-wide measurement request, a wake for each computer, and per-device status in Storage. Reading the status of an existing round does not initiate another measurement. A manual scan does not run cleanup.
 
 **T-601.** Network and device storage, picker limits, downloads, speech models, chat, file activity and benchmark sizes now use decimal MB. The existing RU/EN storage test covers old policy round trips, equivalent edits and the smallest allowed chat limit.

@@ -195,11 +195,18 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       tr('Изображения будут удалены с этого компьютера. Текст отчётов сохранится.')+' '+r.count+' ('+size(r.old_images)+').';
     askConfirm(action,device.name+'. '+text,action,()=>request('storage-clean',device.id,{kind,preview:r.preview}));
   }
-  const refreshLabels={pending:'Идёт замер…',fresh:'Обновлено',error:'Ошибка замера',offline:'Не в сети',timeout:'Время ожидания истекло',unsupported:'Требуется обновление Котла'};
+  const refreshLabels=new Map([
+    ['pending',tr('Идёт замер…')],
+    ['fresh',tr('Обновлено')],
+    ['error',tr('Ошибка замера')],
+    ['offline',tr('Не в сети')],
+    ['timeout',tr('Время ожидания истекло')],
+    ['unsupported',tr('Требуется обновление Котла')],
+  ]);
   function appendRefreshStatus(container,d){
-    const label=refreshLabels[d.refresh?.status];
+    const label=refreshLabels.get(d.refresh?.status);
     if(!label)return;
-    const message=d.refresh.detail&&d.refresh.status==='error'?tr(label)+'. '+d.refresh.detail:tr(label);
+    const message=d.refresh.detail&&d.refresh.status==='error'?label+'. '+d.refresh.detail:label;
     const state=el('div',message,'am-small am-muted');
     if(d.refresh.detail)state.title=d.refresh.detail;
     container.append(state);
@@ -240,7 +247,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
         time.dateTime=d.report.measured;time.title=date.toLocaleString(language);measure.append(time);
       }else{
         entry.append(el('td','—'),el('td','—'));
-        if(!refreshLabels[d.refresh?.status])measure.append(tr('Нет замера'));
+        if(!refreshLabels.has(d.refresh?.status))measure.append(tr('Нет замера'));
       }
       appendRefreshStatus(measure,d);
       entry.append(measure);list.append(entry);

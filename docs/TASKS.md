@@ -1,6 +1,6 @@
 # Tasks
 
-**T-602 · Network storage measurements.** Request a new sample from each active network member on Refresh. Show individual progress, measurement errors, offline clients, timeouts and older versions while preserving the previous successful sample.
+**T-602 · Network storage measurements.** Request a new sample from each active network member on Refresh. Show individual progress, measurement errors, offline clients, timeouts and older versions while preserving the previous successful sample. Implemented in PR #482. The translation and browser fixes passed targeted local checks. Hosted and signed release checks are pending.
 
 **T-601 · Completed on the development branch.** Use uppercase MB throughout size displays, including limits, downloads and sub-megabyte attachments.
 
