@@ -1,5 +1,7 @@
 # Work log
 
+**T-602.** Published Kotel 1.0.61 (362) after the [release run](https://github.com/kolotiloff/kotel/actions/runs/52632083790) signed the packages on `macos-26` and verified all five signed upgrades and the public channel. Made `macos-26` the default for subsequent releases, with `macos-15` still available in the dispatch form.
+
 **T-602.** Added a release dispatch choice for GitHub-hosted `macos-26` after `macos-15` failed to acquire a signing runner in three attempts. The choice applies to Mac checks, package signing and the Mac signed-install job. The default remains `macos-15`.
 
 **T-602.** Routed all storage measurement statuses through the translation dictionary and synchronized the update-watch browser fixture with the matching network response. The shared-chat fixture now verifies the rendered connection-loss tooltip. The focused translation test and both browser engines passed locally.
