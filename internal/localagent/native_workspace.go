@@ -41,6 +41,7 @@ type NativeExchange struct {
 	ResultID     string       `json:"result_id,omitempty"`
 	Output       string       `json:"output,omitempty"`
 	NotesPending bool         `json:"notes_pending,omitempty"`
+	ChatPending  bool         `json:"chat_pending,omitempty"`
 	Failed       bool         `json:"failed,omitempty"`
 	Stop         bool         `json:"stop,omitempty"`
 
@@ -536,5 +537,6 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 		exchange.ResultID, exchange.Output, exchange.Failed = call.ID, result.Output, result.IsError
 		exchange.NotesPending = name != tasknotes.Tool && box.taskNotesPending()
+		exchange.ChatPending = name != adapters.ProjectChatTool && box.projectChatPending(ctx)
 	}
 }

@@ -22,12 +22,23 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		core.CoordinationRequest
 		KnownRoster string `json:"known_roster,omitempty"`
 	}
-	if s.server == nil || json.Unmarshal(payload, &a) != nil || a.Room != "" || a.Thread != "" || a.Mention != "" && a.Action != "send" {
+	if s.server == nil || json.Unmarshal(payload, &a) != nil || a.Room != "" || a.Thread != "" {
+		return nil, core.ErrRejected
+	}
+	withAttachments := a.Action == "send_attachments"
+	if withAttachments {
+		a.Action = "send"
+	}
+	if !withAttachments && len(a.Files) != 0 || a.Action != "images" && (a.Index != 0 || a.SaveAs != "") || a.Action != "send" && a.Mention != "" {
 		return nil, core.ErrRejected
 	}
 	assignment, err := s.store.WorkerChatAssignment(run, receipt)
 	if err != nil {
 		return nil, err
+	}
+	live := s.tasks.active(run)
+	if a.Action == "pending_hint" {
+		return map[string]bool{"pending": live.claimChatHint()}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
 	defer cancel()
@@ -49,10 +60,26 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 		q.Read = a.Read
 		q.Op = broker.WorkerRosterOp
 	case "send":
-		if strings.TrimSpace(a.Op) == "" || len(a.Op) > 128 || strings.TrimSpace(a.Text) == "" || len(a.Text) > 4096 || a.Reply < 0 {
+		if strings.TrimSpace(a.Op) == "" || len(a.Op) > 128 || strings.TrimSpace(a.Text) == "" && !withAttachments || len(a.Text) > 4096 || a.Reply < 0 {
 			return nil, core.ErrRejected
 		}
+		if withAttachments {
+			q.Images, err = chatAttachments(assignment.Folder, a.Files)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if withAttachments {
+			if current, err := s.store.WorkerChatAssignment(run, receipt); err != nil || current != assignment {
+				return nil, core.ErrRejected
+			}
+		}
 		q.Op, q.Text, q.ReplyTo, q.Mention = sessionOperation(q.Room, a.Op), a.Text, a.Reply, a.Mention
+	case "images":
+		if a.Seq <= 0 {
+			return nil, core.ErrRejected
+		}
+		q.Seq = a.Seq
 	default:
 		return nil, core.ErrRejected
 	}
@@ -63,11 +90,22 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 	if a.Action == "send" {
 		return map[string]bool{"recorded": v.Recorded}, nil
 	}
+	if a.Action == "images" {
+		if current, err := s.store.WorkerChatAssignment(run, receipt); err != nil || current != assignment {
+			return nil, core.ErrRejected
+		}
+		return chatAttachmentResult(assignment.Folder, a.CoordinationRequest, v.Images)
+	}
 	if len(v.Rooms) != 1 || v.Rooms[0].ID != q.Room {
 		return nil, core.ErrRejected
 	}
 	r := v.Rooms[0]
 	if a.Action == "read" {
+		if live != nil {
+			if latest := live.chatLatest.Load(); latest <= r.Read {
+				live.chatLatest.CompareAndSwap(latest, 0)
+			}
+		}
 		return map[string]any{"through": r.Read, "unread": r.Unread, "more": r.Unread > 0}, nil
 	}
 	for i := range v.People {
@@ -91,8 +129,7 @@ func (s *Supervisor) WorkerConversation(ctx context.Context, run, receipt string
 // it runs, even if the model has not opened the inbox. Presence never reads
 // pending messages or enrolls a chat profile.
 func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string) {
-	ticker := time.NewTicker(40 * time.Second)
-	defer ticker.Stop()
+	live := s.tasks.active(run)
 	for ctx.Err() == nil {
 		assignment, err := s.store.WorkerChatAssignment(run, receipt)
 		if err != nil {
@@ -100,15 +137,34 @@ func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string
 		}
 		attempt, cancel := context.WithTimeout(ctx, 7*time.Second)
 		q, err := s.workerChatRequest(attempt, assignment, false)
+		var status *broker.ChatView
 		if err == nil {
 			q.Action = "worker_status"
-			_, _ = s.chatExchange(attempt, q)
+			status, err = s.chatExchange(attempt, q)
 		}
 		cancel()
+		if err == nil && status != nil && status.State == "active" && status.EventCursor != "" {
+			if live != nil && len(status.Rooms) == 1 && status.Rooms[0].Latest != nil {
+				seq := status.Rooms[0].Latest.Seq
+				if seq != live.chatLatest.Swap(seq) && seq > live.chatNotified.Load() {
+					select {
+					case live.steerWake <- struct{}{}:
+					default:
+					}
+				}
+			}
+			q.Action, q.Op = "worker_watch", status.EventCursor
+			wait, stop := context.WithTimeout(ctx, 19*time.Second)
+			changed, err := s.chatExchange(wait, q)
+			stop()
+			if err == nil && changed != nil && (changed.State == "changed" || changed.State == "timeout") {
+				continue
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-time.After(40 * time.Second):
 		}
 	}
 }

@@ -644,7 +644,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return failed(steps, "journal_error", err)
 	}
 
-	var images [][]byte
+	var images, chatPictures [][]byte
 	if len(opts.BenchmarkImage) > 0 {
 		images = [][]byte{opts.BenchmarkImage}
 	}
@@ -719,7 +719,7 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:    model,
-			Messages: reads.project(history), Images: images,
+			Messages: reads.project(history), Images: images, ChatPictures: chatPictures,
 			ToolChoice:      toolChoice,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
@@ -744,6 +744,7 @@ stepLoop:
 		if errors.Is(err, errRedirect) {
 			continue
 		}
+		chatPictures = nil
 		if err != nil {
 			if usageErr := recordInterrupted(turnRes.Usage, step); usageErr != nil {
 				return journalFailure(step, usageErr)
@@ -1042,6 +1043,10 @@ stepLoop:
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
 			}
+			if tc.Function.Name == adapters.ProjectChatTool && outcome.image != nil {
+				chatPictures = append(chatPictures, outcome.image.Data)
+				toolMsg.Content = "The requested project chat image is attached for this turn."
+			}
 			if tc.Function.Name == "read_task" {
 				ownerUpdate = ""
 				updateCompacted = false
@@ -1064,6 +1069,9 @@ stepLoop:
 			}
 
 			if !isKotelOp(tc.Function.Name) && !outcome.Terminal {
+				if tc.Function.Name != adapters.ProjectChatTool && toolbox.projectChatPending(ctx) {
+					toolMsg.Content += "\n\n" + adapters.ProjectChatPendingHint
+				}
 				calls.forgetTools(tasknotes.Tool)
 				if toolbox.taskNotesPending() {
 					toolMsg.Content += "\n\n" + tasknotes.PendingHint

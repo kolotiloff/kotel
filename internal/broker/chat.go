@@ -497,7 +497,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_watch", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox", "worker_status":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_watch", "agent_inbox", "images", "agent_images", "worker_history", "worker_read", "worker_send", "worker_inbox", "worker_status", "worker_watch", "worker_images":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -804,9 +804,21 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 		v.Self = who
-		if q.Action == "worker_status" {
+		if q.Action == "worker_status" || q.Action == "worker_watch" {
 			if previous == 0 || now-previous >= 90 {
 				v.notifyRoom(parent, "")
+			}
+			if q.Action == "worker_status" {
+				summary, err := roomSummary(tx, workerGroup(parent, now), who)
+				if err != nil {
+					return nil, err
+				}
+				if summary.Latest != nil {
+					summary.Latest = &ChatPost{Seq: summary.Latest.Seq}
+				}
+				v.Rooms = []ChatRoom{{ID: q.Room, Unread: summary.Unread, Latest: summary.Latest}}
+			} else if q.Op == "" {
+				return reject("cursor")
 			}
 			return v, nil
 		}
@@ -893,7 +905,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				if err != nil {
 					return nil, err
 				}
-				if teamBoard && recipient == "" && to != "" && who == to {
+				if (teamBoard || workers) && recipient == "" && to != "" && who == to {
 					recipient = author
 				}
 			}
@@ -955,6 +967,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 				v.notifyRoom(parent, "")
 				if board || workers {
 					v.notifyPost(parent, who, q.Mention)
+				}
+				if workers {
+					v.notifyWorkers(selected, who, recipient)
 				}
 			}
 		}

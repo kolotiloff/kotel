@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 )
 
 // ProjectChatSession remembers the roster delivered in one worker tool session.
@@ -12,6 +13,15 @@ import (
 type ProjectChatSession struct {
 	mu      sync.Mutex
 	version string
+}
+
+// ClaimProjectChatHint consumes only an advisory signal; messages stay unread.
+func ClaimProjectChatHint(ctx context.Context, call func(context.Context, json.RawMessage) (json.RawMessage, error)) bool {
+	ctx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel()
+	raw, err := call(ctx, json.RawMessage(`{"action":"pending_hint"}`))
+	var result struct{ Pending bool }
+	return err == nil && json.Unmarshal(raw, &result) == nil && result.Pending
 }
 
 func (s *ProjectChatSession) Call(ctx context.Context, args json.RawMessage, call func(context.Context, json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
@@ -25,6 +35,18 @@ func (s *ProjectChatSession) Call(ctx context.Context, args json.RawMessage, cal
 	var action string
 	if err := json.Unmarshal(q["action"], &action); err != nil {
 		return nil, err
+	}
+	if raw := q["files"]; raw != nil {
+		var files []string
+		if err := json.Unmarshal(raw, &files); err != nil {
+			return nil, err
+		}
+		if len(files) > 0 {
+			if action != "send" {
+				return nil, errors.New("attach files with action send")
+			}
+			q["action"] = json.RawMessage(`"send_attachments"`)
+		}
 	}
 	var refresh bool
 	if raw, ok := q["include_people"]; ok {

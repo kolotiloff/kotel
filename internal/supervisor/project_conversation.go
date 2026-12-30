@@ -171,6 +171,13 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	if a.Room == "workers" {
 		a.Action = strings.TrimPrefix(a.Action, "workers_")
 	}
+	withAttachments := a.Action == "send_attachments"
+	if withAttachments {
+		a.Action = "send"
+	}
+	if !withAttachments && len(a.Files) != 0 || a.Action != "images" && (a.Index != 0 || a.SaveAs != "") {
+		return nil, core.ErrRejected
+	}
 	if a.Action == "send_directed" {
 		if a.Mention == "" {
 			return nil, core.ErrRejected
@@ -197,7 +204,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return nil, core.ErrRejected
 	}
 	if a.Thread != "" {
-		if !broker.IsProjectSessionRoom(route.Room, a.Thread) || a.Mention != "" || a.Action == "images" || a.Action == "status" {
+		if !broker.IsProjectSessionRoom(route.Room, a.Thread) || a.Mention != "" || a.Action == "images" || a.Action == "status" || withAttachments {
 			return nil, core.ErrRejected
 		}
 		q.Room = a.Thread
@@ -205,8 +212,18 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	q.Action = "agent_" + a.Action
 	switch a.Action {
 	case "send":
-		if len(a.Op) > 128 || strings.TrimSpace(a.Op) == "" || strings.TrimSpace(a.Text) == "" || a.Reply < 0 {
+		if len(a.Op) > 128 || strings.TrimSpace(a.Op) == "" || strings.TrimSpace(a.Text) == "" && !withAttachments || a.Reply < 0 {
 			return nil, core.ErrRejected
+		}
+		if withAttachments {
+			folder, err := s.coordinatorChatFolder(project)
+			if err != nil {
+				return nil, err
+			}
+			q.Images, err = chatAttachments(folder, a.Files)
+			if err != nil {
+				return nil, err
+			}
 		}
 		q.Op = sessionOperation(q.Room, a.Op)
 		q.Audience, q.Text, q.ReplyTo, q.Mention = a.Audience, a.Text, a.Reply, a.Mention
@@ -241,6 +258,11 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	default:
 		return nil, core.ErrRejected
 	}
+	if withAttachments {
+		if current, ok := s.store.ProjectChatRoute(project, session); !ok || current != route {
+			return nil, core.ErrRejected
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	v, e := s.chatExchange(ctx, q)
@@ -254,7 +276,14 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return nil, core.ErrRejected
 	}
 	if a.Action == "images" {
-		return map[string]any{"images": v.Images}, nil
+		folder := ""
+		if a.SaveAs != "" {
+			folder, e = s.coordinatorChatFolder(project)
+			if e != nil {
+				return nil, e
+			}
+		}
+		return chatAttachmentResult(folder, a, v.Images)
 	}
 	if a.Action == "send" {
 		return map[string]any{"recorded": v.Recorded}, nil

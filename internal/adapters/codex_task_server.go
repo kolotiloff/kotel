@@ -36,11 +36,12 @@ type codexTaskTurn struct {
 // task MCP calls first become possible. A terminal event is separate from
 // observing the app-server's exit, which the supervisor still owns.
 type CodexTaskEvents struct {
-	StartupStage func(string)
-	TurnStarted  func()
-	SteerWake    <-chan struct{}
-	ClaimSteer   func() (string, string, error)
-	ConfirmSteer func(string) error
+	StartupStage  func(string)
+	TurnStarted   func()
+	SteerWake     <-chan struct{}
+	ClaimSteer    func() (string, string, error)
+	ClaimChatHint func() bool
+	ConfirmSteer  func(string) error
 }
 
 func StreamCodexTask(in io.Writer, out io.Reader, s TaskRunSpec, cwd, version string, bind func(string) error, emit func([]byte), events CodexTaskEvents) error {
@@ -187,11 +188,18 @@ func (s *codexTaskStream) readTurn(rpc *CodexRPC, events CodexTaskEvents) error 
 			continue
 		}
 		id, text, err := events.ClaimSteer()
-		if err != nil || id == "" {
+		if err != nil {
 			continue
 		}
+		if id == "" {
+			if events.ClaimChatHint == nil || !events.ClaimChatHint() {
+				continue
+			}
+			id, text = fmt.Sprintf("project-chat-%d", rpc.next+1), ProjectChatPendingHint
+		} else {
+			notes[id] = true
+		}
 		rpc.next++
-		notes[id] = true
 		err = rpc.write(map[string]any{"id": rpc.next, "method": "turn/steer", "params": map[string]any{
 			"threadId": s.thread, "expectedTurnId": s.turn, "clientUserMessageId": id,
 			"input": []map[string]any{{"type": "text", "text": text, "text_elements": []any{}}},

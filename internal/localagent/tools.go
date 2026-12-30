@@ -67,6 +67,11 @@ func TaskNotesTool() ToolDef {
 	}}
 }
 
+func (t *Toolbox) projectChatPending(ctx context.Context) bool {
+	chat, ok := t.Sink.(projectChatSink)
+	return ok && chat.HasProjectChat() && adapters.ClaimProjectChatHint(ctx, chat.ProjectChat)
+}
+
 func (t *Toolbox) taskNotesPending() bool {
 	sink, ok := t.Sink.(taskNoteSink)
 	return ok && sink.TaskNotesPending()
@@ -362,6 +367,25 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 			data, err := t.workerChat.Call(ctx, json.RawMessage(tc.Function.Arguments), chat.ProjectChat)
 			if err != nil {
 				return ToolOutcome{IsError: true, Output: err.Error()}
+			}
+			var query struct{ Action string }
+			if json.Unmarshal([]byte(tc.Function.Arguments), &query) == nil && query.Action == "images" {
+				var reply struct {
+					Images []NativeImage `json:"images"`
+				}
+				if err := json.Unmarshal(data, &reply); err != nil {
+					return ToolOutcome{IsError: true, Output: "Invalid chat attachment result."}
+				}
+				switch len(reply.Images) {
+				case 1:
+					if !reply.Images[0].Valid() {
+						return ToolOutcome{IsError: true, Output: "Invalid chat image."}
+					}
+					return ToolOutcome{image: &reply.Images[0]}
+				case 0:
+				default:
+					return ToolOutcome{Output: "Choose an attachment with index, starting at 1."}
+				}
 			}
 			return ToolOutcome{Output: string(data)}
 		}

@@ -96,7 +96,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   const warning=hint(tr('Состав чата изменился. Проверьте участников.'));
   warning.hidden=true;
   const attach=button('',choosePictures,'am-send-icon am-quiet-button');
-  attach.id='team-chat-add';attach.title=tr('Прикрепить картинки');attach.setAttribute('aria-label',attach.title);
+  attach.id='team-chat-add';attach.title=tr('Прикрепить файлы');attach.setAttribute('aria-label',attach.title);
   attach.append($('task-draft-add').querySelector('svg').cloneNode(true));
   const bar=el('div',undefined,'am-composer-attachments');
   bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label',tr('Вложения'));
@@ -273,8 +273,23 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   nameError.setAttribute('role','status');nameError.hidden=true;
   profile.append(nameRow,nameError);
   const devices=el('div',undefined,'am-card');devices.hidden=true;
+  const mcpCard=el('div',undefined,'am-card');mcpCard.hidden=true;
+  const mcpRow=el('div',undefined,'am-setting-row');
+  const mcpStatus=el('span',undefined,'am-small am-muted');
+  mcpStatus.setAttribute('role','status');
+  const copyMCP=button(tr('Скопировать настройки MCP'),async()=>{
+    const r=current();
+    if(!r?.parent||r.session||r.workerRoom)return;
+    try{
+      const data=await request({action:'session_config',room:r.parent});
+      await navigator.clipboard.writeText(JSON.stringify(data,null,2));
+      mcpStatus.textContent=tr('Скопировано');
+    }catch{mcpStatus.textContent=tr('Не удалось скопировать');}
+  });
+  copyMCP.title=tr('Добавьте сервер MCP в настройки агента. Сессия появится в списке автоматически.');
+  mcpRow.append(mcpStatus,copyMCP);mcpCard.append(mcpRow);
   const channels=el('div',undefined,'am-card am-chat-channels');
-  panel.append(el('h2',label),profile,card,channels,devices);page.append(panel);views.append(page);
+  panel.append(el('h2',label),profile,card,channels,devices,mcpCard);page.append(panel);views.append(page);
   function pref(key){
     const value=recall('kotel-chat-'+key);
     if(value)return value!=='off';
@@ -365,7 +380,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.workerRoom?', '+tr('Воркеры'):r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.workerRoom?', '+tr('Воркеры'):r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Вложение')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -439,11 +454,19 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   }
   function message(text=''){status.hidden=!text;status.textContent=text;}
   function identity(){return {scope:view?.scope,self:view?.self};}
-  // Re-encode a bounded copy. No paths, original names or camera metadata travel.
+  // Re-encode pictures before sending to remove camera metadata.
   const formats=['image/png','image/jpeg','image/webp'];
   const maxPictureBytes=16*1024*1024;
   const pictureError=tr('Выберите PNG, JPEG или WebP до {size} и 32 мегапикселей').replace('{size}',formatMegabytes(maxPictureBytes,true));
+  const attachmentError=tr('Общий размер вложений до {size}').replace('{size}',formatMegabytes(composerAttachmentBytes,true));
   let pictures=[],preparation=null;
+  function encodeAttachment(blob){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;
+      reader.readAsDataURL(blob);
+    });
+  }
   function pictureBlob(p){
     if(!formats.includes(p.mimeType))throw Error(pictureError);
     return new Blob([Uint8Array.from(atob(p.data),c=>c.charCodeAt(0))],{type:p.mimeType});
@@ -469,12 +492,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         if(blob?.size>budget)blob=await encode('image/jpeg',0.72);
       }
       if(blob?.size&&blob.size<=budget){
-        const data=await new Promise((resolve,reject)=>{
-          const reader=new FileReader();
-          reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;
-          reader.readAsDataURL(blob);
-        });
-        return {mimeType:blob.type,data};
+        return {mimeType:blob.type,data:await encodeAttachment(blob)};
       }
       if(Math.max(canvas.width,canvas.height)<=32)throw Error(pictureError);
     }
@@ -483,7 +501,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     pictures=list;
     bar.hidden=!list.length;
     bar.replaceChildren(...list.map((p,i)=>{
-      const name=tr('Картинка')+' '+(i+1)+(p.mimeType==='image/png'?'.png':'.jpg');
+      const name=p.name||tr('Картинка')+' '+(i+1)+(p.mimeType==='image/png'?'.png':'.jpg');
       const card=composerAttachmentCard(input,{name,files:[{data:p.data}]},()=>{
         if(busy)return;
         preparation=null;
@@ -491,25 +509,38 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         saveDraft();updateSend();input.focus();
       });
       const preview=card.querySelector('img');
-      preview.onclick=()=>window.messengerOpenPicture(list.map(p=>({blob:pictureBlob(p)})),i);
+      if(preview&&!p.name)preview.onclick=()=>{
+        const photos=list.filter(item=>!item.name);
+        window.messengerOpenPicture(photos.map(item=>({blob:pictureBlob(item)})),photos.indexOf(p));
+      };
       return card;
     }));
   }
   async function addPictures(files){
     if(!files.length||preparation||busy||composer.hidden||drawer.hidden||!current()||current().session)return;
     const count=pictures.length+files.length;
-    if(count>4){message(tr('До четырёх картинок в сообщении'));return;}
+    if(count>4){message(tr('До четырёх вложений в сообщении'));return;}
     const token=preparation={},audience=current().audience;
     updateSend();message();
     try{
-      const budget=Math.floor(composerAttachmentBytes/count),list=[];
+      const fresh=files.map(file=>({file,isPicture:formats.includes(file.type)}));
+      const savedFiles=pictures.filter(p=>p.name);
+      const fileBytes=savedFiles.reduce((sum,p)=>sum+atob(p.data).length,0)
+        +fresh.reduce((sum,p)=>sum+(p.isPicture?0:p.file.size),0);
+      if(fileBytes>composerAttachmentBytes)throw Error(attachmentError);
+      const photoCount=pictures.length-savedFiles.length+fresh.filter(p=>p.isPicture).length;
+      const budget=Math.floor((composerAttachmentBytes-fileBytes)/Math.max(1,photoCount)),list=[];
       for(const p of pictures){
+        if(p.name){list.push(p);continue;}
         const blob=pictureBlob(p);
         list.push(blob.size<=budget?p:await preparePicture(blob,budget));
       }
-      for(const file of files){
+      for(const {file,isPicture} of fresh){
         if(token!==preparation)return;
-        list.push(await preparePicture(file,budget));
+        if(isPicture){list.push(await preparePicture(file,budget));continue;}
+        if(!file.name.trim()||file.name!==file.name.trim()||[...file.name].length>64
+          ||/[\p{Cc}\/\\:]/u.test(file.name)||file.name==='.'||file.name==='..')throw Error(tr('Недопустимое имя файла'));
+        list.push({mimeType:'application/octet-stream',name:file.name,data:await encodeAttachment(file)});
       }
       if(token!==preparation)return;
       const bottom=atBottom(),hadDraft=pictures.length||input.value;
@@ -517,12 +548,12 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       if(!hadDraft)drafts.get(room).audience=audience;
       if(bottom)feed.scrollTop=feed.scrollHeight;
       if(!thread.inert)input.focus();
-    }catch{if(token===preparation)message(pictureError);}
+    }catch(error){if(token===preparation)message(error.message||pictureError);}
     finally{if(token===preparation){preparation=null;updateSend();}}
   }
   function choosePictures(){
     const file=el('input'),context=pictures;
-    file.type='file';file.multiple=true;file.accept=formats.join(',');file.hidden=true;
+    file.type='file';file.multiple=true;file.hidden=true;
     composer.querySelector('input[type=file]')?.remove();
     composer.append(file);file.oncancel=()=>file.remove();
     file.onchange=()=>{if(context===pictures)addPictures([...file.files]);file.remove();};
@@ -567,9 +598,16 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         if(!group.isConnected)return;
       }
       if(!images?.length)throw Error();
-      const list=images.map(p=>({blob:pictureBlob(p)}));
+      const photos=images.filter(p=>!p.name);
+      const list=photos.map(p=>({blob:pictureBlob(p)}));
       const bottom=atBottom();
-      group.replaceChildren(...list.map((p,i)=>{
+      group.replaceChildren(...images.map(attachment=>{
+        if(attachment.name){
+          const file=button(attachment.name,()=>window.taskFiles.saveAttachment(attachment.name,attachment.data,message));
+          file.title=attachment.name;
+          return file;
+        }
+        const i=photos.indexOf(attachment),p=list[i];
         const thumb=button('',()=>window.messengerOpenPicture(list,i),'am-quiet-button');
         const img=el('img',undefined,'am-picture'),url=URL.createObjectURL(p.blob);
         img.alt=tr('Картинка')+' '+(i+1);
@@ -580,7 +618,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     }catch{
       if(!group.isConnected)return;
       pictureCache.delete(seq);
-      group.replaceChildren(button(tr('Загрузить картинки'),()=>loadPictures(group)));
+      group.replaceChildren(button(tr('Загрузить вложения'),()=>loadPictures(group)));
     }
   }
   // One stable coordinator address per draft. The selected text is display only.
@@ -730,9 +768,12 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   const recipient=id=>{
     const r=current();
     if(!r?.people.includes(id))return '';
+    if(r.id===teamBoard&&id.startsWith('c:')){
+      const project=view.people?.find(p=>p.id===id)?.project;
+      return project&&r.people.filter(other=>view.people?.find(p=>p.id===other)?.project===project).length===1?project:person(id);
+    }
     const name=sender(id,r,'');
     if(id.startsWith('c:')&&r.people.some(other=>other!==id&&sender(other,r,'')===name)){
-      if(r.id===teamBoard)return person(id);
       return name+' («'+person(id.slice(2))+'»)';
     }
     return name;
@@ -746,7 +787,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     quote.title=tr('Перейти к сообщению');
     const source=el('strong');
     source.append(el('span',tr('Цитата'),'am-team-context-label'),' ',sender(p.author,current(),p.name));
-    quote.append(source,el('span',p.text||tr('Картинка')));
+    quote.append(source,el('span',p.text||tr('Вложение')));
     return quote;
   }
   function renderLinks(){
@@ -1042,8 +1083,11 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   function sender(id,r,fallback){
     const entry=view.people?.find(p=>p.id===id);
     if(id.startsWith('c:')){
-      if(r?.id===teamBoard)return entry?.project||entry?.name||fallback;
-      return view.rooms?.find(parent=>parent.id===r?.parent)?.name||entry?.project||fallback;
+      if(r?.id===teamBoard){
+        const project=entry?.project||entry?.name||fallback;
+        if(project)return tr('Координатор {project}').replace('{project}',()=>project);
+      }
+      return tr('Координатор');
     }
     if(id.startsWith('s:')||id.startsWith('w:'))return person(id)||fallback;
     if(entry)return entry.adminName||(typeof view.adminName==='string'?tr('Администратор'):entry.name);
@@ -1177,11 +1221,11 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       }
       heading.append(label);
       if(id===view.self)heading.append(el('span',tr('Вы'),'am-team-self'));
-      const role=id.startsWith('c:')?tr('Координатор'):!id.startsWith('w:')&&name!==tr('Администратор')?tr('Администратор'):'';
+      const role=!id.includes(':')&&name!==tr('Администратор')?tr('Администратор'):'';
+      if(role)heading.append(el('span',role,'am-small am-muted am-team-person-role'));
       const presence=r.presence?.[id]||(id===view.self?{online:true}:r.offline?.includes(id)?{online:false}:undefined);
-      info.append(heading);
-      if(role)info.append(el('span',role,'am-small am-muted'));
-      row.append(avatar(id,name),info,el('span',presenceLabel(presence),'am-small am-muted am-team-presence'));
+      info.append(heading,el('span',presenceLabel(presence),'am-small am-muted am-team-presence'));
+      row.append(avatar(id,name),info);
       if(!canAddress&&r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
@@ -1200,15 +1244,6 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         if(unreadCount(session))row.append(unreadBadge(session.unread));
         row.append(openThread);roster.append(row);
       }
-      const copy=button(tr('Скопировать настройки MCP'),async()=>{
-        try{
-          const data=await request({action:'session_config',room:r.parent});
-          await navigator.clipboard.writeText(JSON.stringify(data,null,2));message(tr('Скопировано'));
-        }
-        catch{message(tr('Не удалось скопировать'));}
-      });
-      copy.title=tr('Добавьте сервер MCP в настройки агента. Сессия появится в списке автоматически.');
-      roster.append(copy);
     }
     if(project&&project.id!=='all'&&project.id!==teamBoard&&!project.mapped&&!project.projectKey&&view.projects?.length){
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
@@ -1238,6 +1273,10 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     askConfirm(tr('Закрыть доступ к чату?'),name,tr('Подтвердить'),()=>act(q));
   }
   function render(){
+    const selected=current();
+    const configRoom=selected?.parent&&!selected.session&&!selected.workerRoom?selected.parent:'';
+    if(configRoom!==mcpCard.dataset.room){mcpStatus.textContent='';mcpCard.dataset.room=configRoom;}
+    mcpCard.hidden=!configRoom;
     showMembers(!roster.hidden&&view.state==='active',false);
     const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
     if(signature!==next){
@@ -1715,7 +1754,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     const id=room;
     typingUntil=0;busy=true;generation++;stopSync();input.disabled=true;syncDictation(input);updateSend();
     try{
-      const images=pictures.length?pictures.map(({mimeType,data})=>({mimeType,data})):undefined;
+      const images=pictures.length?pictures.slice():undefined;
       const action=mention||reply?'send_linked':'send';
       const answer=await request({...identity(),room,op,text,images,action,audience:r.audience,mention:mention||undefined,replyTo:reply?.seq});
       if(answer.queued){

@@ -163,7 +163,12 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if a.Action == "watch" || (a.Action == "status" && a.Op == "events-v1") {
 			return nil, core.ErrRejected
 		}
-		if a.Mention != "" {
+		if len(a.Files) > 0 {
+			if a.Action != "send" {
+				return nil, core.ErrRejected
+			}
+			a.Action = "send_attachments"
+		} else if a.Mention != "" {
 			if a.Action != "send" {
 				return nil, core.ErrRejected
 			}

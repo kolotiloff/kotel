@@ -198,17 +198,20 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 }
 
 type CoordinationRequest struct {
-	Room     string `json:"room,omitempty"`
-	Thread   string `json:"thread,omitempty"`
-	Mention  string `json:"mention,omitempty"`
-	Seq      int64  `json:"seq,omitempty"`
-	Action   string `json:"action"`
-	Op       string `json:"op_id,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Audience string `json:"audience,omitempty"`
-	Before   int64  `json:"before,omitempty"`
-	Read     int64  `json:"through,omitempty"`
-	Reply    int64  `json:"reply_to,omitempty"`
+	Files    []string `json:"files,omitempty"`
+	Index    int      `json:"index,omitempty"`
+	SaveAs   string   `json:"save_as,omitempty"`
+	Room     string   `json:"room,omitempty"`
+	Thread   string   `json:"thread,omitempty"`
+	Mention  string   `json:"mention,omitempty"`
+	Seq      int64    `json:"seq,omitempty"`
+	Action   string   `json:"action"`
+	Op       string   `json:"op_id,omitempty"`
+	Text     string   `json:"text,omitempty"`
+	Audience string   `json:"audience,omitempty"`
+	Before   int64    `json:"before,omitempty"`
+	Read     int64    `json:"through,omitempty"`
+	Reply    int64    `json:"reply_to,omitempty"`
 }
 
 type WorkerTaskLink struct {
@@ -282,7 +285,7 @@ func (s *Store) WorkerTaskLink(ctx context.Context, q broker.ChatRequest) (Worke
 }
 
 type WorkerChatAssignment struct {
-	Task, Project, Provider, Origin, Broker string
+	Task, Project, Provider, Origin, Broker, Folder string
 }
 
 // WorkerChatAssignment resolves the project from the active run. The tool
@@ -293,10 +296,10 @@ func (s *Store) WorkerChatAssignment(run, receipt string) (WorkerChatAssignment,
 	if err != nil {
 		return a, err
 	}
-	err = store.db.QueryRow(`SELECT t.id,t.project,t.provider,COALESCE(t.origin_peer,''),COALESCE(t.origin_broker,'')
+	err = store.db.QueryRow(`SELECT t.id,t.project,t.provider,COALESCE(t.origin_peer,''),COALESCE(t.origin_broker,''),COALESCE(t.folder,'')
  FROM task_runs r JOIN tasks t ON t.id=r.task_id
  WHERE r.id=? AND r.receipt=? AND r.receipt<>'' AND r.state='running' AND r.identity_bound=1
- AND t.cancel_requested=0 AND COALESCE(r.disposition,'')=''`, run, receipt).Scan(&a.Task, &a.Project, &a.Provider, &a.Origin, &a.Broker)
+ AND t.cancel_requested=0 AND COALESCE(r.disposition,'')=''`, run, receipt).Scan(&a.Task, &a.Project, &a.Provider, &a.Origin, &a.Broker, &a.Folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrRejected
 	}

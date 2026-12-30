@@ -176,13 +176,34 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 				data, err := chatSession.Call(context.Background(), args, func(ctx context.Context, q json.RawMessage) (json.RawMessage, error) {
 					return control.CallProjectWorkerChat(ctx, root, run, receipt, q)
 				})
+				var attachment struct {
+					Action string `json:"action"`
+					Seq    int64  `json:"seq"`
+				}
+				if err == nil && json.Unmarshal(args, &attachment) == nil && attachment.Action == "images" {
+					pictures, decodeErr := conversationImages(data, attachment.Seq)
+					if decodeErr == nil {
+						result = pictures.reply()
+						break
+					}
+					err = decodeErr
+				}
 				message := string(data)
 				if err != nil {
 					message = err.Error()
 				}
 				result = map[string]any{"isError": err != nil, "content": []map[string]any{{"type": "text", "text": message}}}
 			} else {
-				result = session.call(store, run, receipt, request.Params)
+				reply := session.call(store, run, receipt, request.Params)
+				name, _ := request.Params["name"].(string)
+				if root != "" && (name == "read_task" || name == tasknotes.Tool) && adapters.ClaimProjectChatHint(context.Background(), func(ctx context.Context, q json.RawMessage) (json.RawMessage, error) {
+					return control.CallProjectWorkerChat(ctx, root, run, receipt, q)
+				}) {
+					if content, ok := reply["content"].([]map[string]any); ok {
+						reply["content"] = append(content, map[string]any{"type": "text", "text": adapters.ProjectChatPendingHint})
+					}
+				}
+				result = reply
 			}
 		default:
 			rpcErr = map[string]any{"code": -32601, "message": "Method not found"}

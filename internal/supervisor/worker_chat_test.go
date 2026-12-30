@@ -272,6 +272,89 @@ func TestProjectWorkerChat(t *testing.T) {
 			t.Fatal("worker request escaped its assignment", err)
 		}
 	}
+	t.Run("attachments across active workers and coordinator", func(t *testing.T) {
+		coordinatorFolder := filepath.Join(host.root, "game")
+		workerFolder := filepath.Join(remote.root, "game")
+		contents := []byte("fixture handoff")
+		check(os.WriteFile(filepath.Join(coordinatorFolder, "handoff.txt"), contents, 0o600))
+		check(os.WriteFile(filepath.Join(remote.root, "outside.txt"), contents, 0o600))
+		coord(core.CoordinationRequest{Action: "workers_send_attachments", Room: "workers", Audience: room.Audience,
+			Op: "handoff", Mention: secondID, Files: []string{"handoff.txt"}})
+		post := admin(history).Posts
+		seq := post[len(post)-1].Seq
+		fetch := core.CoordinationRequest{Action: "images", Seq: seq, Index: 1, SaveAs: "received.txt"}
+		worker(remote, second, fetch)
+		saved, err := os.ReadFile(filepath.Join(workerFolder, "received.txt"))
+		check(err)
+		if string(saved) != string(contents) {
+			t.Fatal("download changed the file")
+		}
+		if _, err := remote.WorkerConversation(ctx, second.ID, second.Receipt, encode(fetch)); err == nil {
+			t.Fatal("existing file could be overwritten")
+		}
+		if _, err := host.WorkerConversation(ctx, other.ID, other.Receipt, encode(fetch)); err == nil {
+			t.Fatal("attachment read outside its project")
+		}
+		worker(remote, second, core.CoordinationRequest{Action: "send_attachments", Op: "file-reply", Mention: firstID, Files: []string{"received.txt"}})
+		post = admin(history).Posts
+		seq = post[len(post)-1].Seq
+		fetch = core.CoordinationRequest{Action: "images", Seq: seq}
+		if received := worker(host, first, fetch).(map[string]any); received["files"] == nil {
+			t.Fatal("worker attachment was not delivered", received)
+		}
+		if received := coord(core.CoordinationRequest{Action: "workers_images", Room: "workers", Seq: seq}); received["files"] == nil {
+			t.Fatal("coordinator could not access the attachment in the shared room", received)
+		}
+		if _, err := remote.WorkerConversation(ctx, second.ID, second.Receipt, encode(core.CoordinationRequest{
+			Action: "send_attachments", Op: "out-of-project", Files: []string{"../outside.txt"},
+		})); err == nil {
+			t.Fatal("attachment send escaped the project folder")
+		}
+	})
+
+	t.Run("a broadcast signals both active workers", func(t *testing.T) {
+		last := admin(history).Rooms[1].Workers.Latest.Seq
+		for _, fixture := range []struct {
+			supervisor *Supervisor
+			run        core.TaskRun
+		}{{host, first}, {remote, second}} {
+			worker(fixture.supervisor, fixture.run, core.CoordinationRequest{Action: "read", Read: last})
+		}
+		firstLive := host.tasks.started(first.ID, first.TaskID)
+		secondLive := remote.tasks.started(second.ID, second.TaskID)
+		defer host.tasks.exited(first.ID)
+		defer remote.tasks.exited(second.ID)
+		watch, stop := context.WithCancel(ctx)
+		defer stop()
+		go host.maintainWorkerChat(watch, first.ID, first.Receipt)
+		go remote.maintainWorkerChat(watch, second.ID, second.Receipt)
+		send.Action, send.Op, send.Text, send.Mention = "send", strings.Repeat("5", 32), "Please hold all check-ins", ""
+		_, err := host.TeamChat(ctx, encode(send))
+		check(err)
+		if host.flushTeamChat(ctx) {
+			t.Fatal("administrator broadcast was not delivered")
+		}
+		for _, live := range []*liveRun{firstLive, secondLive} {
+			select {
+			case <-live.steerWake:
+			case <-time.After(4 * time.Second):
+				t.Fatal("the broadcast did not signal an active worker")
+			}
+			if !live.claimChatHint() || live.claimChatHint() {
+				t.Fatal("expected one advisory hint")
+			}
+		}
+		for _, fixture := range []struct {
+			supervisor *Supervisor
+			run        core.TaskRun
+		}{{host, first}, {remote, second}} {
+			received := worker(fixture.supervisor, fixture.run, inbox).(map[string]any)["messages"].([]broker.ChatPost)
+			if len(received) != 1 || received[0].Text != send.Text {
+				t.Fatal("the advisory hint consumed the inbox", received)
+			}
+			worker(fixture.supervisor, fixture.run, core.CoordinationRequest{Action: "read", Read: received[0].Seq})
+		}
+	})
 	t.Run("conditional roster and confirmed reads across reconnect", func(t *testing.T) {
 		var client adapters.ProjectChatSession
 		remoteCall := func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {

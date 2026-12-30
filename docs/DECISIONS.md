@@ -3198,4 +3198,9 @@ Keep only the participant total in the chat header. Report known presence and la
 
 ## D-725 · 2026-12-30 · Chat display names and the task menu (T-603)
 
-Store the administrator display name separately from the network title. Keep it with the authenticated chat profile and allow the network to choose it before first enrollment. Save the settings row on blur or Enter. Display coordinators by project. Resolve the running task’s exact worker address in its authorized project roster and open a directed draft in Workers.
+Store the administrator display name separately from the network title. Keep it with the authenticated chat profile and allow the network to choose it before first enrollment. Save the settings row on blur or Enter. Display Coordinator in a project and add the project name in Team Coordinators. Show presence under the participant name and the administrator role on the right when a name is configured. Put administrator session setup in the program’s Chat settings. Resolve the running task’s exact worker address in its authorized project roster and open a directed draft in Workers.
+
+
+## D-726 · 2026-12-30 · Shared chat attachments and worker inbox hints (T-603)
+
+Keep the existing chat attachment storage and transport limits. Add an optional name for an ordinary attachment so older picture rows continue to load. Resolve agent file paths under the assigned project root and save only to a new file. Desktop sends use the existing plus button. Broker watch signals contain no message text and use the exact worker inbox. A compatible active Codex turn can receive a chat hint. Other hosted workers receive it at a supported tool checkpoint. A hint grants no task authority and leaves messages unread.

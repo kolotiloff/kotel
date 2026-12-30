@@ -18,7 +18,7 @@ func chatPNG(t *testing.T, width int) ChatImage {
 	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, width, 1))); err != nil {
 		t.Fatal(err)
 	}
-	return ChatImage{"image/png", buf.Bytes()}
+	return ChatImage{MIME: "image/png", Data: buf.Bytes()}
 }
 func TestTeamChatImages(t *testing.T) {
 	good := chatPNG(t, 2)
@@ -26,10 +26,10 @@ func TestTeamChatImages(t *testing.T) {
 	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1)), nil); err != nil {
 		t.Fatal(err)
 	}
-	if !validChatImages([]ChatImage{good, {"image/jpeg", buf.Bytes()}}) {
+	if !validChatImages([]ChatImage{good, {MIME: "image/jpeg", Data: buf.Bytes()}}) {
 		t.Fatal("valid picture rejected")
 	}
-	for _, bad := range [][]ChatImage{{good, good, good, good, good}, {chatPNG(t, 2049)}, {{"image/png", good.Data[:34]}}, {{"image/webp", good.Data}}, {{"image/png", append(good.Data, make([]byte, 112<<10)...)}}, {{"image/svg+xml", []byte("<svg/>")}}} {
+	for _, bad := range [][]ChatImage{{good, good, good, good, good}, {chatPNG(t, 2049)}, {{MIME: "image/png", Data: good.Data[:34]}}, {{MIME: "image/webp", Data: good.Data}}, {{MIME: "image/png", Data: append(good.Data, make([]byte, 112<<10)...)}}, {{MIME: "image/svg+xml", Data: []byte("<svg/>")}}} {
 		if validChatImages(bad) {
 			t.Fatal("accepted invalid picture")
 		}
@@ -56,7 +56,7 @@ func TestTeamChatImagePages(t *testing.T) {
 	if err := png.Encode(&buf, bitmap); err != nil {
 		t.Fatal(err)
 	}
-	images := []ChatImage{{"image/png", buf.Bytes()}}
+	images := []ChatImage{{MIME: "image/png", Data: buf.Bytes()}}
 	if !validChatImages(images) {
 		t.Fatal("bad fixture")
 	}
