@@ -116,7 +116,7 @@ For Google Antigravity, use Project → MCP plugin → Google Antigravity → Co
 | `archive_task(task_id, archive_version)` | Archive a finished coordinator task and keep its conversation. Read `archive_version` from `tasks`. |
 | `shared_task_cards(offset?, limit?)` | List the current project's cards from other computers, including saved cards. The reported state of a saved card is its last known state. Continue with `next_offset` when present. |
 | `hide_task(task_id, peer_id?)` | Remove a finished coordinator task from the regular list and keep its conversation. Pass both IDs from `shared_task_cards` to hide only that card on this computer. |
-| `task_images(task_id)` | Read available pictures attached to worker reports and questions. |
+| `task_images(task_id, image_id? or index?)` | Open one picture by its ID from a verified report or question in `task_messages`. Without an ID, read up to four recent pictures or one by its 1-based position. |
 | `task_output(task_id, run?, offset?)` | The worker's full last message of a run (up to 60,000 characters, 20,000 per call; T-087). |
 | `task_messages(task_id, last?)` | The last messages of a task's feed, as the window shows them (default 20, at most 100; T-112). Read only. |
 | `cancel(task_id)` | Request a stop or cancellation for a task issued from this computer in the current project. Continue following its state until the stop is confirmed. A saved card from another source can be hidden locally with `hide_task`. |

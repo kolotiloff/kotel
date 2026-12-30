@@ -99,17 +99,27 @@ func (s *Store) RunImages(run string) ([]TaskImage, error) {
 // TaskImages lists the pictures of a task's published reports and
 // questions, newest run first, up to limit.
 func (s *Store) TaskImages(task string, limit int) ([]TaskImage, error) {
-	if s.split != nil {
-		scoped, err := s.storeForTask(task)
-		if err != nil {
-			return nil, err
-		}
-		return scoped.TaskImages(task, limit)
+	return s.PublishedTaskImages(task, nil, limit)
+}
+
+// PublishedTaskImages selects the latest pictures, or one exact picture from
+// any report or question on this task, after its disposition is available.
+func (s *Store) PublishedTaskImages(task string, imageID *string, limit int) ([]TaskImage, error) {
+	scoped, err := s.storeForTask(task)
+	if err != nil {
+		return nil, err
 	}
-	return queryImages(s.db, `SELECT i.id,i.name,i.type,length(i.data) FROM task_images i
+	query := `SELECT i.id,i.name,i.type,length(i.data) FROM task_images i
  LEFT JOIN task_runs r ON r.id=i.run_id
- WHERE i.task_id=? AND (i.run_id='' OR r.state='finished')
- ORDER BY COALESCE(r.ordinal,0) DESC, i.event_seq DESC, i.seq LIMIT ?`, task, limit)
+ WHERE i.task_id=? AND (r.state='finished' OR (i.run_id='' AND i.event_seq BETWEEN 1 AND
+ (SELECT count(*) FROM task_events WHERE task_id=? AND kind IN ('report','late_report','question'))))`
+	args := []any{task, task}
+	if imageID != nil {
+		query += " AND i.id=?"
+		args = append(args, *imageID)
+	}
+	query += " ORDER BY COALESCE(r.ordinal,0) DESC, i.event_seq DESC, i.seq LIMIT ?"
+	return queryImages(scoped.db, query, append(args, limit)...)
 }
 
 type querier interface {

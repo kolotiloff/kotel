@@ -3111,3 +3111,7 @@ Advertise run-scoped owner attachment references in the current native brief onl
 ## D-705 · 2026-12-29 · Task counts in project headings (T-598)
 
 Keep the count visible next to a project name when its rows open or close. Count the tasks in that group from the existing sidebar data.
+
+## D-706 · 2026-12-29 · Pictures in shortened history (T-585)
+
+List the count, names and stored IDs of available pictures alongside the verified report or question. An explicit image read uses the task and picture IDs. Keep the existing latest-picture list and positional lookup.

@@ -92,7 +92,8 @@ func testCoordinatorPictures(t *testing.T, large bool) {
 			paths = append(paths, name)
 		}
 	}
-	good := tools.call(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "Level drawn", "images": paths}})
+	report := strings.Repeat("ф", coordinatorMessageText+1)
+	good := tools.call(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": report, "images": paths}})
 	if good["isError"] != false {
 		t.Fatalf("report with a picture refused: %v", good)
 	}
@@ -155,5 +156,31 @@ func testCoordinatorPictures(t *testing.T, large bool) {
 	}
 	if img["type"] != "image" || img["mimeType"] != "image/png" || !bytes.Equal(data, buf.Bytes()) || !strings.Contains(text, "level.png") {
 		t.Fatalf("image %v %q", img["mimeType"], text)
+	}
+	var history struct {
+		Messages []coordinatorMessage `json:"messages"`
+	}
+	if raw, ok := c.tool("task_messages", map[string]any{"task_id": started.TaskID, "last": 1}, &history); !ok || len(history.Messages) != 1 {
+		t.Fatalf("read history: %s", raw)
+	}
+	msg := history.Messages[0]
+	if msg.Kind != "report" || msg.Text != strings.Repeat("ф", coordinatorMessageText-1)+"…" || msg.PictureCount != 1 || len(msg.Pictures) != 1 || msg.Pictures[0].Name != "level.png" || msg.Pictures[0].ID == "" {
+		t.Fatal("clipped report lost its picture metadata")
+	}
+	c.next++
+	c.send(c.next, "tools/call", map[string]any{"name": "task_images", "arguments": map[string]any{"task_id": started.TaskID, "image_id": msg.Pictures[0].ID}})
+	selected, _ := c.expect(c.next, 5*time.Second)
+	parts := selected["result"].(map[string]any)["content"].([]any)
+	if len(parts) != 2 || parts[1].(map[string]any)["data"] != img["data"] {
+		t.Fatal("the selected picture differs from the original preview")
+	}
+	for _, args := range []map[string]any{
+		{"task_id": started.TaskID, "image_id": msg.Pictures[0].ID, "index": 1},
+		{"task_id": started.TaskID, "image_id": "unavailable"},
+		{"task_id": started.TaskID, "image_id": ""},
+	} {
+		if _, ok := c.tool("task_images", args, nil); ok {
+			t.Fatalf("accepted invalid picture selector: %v", args)
+		}
 	}
 }

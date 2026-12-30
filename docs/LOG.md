@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The coordinator opened each picture by ID from its shortened report, including two same-name PNGs from different runs. See the [paired check](reports/2026-12-29-t585-clipped-report-pictures.md).
+
 **T-598.** Verified project totals in the task sidebar for expanded, folded, nested and empty projects, during initial loading and after archiving a task.
 
 **T-585.** The shared Antigravity worker opened all eight requested task and correction inputs on the isolated pair. Ordinary briefs contained references only. The empty control retained its previous brief. See the [paired attachment check](reports/2026-12-29-t585-native-attachments.md).

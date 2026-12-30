@@ -334,8 +334,9 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question.", "waiting": c.waitingInstructions()}, nil
 	case "task_images":
 		var a struct {
-			Index  *int   `json:"index"`
-			TaskID string `json:"task_id"`
+			Index   *int    `json:"index"`
+			ImageID *string `json:"image_id"`
+			TaskID  string  `json:"task_id"`
 		}
 		if err := strict(&a); err != nil {
 			return nil, err
@@ -343,7 +344,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		return c.taskImages(a.TaskID, a.Index)
+		return c.taskImages(a.TaskID, a.Index, a.ImageID)
 	case "task_output":
 		var a struct {
 			TaskID string `json:"task_id"`

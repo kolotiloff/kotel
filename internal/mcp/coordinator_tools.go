@@ -112,10 +112,11 @@ func coordinatorTools() []map[string]any {
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
 				"coordinator_model": str("optional: your current model, only if known"),
 			}, "op_id")},
-		{"name": "task_images", "description": "See the pictures a worker attached to its reports and questions (a screenshot, a chart), newest first, up to 4 bounded previews per call. Use index for a single preview. A report or question says when it has pictures. For a task of another computer, the pictures it sent along.",
+		{"name": "task_images", "description": "Open a report or question picture by image_id from task_messages. Otherwise return up to 4 recent previews, or one by index.",
 			"inputSchema": obj(map[string]any{
-				"index":   map[string]any{"type": "integer", "minimum": 1, "maximum": core.MaxTaskImages, "description": "Optional 1-based position in the latest pictures list."},
-				"task_id": str("task id"),
+				"image_id": str("Stable picture ID from this task’s history; use without index."),
+				"index":    map[string]any{"type": "integer", "minimum": 1, "maximum": core.MaxTaskImages, "description": "Optional 1-based position in the latest pictures list."},
+				"task_id":  str("task id"),
 			}, "task_id")},
 		{"name": "task_output", "description": "Read the worker's full last message of a task, kept whole even when its report is short (up to 60000 characters; 20000 per call). A report or failure says when there is more to read. run 0 or left out is the latest run; pass offset = next_offset to read on.",
 			"inputSchema": obj(map[string]any{

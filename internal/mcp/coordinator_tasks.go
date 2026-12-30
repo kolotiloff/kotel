@@ -218,14 +218,21 @@ func (c *coordinator) tasks(ctx context.Context, state string, limit int, ifVers
 	return result, nil
 }
 
+type coordinatorPicture struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type coordinatorMessage struct {
-	Kind   string `json:"kind"`
-	Author string `json:"author"`
-	Title  string `json:"title,omitempty"`
-	Text   string `json:"text,omitempty"`
-	At     string `json:"at"`
-	Run    int    `json:"run,omitempty"`
-	State  string `json:"state,omitempty"`
+	Kind         string               `json:"kind"`
+	Author       string               `json:"author"`
+	Title        string               `json:"title,omitempty"`
+	Text         string               `json:"text,omitempty"`
+	At           string               `json:"at"`
+	Run          int                  `json:"run,omitempty"`
+	State        string               `json:"state,omitempty"`
+	PictureCount int                  `json:"picture_count,omitempty"`
+	Pictures     []coordinatorPicture `json:"pictures,omitempty"`
 }
 
 // taskMessages returns the last messages of a task's feed (T-112), newest
@@ -263,7 +270,14 @@ func (c *coordinator) taskMessages(id string, last int) (any, error) {
 			break
 		}
 		size += len(text)
-		out = append(out, coordinatorMessage{Kind: it.Kind, Author: it.Author, Title: it.Title, Text: text, At: it.At, Run: it.Run, State: it.State})
+		message := coordinatorMessage{Kind: it.Kind, Author: it.Author, Title: it.Title, Text: text, At: it.At, Run: it.Run, State: it.State}
+		if it.Verified {
+			for _, img := range it.Images {
+				message.Pictures = append(message.Pictures, coordinatorPicture{ID: img.ID, Name: img.Name})
+			}
+			message.PictureCount = len(message.Pictures)
+		}
+		out = append(out, message)
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
@@ -292,14 +306,20 @@ func (r imagesResult) reply() map[string]any {
 	return map[string]any{"content": content, "isError": false}
 }
 
-// taskImages returns a task's latest pictures.
-func (c *coordinator) taskImages(task string, index *int) (any, error) {
-	list, err := c.store.TaskImages(task, core.MaxTaskImages)
+// taskImages returns the latest previews or the one selected from task history.
+func (c *coordinator) taskImages(task string, index *int, imageID *string) (any, error) {
+	if imageID != nil && index != nil {
+		return nil, fmt.Errorf("select one picture using either image_id or index")
+	}
+	list, err := c.store.PublishedTaskImages(task, imageID, core.MaxTaskImages)
 	if err != nil {
 		return nil, err
 	}
 	out := imagesResult{info: map[string]any{"task_id": task, "pictures": list}}
 	if len(list) == 0 {
+		if imageID != nil {
+			return nil, fmt.Errorf("picture is unavailable for this task")
+		}
 		out.info["note"] = "this task has no pictures"
 	}
 	if index != nil && (*index < 1 || *index > len(list)) {
