@@ -147,6 +147,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await page.locator('#boot-cover').waitFor({state:'hidden'});
       return page;
     }
+    async function checkAvatarAlignment(chat){
+      const offsets=await chat.locator('.am-team-feed article:not(.mine)').evaluateAll(rows=>rows.map(row=>{
+        const avatar=row.querySelector('.am-team-avatar').getBoundingClientRect();
+        const author=row.querySelector('.am-meta-author');
+        const center=author.getBoundingClientRect().top+parseFloat(getComputedStyle(author).lineHeight)/2;
+        return Math.abs(avatar.top+avatar.height/2-center);
+      }));
+      assert(offsets.length&&offsets.every(px=>px<=1),'avatar and first author line centers differ by '+offsets+' px');
+    }
     if(process.env.CHAT_ROSTER_CAPTURE_DIR){
       const now=Math.floor(Date.now()/1000),online={online:true};
       const verified={a:online,b:{online:false},'c:team-fpv':{...online,computer:'MacBook'},'c:team-radio':{computer:'PC-2',online:false,seenAt:now-1200},
@@ -154,7 +163,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       const room=(id,people)=>({id,people,audience:id,unread:0,presence:verified});
       const rooms=[
         {...room('all',['a','b']),teamCoordinators:room('team-coordinators',['a','b','c:team-fpv','c:team-radio'])},
-        {...room('fpv',['a']),name:'FPV КД',board:room('c:fpv',['a','c:a']),workers:room('w:fpv',['a','c:a','w:editor','w:assets'])},
+        {...room('fpv',['a']),name:'FPVKD',board:room('c:fpv',['a','c:a']),workers:room('w:fpv',['a','c:a','w:editor','w:assets'])},
         {...room('radio',['b']),name:'Радио',board:room('c:radio',['b','c:team-radio'])},
       ];
       const teamMessages=[
@@ -168,7 +177,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       ];
       events=(q,send)=>send({ok:true,result:{state:'active',self:'a',scope:'fixture',team:'HFM Games',adminName:'Алексей Колотилов',
         people:[{id:'a',name:'Алексей',adminName:'Алексей Колотилов'},{id:'b',name:'Север',adminName:'Анна'},
-          {id:'c:team-fpv',name:'FPV КД («Алексей»)',project:'FPV КД'},{id:'c:team-radio',name:'Радио («Север»)',project:'Радио'},
+          {id:'c:team-fpv',name:'FPVKD («Алексей»)',project:'FPVKD'},{id:'c:team-radio',name:'Радио («Север»)',project:'Радио'},
           {id:'w:editor',name:'Воркер Codex #a12b34'},{id:'w:assets',name:'Воркер Codex #b23c45'}],
         workerTitles:{'w:editor':workerTaskTitle,'w:assets':'Расставить авиацию на аэродроме'},room:q.room,rooms,posts:q.room==='team-coordinators'?teamMessages:q.room==='w:fpv'?workerMessages:[]}});
       const page=await openFixture();
@@ -178,10 +187,10 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await list.waitFor();
       const views=[
         ['all','team-admins',['Алексей Колотилов','Анна']],
-        ['team-coordinators','team-coordinators',['Алексей Колотилов','Анна','Координатор FPV КД','Координатор Радио']],
+        ['team-coordinators','team-coordinators',['Алексей Колотилов','Анна','Координатор FPVKD','Координатор Радио']],
         ['fpv','project-admins',['Алексей Колотилов']],
-        ['c:fpv','project-coordinators',['Алексей Колотилов','Координатор FPV КД']],
-        ['w:fpv','project-workers',['Алексей Колотилов','Координатор FPV КД','Mac mini, Codex 5.3','PC-1, Codex 5.3']],
+        ['c:fpv','project-coordinators',['Алексей Колотилов','Координатор FPVKD']],
+        ['w:fpv','project-workers',['Алексей Колотилов','Координатор FPVKD','Mac mini, Codex 5.3','PC-1, Codex 5.3']],
       ];
       for(const [id,file,names] of views){
         await list.locator(`[data-room="${id}"]`).click();
@@ -200,6 +209,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           assert.deepEqual(await chat.locator('article .am-team-addressee,article .am-team-quote').evaluateAll(nodes=>
             nodes.map(n=>getComputedStyle(n,'::before').backgroundColor)),authors.slice().reverse());
           await page.mouse.move(8,365);
+          await checkAvatarAlignment(chat);
           await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'team-messages.png')});
         }
         if(id==='w:fpv'){
@@ -208,11 +218,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           assert.equal(await chat.locator('article .am-team-addressee').count(),0);
           assert.deepEqual(await chat.locator('article .am-team-quote strong').allTextContents(),[names[0],names[2]]);
           await page.mouse.move(8,365);
+          await checkAvatarAlignment(chat);
           await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'worker-messages.png')});
         }
         await chat.locator('#team-chat-members').click();
         await roster.waitFor();
         assert.deepEqual(await roster.locator('.am-team-person-name').allTextContents(),names);
+        assert.equal(await roster.getByText('Вы',{exact:true}).count(),0);
         for(const row of await roster.locator('.am-team-person').all()){
           assert(await row.evaluate(node=>{
             const icon=node.querySelector('.am-team-avatar');
@@ -642,21 +654,21 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const adminRow=roster.locator('.am-team-person').filter({hasText:'Алексей Колотилов'});
     assert.equal(await adminRow.locator('.am-team-person-heading .am-team-person-role').innerText(),'Администратор');
     assert.equal(await adminRow.locator('.am-team-person-info > *').count(),1);
-    assert.deepEqual(await adminRow.locator('.am-team-person-heading > span').allTextContents(),['Алексей Колотилов','Администратор','Вы']);
+    assert.deepEqual(await adminRow.locator('.am-team-person-heading > span').allTextContents(),['Алексей Колотилов','Администратор']);
     if(process.env.CHAT_CAPTURE)await chat.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-names.png')});
     const checkRows=async()=>{
       const rows=await roster.locator('.am-team-person').evaluateAll(nodes=>nodes.map(row=>{
         const rect=row.getBoundingClientRect(),label=row.querySelector('.am-team-person-name').getBoundingClientRect();
-        const badge=row.querySelector('.am-team-self')?.getBoundingClientRect();
+        const badge=row.querySelector('.am-team-person-role')?.getBoundingClientRect();
         return {height:rect.height,fits:row.scrollWidth<=row.clientWidth&&row.scrollHeight<=row.clientHeight,
           sameLine:!badge||badge.left>=label.right&&Math.abs(badge.top+badge.bottom-label.top-label.bottom)<2};
       }));
       assert.ok(rows.length>=2&&rows.every(r=>r.fits&&r.sameLine),JSON.stringify(rows));
-      assert.equal(await roster.locator('.am-team-self').innerText(),'Вы');
+      assert.equal(await roster.getByText('Вы',{exact:true}).count(),0);
       return rows.map(row=>row.height);
     };
     const rosterHeights=await checkRows();
-    const selfName=roster.locator('.am-team-person:has(.am-team-self) .am-team-person-name');
+    const selfName=adminRow.locator('.am-team-person-name');
     await selfName.evaluate(node=>{node.textContent+=' очень длинное название сети'.repeat(8);});
     assert.deepEqual(await checkRows(),rosterHeights,'a long name stays on one line');
     await selfName.evaluate(node=>{node.textContent=node.title;});
@@ -1341,6 +1353,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(await fromCoordinator.locator('.am-team-quote span').innerText(),'Проверяю сборку.');
             const authorStyles=await chat.locator('.am-team-feed article .am-meta-author').evaluateAll(nodes=>
               nodes.map(node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];}));
+            await checkAvatarAlignment(chat);
             assert.equal(authorStyles.length,2);
             assert.notEqual(authorStyles[0][0],authorStyles[1][0]);
             assert.equal(authorStyles[0][1],authorStyles[1][1]);

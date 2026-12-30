@@ -107,12 +107,11 @@
 #am-concept .am-team-person > button,#am-concept .am-team-person .am-small{flex:none}
 #am-concept .am-team-session > div{display:grid;align-content:center;gap:0;line-height:1.1}
 #am-concept .am-team-session .am-small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#am-concept :is(.am-team-self,.am-team-person-role){
+#am-concept .am-team-person-role{
   flex:none;padding-inline:var(--am-space-2);border-radius:var(--am-radius-m);
-  font-size:var(--am-text-xs);line-height:1.55;white-space:nowrap
+  font-size:var(--am-text-xs);line-height:1.55;white-space:nowrap;
+  background:var(--am-soft);color:var(--am-muted)
 }
-#am-concept .am-team-self{font-weight:600;background:color-mix(in srgb,var(--am-check) 15%,var(--am-panel));color:var(--am-check)}
-#am-concept .am-team-person-role{background:var(--am-soft);color:var(--am-muted)}
 #am-concept .am-team-chat [data-tone="0"]{--am-person:light-dark(#7244aa,#c5a5ff)}
 #am-concept .am-team-chat [data-tone="1"]{--am-person:var(--am-good)}
 #am-concept .am-team-chat [data-tone="2"]{--am-person:light-dark(#006a78,#58d8e6)}
@@ -139,10 +138,12 @@
 }
 #am-concept .am-team-feed article:not(.mine){
   --am-avatar-offset:calc(var(--am-control-compact) + var(--am-gap-control));
+  --am-author-line:calc(var(--am-text-m) * 1.5);
   position:relative;margin-inline-start:var(--am-avatar-offset);max-width:calc(100% - var(--am-avatar-offset))
 }
 #am-concept .am-team-feed .am-team-avatar{
-  position:absolute;inset-block-start:0;inset-inline-start:calc(-1 * var(--am-avatar-offset))
+  position:absolute;inset-inline-start:calc(-1 * var(--am-avatar-offset));
+  inset-block-start:calc(var(--am-space-3) + (var(--am-author-line) - var(--am-control-compact)) / 2)
 }
 #am-concept .am-team-feed article.am-team-to-me{
   background:color-mix(in srgb,var(--am-check) 12%,var(--am-panel));
@@ -157,7 +158,7 @@
 #am-concept .am-team-day,#am-concept .am-team-change{text-align:center;font-size:var(--am-text-xs)}
 #am-concept .am-team-change{overflow-wrap:anywhere;text-wrap:balance}
 #am-concept .am-team-change time{margin-inline-start:var(--am-gap-control);font-variant-numeric:tabular-nums;white-space:nowrap}
-#am-concept .am-team-feed .am-meta-author{margin-block-end:var(--am-space-1);color:var(--am-person);font-weight:600}
+#am-concept .am-team-feed .am-meta-author{line-height:var(--am-author-line);margin-block-end:var(--am-space-1);color:var(--am-person);font-weight:600}
 #am-concept .am-team-feed .am-message-content{position:relative}
 /* Reserve the last line's time and receipt width, including in fit-content bubbles. */
 #am-concept .am-team-feed p:has(> .am-team-stamp)::after{

@@ -1381,7 +1381,6 @@ window.kotelSettingsReady=(async()=>{
   'исполнитель':'worker',
   'координатор':'coordinator',
   'координатор с {computer}':'coordinator from {computer}',
-  'Вы':'You',
   'Не опубликовано: запуск не прошёл проверку':'Not published: the launch failed its check',
   'Отчёт сохранён без подтверждения запуска':'Report saved with run completion unconfirmed',
   'Отчёт отправлен координатору':'Report sent to the coordinator',

@@ -1256,7 +1256,6 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       }
       heading.append(label);
       if(role)heading.append(el('span',role,'am-team-person-role'));
-      if(id===view.self)heading.append(el('span',tr('Вы'),'am-team-self'));
       info.append(heading);
       if(task){
         info.append(el('span',task,'am-team-task-title'));
