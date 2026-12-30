@@ -1557,6 +1557,19 @@ window.initTeamChat=function({compactModelName,taskSidebarPreview,narrowSidebar,
     list.scrollTop=offset;
     if(first&&wide)list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
   }
+  function receipt(readBy,pending=false){
+    const status=pending?'sending':readBy?'read':'sent';
+    const text=pending?tr('Отправляется'):readBy?tr('Прочитали — {n}').replace('{n}',readBy):tr('Отправлено');
+    const mark=el('span',undefined,'am-team-receipt');
+    mark.dataset.status=status;mark.title=text;
+    mark.setAttribute('role','img');mark.setAttribute('aria-label',text);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 20 14');svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',pending?'M16 7a6 6 0 1 1-12 0 6 6 0 0 1 12 0M10 3.5V7l2 1.5':
+      readBy?'M1 7l4 4 9-9M8.5 9.5l1.5 1.5 9-9':'M4 7l4 4 9-9');
+    svg.append(path);mark.append(svg);return mark;
+  }
   function appendPost(article,stamp,readBy,problem){
     const group=el('div',undefined,'am-message-group am-team-post');
     const footer=el('footer',undefined,'am-team-stamp am-message-time');
@@ -1564,12 +1577,7 @@ window.initTeamChat=function({compactModelName,taskSidebarPreview,narrowSidebar,
     if(problem){
       footer.append(el('span',problem.text),button(tr('Убрать'),()=>act({action:'dismiss',op:problem.op})));
     }else if(article.classList.contains('mine')){
-      const status=!stamp?'sending':readBy?'read':'sent';
-      const text=!stamp?tr('Отправляется'):readBy?tr('Прочитано'):tr('Не прочитано');
-      const mark=el('span',text,'am-team-receipt');
-      mark.dataset.status=status;
-      if(stamp)mark.title=readBy?tr('Прочитали — {n}').replace('{n}',readBy):tr('Отправлено');
-      footer.append(mark);
+      footer.append(receipt(readBy,!stamp));
     }
     group.append(article,footer);
     feed.append(group);

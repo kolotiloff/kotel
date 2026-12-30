@@ -174,6 +174,10 @@
   margin-inline-start:var(--am-avatar-offset);white-space:normal;overflow-wrap:anywhere
 }
 #am-concept .mine + .am-team-stamp{margin-inline-start:0;justify-content:flex-end;text-align:end}
+#am-concept .am-team-stamp:has(.am-team-receipt){gap:var(--am-space-1)}
+#am-concept .am-team-receipt{display:inline-flex}
+#am-concept .am-team-receipt[data-status=read]{color:light-dark(var(--am-check),color-mix(in srgb,white 58%,var(--am-check)))}
+#am-concept .am-team-receipt svg{width:var(--am-space-4);height:var(--am-text-s);stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #am-concept .am-team-feed article.highlight{border-color:var(--am-check);background:color-mix(in srgb,var(--am-check) 12%,var(--am-panel))}
 #am-concept .am-team-composer.am-compose{padding-top:0}
 #am-concept .am-team-chat :is(input:not([type=checkbox]),select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}

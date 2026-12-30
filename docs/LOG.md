@@ -1,5 +1,7 @@
 # Work log
 
+**T-603.** Restored the original sending clock, sent check and read double check below outgoing messages. Removed visible status words while retaining tooltips and accessible labels. Checked both themes in Chromium and WebKit.
+
 **T-603.** Moved the time and outgoing read status below the message bubble. Dropped the inline space reserved for the time and checks. Kept the reader count on hover and the separate pending and failure states. Checked the worker and coordinator examples in light and dark themes in Chromium and WebKit.
 
 **T-603.** Matched the space between the recipient or quote and the message body to the 12 px bubble padding. Kept 4 px between an explicit recipient and a separate quoted author. Measured direct messages and replies in Chromium and WebKit in both themes.
