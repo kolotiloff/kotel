@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** Measured [model input on the isolated pair with one and six workers](reports/2026-12-29-t585-worker-activity.md). The short assignment produced 8,364 and 50,181 reference input tokens. Neither idle observation produced a worker model request. Each of six coordinator dispatch acknowledgments repeated the same waiting instructions.
+
 **T-585.** Removed the duplicate coordinator workflow in the owner-enabled chat handshake. [Paired startup measurements](reports/2026-12-29-t585-direct-coordinator-startup.md) show 523 fewer reference tokens through tool discovery.
 
 **T-585.** Reproduced a shared Antigravity question completing the task as a report. Verified the corrected [question and answer path](reports/2026-12-29-t585-native-question.md), including a duplicate answer operation and the final task history.

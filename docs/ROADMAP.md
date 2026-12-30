@@ -122,7 +122,7 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] Preserve attachment discovery when coordinator history clips a long report. Verified all five pictures across three reports, including two with the same filename, on the [isolated pair](reports/2026-12-29-t585-clipped-report-pictures.md).
 - [x] [Compare startup instructions and tool catalogs](reports/2026-12-29-t585-startup-context.md) across external and owner-enabled coordinators, managed workers, shared Antigravity and the built-in worker.
 - [x] Deliver the owner-enabled coordinator workflow once at launch. See the [startup comparison and remote dispatch check](reports/2026-12-29-t585-direct-coordinator-startup.md).
-- [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
+- [x] Measure idle and busy runs with one and six workers on the [isolated pair](reports/2026-12-29-t585-worker-activity.md). Worker request content, local cache measurements, output and coordinator traffic are recorded separately. Whole-task cloud billing remains deferred.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
 - [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
 
