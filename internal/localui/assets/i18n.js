@@ -110,6 +110,8 @@ window.kotelSettingsReady=(async()=>{
   'Общий чат':'General chat',
   'Отправляется':'Sending',
   'Отправлено':'Sent',
+  'Прочитано':'Read',
+  'Не прочитано':'Unread',
   'Прочитали — {n}':'Read by {n}',
   'Мои устройства':'My devices',
   'Сверьте код на втором устройстве. После подключения ему будет доступна ваша переписка.':'Check the code on your other device. Linking it grants access to your messages.',

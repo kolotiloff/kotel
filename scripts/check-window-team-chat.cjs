@@ -194,7 +194,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         {seq:2,at:now-60,author:'c:team-radio',mention:'c:team-fpv',replyTo:1,text:'Сборка закончилась. Можете запускать свою.'},
       ];
       const workerMessages=[
-        {seq:3,at:now-210,author:'a',text:'Удалось проверить сборку?'},
+        {seq:3,at:now-210,author:'a',readBy:1,text:'Удалось проверить сборку?'},
         {seq:4,at:now-120,author:'w:editor',mention:'a',replyTo:3,text:'Да, всё работает. Загрузить отчёт?'},
         {seq:5,at:now-30,author:'a',mention:'w:editor',replyTo:4,text:'Да, спасибо!'},
       ];
@@ -698,7 +698,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await noticeChange.locator('time').waitFor();
     assert.equal(await noticeChange.count(),1);
     assert.equal(await noticeChange.locator('button,.am-team-receipt').count(),0);
-    assert.equal(await noticeChange.evaluate(n=>n.previousElementSibling.dataset.seq),'8');
+    assert.equal(await noticeChange.evaluate(n=>n.previousElementSibling.querySelector('article').dataset.seq),'8');
     await chat.locator('#team-chat-members').click();
     await roster.getByText('Алексей Колотилов',{exact:true}).waitFor();
     const coordinatorName=roster.locator('.am-team-person-name').filter({hasText:/^Координатор Работа$/});
@@ -763,24 +763,27 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const localStamp=chat.locator('time[datetime="2023-11-14T22:13:20.000Z"]').first();
     assert.equal(await localStamp.textContent(),engine==='webkit'?'14:13':'07:13');
     const bubbles=await chat.locator('article[data-seq]').evaluateAll(nodes=>nodes.map(n=>{
-      const stamp=n.querySelector('time'),rect=n.getBoundingClientRect();
+      const footer=n.nextElementSibling,rect=n.getBoundingClientRect();
+      const stamp=footer.querySelector('time').getBoundingClientRect();
+      const edge=footer.lastElementChild.getBoundingClientRect().right;
       return {x:rect.left,border:parseFloat(getComputedStyle(n).borderLeftWidth),
-        bottom:rect.bottom-stamp.getBoundingClientRect().bottom,
-        right:rect.right-stamp.parentElement.getBoundingClientRect().right,
+        below:stamp.top-rect.bottom,aligned:n.classList.contains('mine')?rect.right-edge:rect.left-stamp.left,
         insets:['Top','Right','Bottom','Left'].map(edge=>getComputedStyle(n)['padding'+edge])};
     }));
     assert.equal(bubbles.length,2);
     assert(bubbles[0].x>bubbles[1].x);
-    assert(bubbles.every(b=>b.border>0&&b.bottom>=12&&b.bottom<19&&Math.abs(b.right-13)<1&&b.insets.every(v=>v==='12px')));
+    assert(bubbles.every(b=>b.border>0&&Math.abs(b.below-8)<1&&Math.abs(b.aligned)<1&&b.insets.every(v=>v==='12px')),JSON.stringify(bubbles));
     const arrow=chat.getByRole('button',{name:'Отправить',exact:true});
     await arrow.locator('svg').waitFor();
     assert.equal(await arrow.locator('path').getAttribute('d'),await page.locator('#shared-note-send path').getAttribute('d'));
     assert.equal(await chat.locator('.am-team-day').count(),1);
-    assert.equal(await chat.locator('article:not(.mine) .am-team-receipt').count(),0);
-    await chat.locator('.mine [data-status="sent"]').waitFor();
+    assert.equal(await chat.locator('article:not(.mine) + footer .am-team-receipt').count(),0);
+    assert.equal(await chat.locator('.mine + footer [data-status="sent"]').innerText(),'Не прочитано');
     readers=1;
-    await chat.locator('.mine [data-status="read"]').waitFor();
-    assert.equal(await chat.locator('.mine .am-team-receipt').getAttribute('aria-label'),'Прочитали — 1');
+    await chat.locator('.mine + footer [data-status="read"]').waitFor();
+    const receipt=chat.locator('.mine + footer .am-team-receipt');
+    assert.equal(await receipt.innerText(),'Прочитано');
+    assert.equal(await receipt.getAttribute('title'),'Прочитали — 1');
     await members.click();
     await chat.getByRole('button',{name:'Назад'}).click();
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
@@ -806,7 +809,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await input.evaluate(n=>n.clientHeight),line);
     await arrow.click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
-    await chat.locator('.mine [data-status="sending"]').waitFor();
+    assert.equal(await chat.locator('.mine + footer [data-status="sending"]').first().innerText(),'Отправляется');
     assert.equal(sent.length,1);assert.equal(sent[0].room,'all');assert.equal(sent[0].audience,'everyone');
     assert.equal(await chat.locator('.am-team-composer .am-small:visible').count(),0);
     await openList();

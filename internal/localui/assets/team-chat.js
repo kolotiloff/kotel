@@ -1557,18 +1557,22 @@ window.initTeamChat=function({compactModelName,taskSidebarPreview,narrowSidebar,
     list.scrollTop=offset;
     if(first&&wide)list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
   }
-  function receipt(readBy,pending=false){
-    const status=pending?'sending':readBy?'read':'sent';
-    const text=pending?tr('Отправляется'):readBy?tr('Прочитали — {n}').replace('{n}',readBy):tr('Отправлено');
-    const mark=el('span',undefined,'am-team-receipt');
-    mark.dataset.status=status;mark.title=text;
-    mark.setAttribute('role','img');mark.setAttribute('aria-label',text);
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox','0 0 20 14');svg.setAttribute('aria-hidden','true');
-    const path=document.createElementNS(svg.namespaceURI,'path');
-    path.setAttribute('d',pending?'M16 7a6 6 0 1 1-12 0 6 6 0 0 1 12 0M10 3.5V7l2 1.5':
-      readBy?'M1 7l4 4 9-9M8.5 9.5l1.5 1.5 9-9':'M4 7l4 4 9-9');
-    svg.append(path);mark.append(svg);return mark;
+  function appendPost(article,stamp,readBy,problem){
+    const group=el('div',undefined,'am-message-group am-team-post');
+    const footer=el('footer',undefined,'am-team-stamp am-message-time');
+    if(stamp)footer.append(stamp);
+    if(problem){
+      footer.append(el('span',problem.text),button(tr('Убрать'),()=>act({action:'dismiss',op:problem.op})));
+    }else if(article.classList.contains('mine')){
+      const status=!stamp?'sending':readBy?'read':'sent';
+      const text=!stamp?tr('Отправляется'):readBy?tr('Прочитано'):tr('Не прочитано');
+      const mark=el('span',text,'am-team-receipt');
+      mark.dataset.status=status;
+      if(stamp)mark.title=readBy?tr('Прочитали — {n}').replace('{n}',readBy):tr('Отправлено');
+      footer.append(mark);
+    }
+    group.append(article,footer);
+    feed.append(group);
   }
   function paint(items=posts){
     const out=(newer?[]:view.outbox||[]).filter(x=>!items.some(p=>p.op===x.request.op&&p.author===view.self));
@@ -1653,25 +1657,18 @@ window.initTeamChat=function({compactModelName,taskSidebarPreview,narrowSidebar,
         if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))replyMenu(e,p,article);
       };
       postLinks(article,p);
-      const status=el('span',undefined,'am-team-stamp am-message-time');
-      status.append(stamp);
-      if(mine)status.append(receipt(p.readBy));
       if(p.imageCount)appendPictures(article,p.seq);
-      const text=el('p',p.text,'am-message-content');
-      text.append(status);article.append(text);feed.append(article);
+      if(p.text)article.append(el('p',p.text,'am-message-content'));
+      appendPost(article,stamp,p.readBy);
     }
     if(newer)feed.append(pageButton('newer',tr('Далее')));
     for(const x of out){
-      const item=el('article',undefined,'mine'),text=el('p',x.request.text,'am-message-content');
+      const item=el('article',undefined,'mine');
       postLinks(item,x.request);
       if(x.request.images?.length)appendPictures(item,0,x.request.images);
-      item.append(text);
-      if(x.problem)item.append(hint(x.problem==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):x.problem==='images_full'?tr('В чате закончилось место для картинок'):tr('Не отправлено. Проверьте участников.')),button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
-      else{
-        const status=el('span',undefined,'am-team-stamp am-message-time');
-        status.append(receipt(0,true));text.append(status);
-      }
-      feed.append(item);
+      if(x.request.text)item.append(el('p',x.request.text,'am-message-content'));
+      const problem=x.problem&&{op:x.request.op,text:x.problem==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):x.problem==='images_full'?tr('В чате закончилось место для картинок'):tr('Не отправлено. Проверьте участников.')};
+      appendPost(item,null,0,problem);
     }
     if(focusSeq){
       const target=feed.querySelector('[data-seq="'+focusSeq+'"]');
