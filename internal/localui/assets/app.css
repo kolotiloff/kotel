@@ -18,7 +18,7 @@
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
 :root[data-theme=system] { color-scheme: light dark; }
-html, body { height:100%; overflow:hidden; }
+html, body { height:100%; overflow:hidden; overscroll-behavior-x:none; }
 body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-sizing:border-box; background:light-dark(#fff,#191919); }
 
 @font-face { font-family:Inter; src:url('/fonts/Inter.woff2') format('woff2'); font-weight:100 900; font-display:swap; }

@@ -230,6 +230,18 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const fullWidth=await shellWidth();
     assert.equal(await header.locator('button:visible').count(),3);
     const beforeMove=await chat.boundingBox();
+    const bounds=await chat.evaluate(n=>{
+      const w=n.offsetParent,r=w.getBoundingClientRect();
+      return {x:r.x+w.clientLeft,y:r.y+w.clientTop,width:w.clientWidth,height:w.clientHeight};
+    });
+    assert.ok(Math.abs(beforeMove.x-bounds.x-(bounds.width-beforeMove.width)/2)<1);
+    assert.ok(Math.abs(beforeMove.y-bounds.y-(bounds.height-beforeMove.height)/2)<1);
+    assert.ok(await chat.evaluate(n=>{
+      const feed=n.querySelector('.am-team-feed'),r=feed.getBoundingClientRect();
+      const right=n.getBoundingClientRect().right-parseFloat(getComputedStyle(n).borderRightWidth);
+      return Math.abs(r.right-right)<1 && document.elementFromPoint(right-2,r.y+r.height/2)===feed;
+    }),'the scroll track reaches the inner right edge and is directly draggable');
+    if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-centered.png')});
     await header.press('ArrowLeft');
     assert.equal((await chat.boundingBox()).x,beforeMove.x-16);
     await header.press('ArrowRight');
@@ -244,6 +256,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     };
     const railWidth=()=>chat.locator('.am-team-picker').evaluate(n=>n.offsetWidth);
     const initial=await chat.boundingBox(),initialRail=await railWidth();
+    await rail.hover();
+    assert.equal(await rail.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
     await resize(rail,32,0);
     assert.deepEqual(await chat.boundingBox(),initial);
     assert.equal(await railWidth(),initialRail+32);
@@ -431,9 +445,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.mouse.up();
     assert.equal(await chatCursor(),'grab');
     const moved=await chat.boundingBox();
-    assert(moved.x<start.x-200&&moved.y>start.y+40,JSON.stringify({start,moved}));
+    assert.equal(moved.x,Math.max(bounds.x,start.x-242));
+    assert.equal(moved.y,Math.min(bounds.y+bounds.height-start.height,start.y+70));
     await page.waitForFunction(left=>window.geometry?.chatArea?.some(([x])=>Math.abs(x-left)<2),moved.x);
     assert(await page.evaluate(()=>window.geometry.holes.some(([x,y,w,h])=>h>200&&w>=300)));
+    await resize(chat.locator('.am-team-caption'),0,-bounds.height);
+    assert.equal((await chat.boundingBox()).y,bounds.y,'drag reaches the top of the window');
     await page.setViewportSize({width:780,height:600});
     await page.waitForFunction(()=>{
       const r=document.querySelector('#team-chat').getBoundingClientRect();
@@ -845,6 +862,20 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(pages[0].fromUnread,true);
     assert.equal(await feed.locator('article').count(),40);
     assert.ok(cursor<532);
+    assert.ok(await feed.evaluate(n=>{
+      const r=n.getBoundingClientRect(),panel=n.closest('.am-team-chat');
+      return n.scrollHeight>n.clientHeight &&
+        Math.abs(r.right-panel.getBoundingClientRect().right+panel.clientLeft)<1 &&
+        document.elementFromPoint(r.right-2,r.y+r.height/2)===n;
+    }),'long history exposes its scrollbar at the panel edge');
+    const latestButton=chat.getByRole('button',{name:'К последним сообщениям'});
+    assert.ok(await latestButton.evaluate(b=>{
+      const rect=b.getBoundingClientRect(),thread=b.parentElement;
+      return b.querySelector('svg').outerHTML===document.querySelector('#to-bottom svg').outerHTML &&
+        rect.width===rect.height && rect.top>=thread.querySelector('.am-team-feed').getBoundingClientRect().bottom &&
+        rect.bottom<=thread.querySelector('.am-team-composer').getBoundingClientRect().top;
+    }),'the compact task arrow sits between the conversation and composer');
+    if(process.env.CHAT_CAPTURE)await chat.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-scrollbar.png')});
     const edge=async down=>feed.evaluate((n,down)=>{
       n.scrollTop=down?n.scrollHeight:0;
       n.dispatchEvent(new WheelEvent('wheel',{deltaY:down?80:-80}));
@@ -875,6 +906,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     // history must stay unavailable until the new page arrives.
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+0');
     assert.equal(cursor,10000);
+    await latestButton.waitFor({state:'hidden'});
+    const fetchedPages=pages.length;
+    await feed.evaluate(n=>{n.scrollTop-=180;});
+    await latestButton.click();
+    await latestButton.waitFor({state:'hidden'});
+    assert.equal(pages.length,fetchedPages,'returning to loaded messages requires no fetch');
     extra.at(-1).audience='changed';
     let releaseChanged;
     changedHistory=new Promise(resolve=>{releaseChanged=resolve;});

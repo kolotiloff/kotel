@@ -3092,6 +3092,10 @@ Every member measures its own disk. The gateway holds the shared policy, optiona
 
 Use the same eight-second policy for timed cards, including server connection transitions. Keep task duration in the outcome text. Fill a straight two-pixel strip at the bottom until dismissal. The rounded card clips its ends. Pause dismissal for pointer hover and keyboard focus. Show the strip only for notices that have a deadline.
 
+## D-699 · 2026-12-29 · Floating chat bounds (T-596)
+
+Center the chat until the user positions it. Use the full workspace as its movement boundary. Reserve the rightmost scroll track for messages and place the width handle immediately beside it. Keep the keyboard focus indicator on each resize handle. Use the task conversation’s down-arrow control in its own space between the chat history and composer so it cannot cover message text.
+
 ## D-701 · 2026-12-29 · Per-session wait guidance (T-585)
 
 Each coordinator MCP session returns full waiting instructions on its first delivered wait reply and on a change of delivery mode. Otherwise it returns a short reminder with the current cursor-specific command when supported. Only a successful full response write commits this state. Supersession clears it. Other tools keep their existing guidance.
