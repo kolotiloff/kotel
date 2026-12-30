@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** Captured seven worker requests on the isolated pair. One shell execution supplied 4,128 bytes of output to six requests. Measured queued and immediate note delivery separately. See the [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md).
+
 **2026-12-29 · T-585.** A repeat task-list check in Codex mode fell from 1162 to 411 bytes. The two-peer check covered worker and private-session unread signals as well as a remote report. Managed worker startup supplied 1809 fewer bytes across its prompt, initialization and tool definitions. [Measurements](reports/2026-12-29-t585-repeated-inputs.md).
 
 **2026-12-29 · T-585.** Measured 36 wait replies across two builds on the isolated pair. In Codex mode a repeated timeout fell from 1,220 to 469 bytes. Mode changes restored the full instructions, and each remote report arrived once. [Results](reports/2026-12-29-t585-wait.md).
