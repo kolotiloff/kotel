@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) checked advancing and replayed waits, long report history, explicit preview reads, and continuation of a task with attached inputs on the shared Antigravity route. The measurements uncovered gaps in native attachment discovery and clipped report history.
+
 **T-585.** A status-only note lookup used 24 bytes for both note sizes. The third native brief took one page. A coordinator using its own shared Antigravity read and wrote files on the other project peer and received a report. See the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).
 
 **T-585.** Captured seven worker requests on the isolated pair. One shell execution supplied 4,128 bytes of output to six requests. Measured queued and immediate note delivery separately. See the [paired note and command audit](reports/2026-12-29-t585-notes-and-output.md).

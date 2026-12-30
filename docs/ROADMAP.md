@@ -113,7 +113,10 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 - [x] Query note delivery by operation ID and compact native Antigravity continuation history. Verified shared CLI discovery and task completion on a project-only peer in the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).
 
-- [ ] Compare initial prompts, tool definitions and repeated instructions. Inspect chat inboxes, read receipts, event waits, task notes, command output, images, history replay and reports.
+- [x] Measure report and image replay at the coordinator and native worker boundaries. The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) covers ordinary waits, explicit rereads and the latest-four picture list across several reports from the same task.
+- [ ] Restore access to owner-supplied task and correction attachments on the shared Antigravity route. Provide a short list and explicit scoped reads. Verify a fresh worker and continuations on the pair, with zero image bytes in ordinary brief/history reads.
+- [ ] Preserve attachment discovery when coordinator history clips a long report. Verify selection of the correct report’s pictures across multiple runs of the same task.
+- [ ] Finish comparing initial prompts, tool definitions and repeated instructions across coordinator and worker entry points.
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
 
