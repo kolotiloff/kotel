@@ -27,6 +27,7 @@ type storageState struct {
 func (s *Supervisor) measureStorage(ctx context.Context, p storageusage.Policy) (r storageusage.Report, pictures string, err error) {
 	r.Free, err = platform.FreeDiskBytes(s.root)
 	if err != nil {
+		err = storageMeasurementError("Не удалось определить свободное место на диске", err)
 		return
 	}
 	err = filepath.WalkDir(s.root, func(path string, d fs.DirEntry, e error) error {
@@ -67,31 +68,61 @@ func (s *Supervisor) measureStorage(ctx context.Context, p storageusage.Policy) 
 		return nil
 	})
 	if err != nil {
+		err = storageMeasurementError("Не удалось прочитать папку Котла", err)
 		return
 	}
 	r.Cache, err = updatefeed.SupersededPackages(s.root, false)
 	if err != nil {
+		err = storageMeasurementError("Не удалось проверить пакеты обновлений", err)
 		return
 	}
 	r.Images, r.OldImages, r.Count, pictures, err = s.store.StoragePictures(ctx, p.Keep, "")
 	if err != nil {
+		err = storageMeasurementError("Не удалось прочитать данные вложений задач", err)
 		return
 	}
 	var chatRevision string
 	r.ChatBytes, r.OldChatBytes, chatRevision, err = s.server.StorageChat(ctx, p.Keep, "")
 	if err != nil {
+		err = storageMeasurementError("Не удалось прочитать данные вложений чата", err)
 		return
 	}
 	r.Measured = time.Now().UTC()
 	r.Preview = storageusage.Revision(fmt.Sprintf("%v/%s/%s/%d", p, pictures, chatRevision, r.Cache))
 	return
 }
+
+// Keep local filenames out of status messages shared with the network.
+func storageMeasurementError(stage string, err error) error {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return errors.New(stage + ": недостаточно прав")
+	case errors.Is(err, fs.ErrNotExist):
+		return errors.New(stage + ": файл или папка недоступны")
+	case errors.Is(err, context.DeadlineExceeded):
+		return errors.New(stage + ": время ожидания истекло")
+	default:
+		return errors.New(stage)
+	}
+}
+
+func (s *Supervisor) wakeStorage() {
+	select {
+	case s.storageWake <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Supervisor) syncStorage(ctx context.Context, force bool) (broker.StorageView, error) {
+	return s.serviceStorage(ctx, force, false)
+}
+
+func (s *Supervisor) serviceStorage(ctx context.Context, force, refreshOnly bool) (broker.StorageView, error) {
 	s.storage.mu.Lock()
 	defer s.storage.mu.Unlock()
 	state := &s.storage
 	network, _ := s.server.Network()
-	syncRequest := broker.NetworkManageRequest{Action: "storage-sync", Storage: &broker.StorageRequest{Network: network.BrokerID}}
+	syncRequest := broker.NetworkManageRequest{Action: "storage-sync", Storage: &broker.StorageRequest{Network: network.BrokerID, Kind: broker.StorageRefreshWake}}
 	v, err := s.server.Storage(ctx, syncRequest)
 	if err != nil {
 		return v, err
@@ -100,9 +131,32 @@ func (s *Supervisor) syncStorage(ctx context.Context, force bool) (broker.Storag
 	var pending *broker.StorageCommand
 	for _, d := range v.Devices {
 		if d.ID == v.Self {
+			if d.Refresh != nil && d.Refresh.Status == "pending" {
+				// A manual refresh only measures. Automatic cleanup has its own schedule.
+				scan, cancel := context.WithTimeout(ctx, 90*time.Second)
+				report, _, scanErr := s.measureStorage(scan, p)
+				cancel()
+				if err := ctx.Err(); err != nil {
+					// Shutdown or a disconnected caller can resume the same pending round.
+					return v, err
+				}
+				if n, _ := s.server.Network(); n != network {
+					return v, broker.ErrNetworkChanged
+				}
+				syncRequest.Storage.RefreshID = d.Refresh.ID
+				if scanErr != nil {
+					syncRequest.Storage.RefreshError = scanErr.Error()
+				} else {
+					syncRequest.Storage.Report = &report
+				}
+				return s.server.Storage(ctx, syncRequest)
+			}
 			pending = d.Pending
 			break
 		}
+	}
+	if refreshOnly {
+		return v, nil
 	}
 	if pending == nil && !force && state.network == network && state.policy == p && time.Since(state.report.Measured) < 15*time.Minute {
 		return v, nil
@@ -182,16 +236,21 @@ publish:
 func (s *Supervisor) storageLoop(ctx context.Context) {
 	timer := time.NewTimer(15 * time.Second)
 	defer timer.Stop()
+	// A previous instance may have stopped after consuming the wake.
+	s.wakeStorage()
 	for {
+		refreshOnly := false
 		select {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
+			timer.Reset(time.Minute)
+		case <-s.storageWake:
+			refreshOnly = true
 		}
 		call, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		_, _ = s.syncStorage(call, false)
+		_, _ = s.serviceStorage(call, false, refreshOnly)
 		cancel()
-		timer.Reset(time.Minute)
 	}
 }
 func (s *Supervisor) storageAction(ctx context.Context, action string, payload json.RawMessage) (any, error) {
@@ -201,6 +260,21 @@ func (s *Supervisor) storageAction(ctx context.Context, action string, payload j
 	}
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return nil, err
+	}
+	if action == "storage-refresh" || action == "storage-status" {
+		if in.Storage == nil {
+			return nil, errors.New("Не указана сеть для замера")
+		}
+		query := action
+		if action == "storage-status" {
+			// Earlier gateways also offer this read-only snapshot for an ongoing cleanup.
+			query = "storage-list"
+		}
+		v, err := s.server.Storage(ctx, broker.NetworkManageRequest{Action: query, Storage: &broker.StorageRequest{Network: in.Storage.Network}})
+		if err == nil && action == "storage-refresh" {
+			s.wakeStorage()
+		}
+		return v, err
 	}
 	if action == "storage-list" {
 		return s.syncStorage(ctx, false)

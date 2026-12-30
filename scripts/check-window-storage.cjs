@@ -17,6 +17,23 @@ async function run(){
    devices:[{id:'host',name:'VPS',report},{id:'mac',name:'MacBook',report}]};
   const host=snapshot.devices.find(d=>d.id===snapshot.host);
   const errors=[],commands=[];
+  let refreshMode='unsupported',pendingCleanup=false,pollAttempt=0,releaseResults;
+  const resultsGate=new Promise(resolve=>{releaseResults=resolve;});
+  const unsupported='Для обновления замеров хранилища обновите Котёл на шлюзе.';
+  const refreshedTime=new Date(Date.now()+300000).toISOString();
+  function refreshView(complete){
+   const next=structuredClone(snapshot);
+   for(const d of next.devices){
+    const measured=d.id===host.id;
+    d.refresh={id:'fixture-round',status:complete?(measured?'fresh':'offline'):'pending'};
+    if(complete&&measured)d.report={...d.report,measured:refreshedTime,total:123456789};
+    if(complete&&!measured)delete d.report;
+   }
+   if(complete)for(const [status,name] of [['timeout','PC-1'],['unsupported','Mac mini'],['error','Laptop-2']]){
+    next.devices.push({id:status,name,refresh:{id:'fixture-round',status,detail:'fixture '+status}});
+   }
+   return next;
+  }
   page.on('pageerror',e=>errors.push(String(e)));
   await page.route(origin+'/**',async route=>{
    const url=new URL(route.request().url()),p=url.pathname;
@@ -24,6 +41,28 @@ async function run(){
     const q=route.request().postDataJSON();
     if(q.action.startsWith('storage-')){
      commands.push(q);
+     if(q.action==='storage-clean'){
+      pendingCleanup=true;
+      const next=structuredClone(snapshot);
+      next.devices.find(d=>d.id===q.device).pending={kind:'cache'};
+      return route.fulfill({json:{ok:true,result:next}});
+     }
+     if(q.action==='storage-refresh'){
+      assert.equal(q.storage.network,snapshot.network);
+      assert.ok(!q.device,'one request covers the network');
+      if(refreshMode==='unsupported')return route.fulfill({status:400,json:{error:unsupported}});
+      if(refreshMode==='lost')return route.abort('failed');
+      return route.fulfill({json:{ok:true,result:refreshView(false)}});
+     }
+     if(q.action==='storage-status'){
+      assert.equal(q.storage.network,snapshot.network);
+      if(pendingCleanup){pendingCleanup=false;return route.fulfill({json:{ok:true,result:snapshot}});}
+      if(refreshMode==='success'){
+       if(pollAttempt++===0)return route.fulfill({status:503,json:{error:'Временно нет связи'}});
+       await resultsGate;
+       return route.fulfill({json:{ok:true,result:refreshView(true)}});
+      }
+     }
      if(q.action==='storage-rules'){
        if(q.device)snapshot.rules.overrides[q.device]=q.storage.policy;
        else snapshot.rules.default=q.storage.policy;
@@ -126,9 +165,50 @@ async function run(){
   await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open);
   assert.equal(commands.at(-1).action,'storage-clean');assert.equal(commands.at(-1).device,host.id);
   assert.equal(commands.at(-1).storage.preview,host.report.preview);
+  await page.getByText('Очистка ожидает подтверждения компьютера').waitFor({state:'hidden'});
+  assert.equal(commands.at(-1).action,'storage-status');
+  assert.equal(commands.filter(q=>q.action==='storage-refresh').length,0,'opening and cleanup do not request new measurements');
   await page.getByRole('button',{name:'Область настроек'}).click();
   await page.getByRole('option',{name:'Моя сеть',exact:true}).click();
   await table.waitFor();
+  const refresh=page.locator('#storage-refresh'),notice=page.locator('#storage-status');
+  const actionCount=name=>commands.filter(cmd=>cmd.action===name).length;
+  await refresh.click();
+  await notice.getByText(unsupported).waitFor();
+  assert.equal(await device.locator('td').nth(1).innerText(),used,'an old gateway keeps the known measurement');
+  refreshMode='lost';
+  await refresh.click();
+  const readsAfterLoss=await page.waitForRequest(req=>req.url().endsWith('/api/server-action')&&req.postDataJSON().action==='storage-status');
+  await (await readsAfterLoss.response()).finished();
+  assert.equal(actionCount('storage-refresh'),2,'uncertain delivery only checks the read-only status');
+  assert.equal(await device.locator('td').nth(1).innerText(),used);
+  refreshMode='success';
+  await refresh.click();
+  await device.getByText('Идёт замер…').waitFor();
+  assert.equal(await refresh.isDisabled(),true);
+  await notice.getByText('Временно нет связи').waitFor();
+  await page.getByRole('button',{name:'Повторить',exact:true}).click();
+  await device.click();
+  await limit.fill('4321.12');
+  releaseResults();
+  const measured=page.locator('#storage-details .am-card-head time');
+  await page.waitForFunction(time=>document.querySelector('#storage-details time')?.dateTime===time,refreshedTime);
+  assert.equal(await measured.getAttribute('datetime'),refreshedTime);
+  assert.equal(await limit.inputValue(),'4321.12','arriving reports preserve the current draft');
+  assert.equal(await limit.evaluate(n=>document.activeElement===n),true,'polling keeps the editing cursor in place');
+  assert.equal(actionCount('storage-refresh'),3,'retrying a status read does not restart measurements');
+  await setNumber(limit,shownMB(initialPolicy.limit_mib));
+  await page.getByRole('button',{name:'Область настроек'}).click();
+  await page.getByRole('option',{name:'Моя сеть',exact:true}).click();
+  const offline=page.locator('.am-storage-device').filter({hasText:'Не в сети'}).first();
+  assert.equal(await offline.locator('td').nth(1).innerText()==='—',false,'the offline device keeps its previous report');
+  assert.equal(await device.locator('td').nth(1).innerText(),'123,46 MB');
+  assert.equal(await device.getByText('Обновлено',{exact:true}).count(),1);
+  for(const [state,label] of [['error','Ошибка замера'],['timeout','Время ожидания истекло'],['unsupported','Требуется обновление Котла']]){
+   const visible=state==='error'?label+'. fixture error':label;
+   assert.equal(await table.getByText(visible,{exact:true}).getAttribute('title'),'fixture '+state);
+  }
+  await capture('storage-refresh-results');
   await page.evaluate(()=>localStorage.setItem('messenger-lang','en'));
   await page.reload();
   await page.locator('#settings-open').click();
@@ -138,6 +218,9 @@ async function run(){
   assert.equal(await page.getByRole('spinbutton',{name:'Gateway chat media limit, MB',exact:true}).inputValue(),String(shownMB(initialPolicy.chat_mib)));
   assert.match(await device.locator('td').nth(1).innerText(),/ MB$/);
   const englishChat=page.getByRole('spinbutton',{name:'Gateway chat media limit, MB',exact:true});
+  refreshMode='unsupported';
+  await refresh.click();
+  await notice.getByText('Update Kotel on the gateway to refresh storage measurements.').waitFor();
   const beforeInvalid=commands.length;
   await setNumber(englishChat,1,'Enter');
   assert.equal(await englishChat.evaluate(n=>n.validity.rangeUnderflow),true);

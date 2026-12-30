@@ -3155,3 +3155,7 @@ Refresh the selected outcome and fill unused transcript space from preceding arc
 ## D-716 · 2026-12-29 · Megabytes in size displays (T-601)
 
 Use 1,000,000 bytes per MB throughout the UI, including storage limits. Keep the existing whole-MiB policy on the wire for older clients. Convert an edited limit to the nearest supported threshold and display the saved value to two decimal places. The field’s tooltip gives its exact size in MB. Display measured disk usage directly from bytes.
+
+## D-717 · 2026-12-29 · On-demand network storage measurements (T-602)
+
+A user-initiated refresh creates an identifiable, bounded round on the gateway. Each enrolled computer wakes through its inbox and measures its own disk. The gateway accepts an acknowledgement only for the current unexpired request from that device. Status reads retain the last successful measurement and identify missing or failed responses. Cleanup and the periodic maintenance schedule are independent of this read-only operation.

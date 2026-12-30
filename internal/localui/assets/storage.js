@@ -21,37 +21,60 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     selected=id;render();document.getElementById('storage-page').scrollTop=0;
   }
   scope.onchange=()=>selectScope(scope.value);
-  function watchCleanup(){
+  let sendingRefresh=false,unconfirmedRefresh=false,readFailed=false;
+  const refreshPending=()=>view?.devices.some(d=>d.refresh?.status==='pending');
+  function updateRefreshButton(){
+    const busy=sendingRefresh||unconfirmedRefresh||refreshPending();
+    refresh.disabled=!!busy&&!readFailed;
+    refresh.textContent=readFailed?tr('Повторить'):busy?tr('Обновление замеров…'):tr('Обновить');
+  }
+  function acceptMeasurements(next){
+    if(next.network!==view.network)throw Error(tr('Данные изменились. Обновите хранилище.'));
+    // Missing or failed reports must keep the last successful measurement.
+    const previous=new Map(view.devices.map(d=>[d.id,d.report]));
+    view.devices=next.devices.map(device=>({
+      ...device,report:device.report||previous.get(device.id),
+    }));
+    render(true);
+  }
+  function watchStorage(delay){
     clearTimeout(pendingTimer);
-    if(!view.devices.some(d=>d.pending))return;
+    const expectsRefresh=unconfirmedRefresh||refreshPending();
+    if(!expectsRefresh&&!view.devices.some(d=>d.pending))return;
     pendingTimer=setTimeout(async()=>{
       if(document.getElementById('storage-page').hidden||!details.getClientRects().length)return;
       const ticket=generation;
+      let retryDelay;
+      readFailed=false;updateRefreshButton();
       try{
-        const data=await postAPI('/api/server-action',{action:'storage-list'},28000);
-        if(ticket!==generation||data.result.network!==view.network)return;
-        const previous=view.devices.find(d=>d.id===selected),next=data.result.devices.find(d=>d.id===selected);
-        view=data.result;
-        if(previous?.pending&&!next?.pending){
-          const currentRules=details.querySelector('.am-storage-rules');
-          render();
-          if(currentRules&&next)details.querySelector('.am-storage-rules')?.replaceWith(currentRules);
-        }
-      }catch(error){if(ticket===generation)status.textContent=error.message;}
-      if(ticket===generation)watchCleanup();
-    },5000);
+        const data=await postAPI('/api/server-action',{action:'storage-status',storage:{network:view.network}},28000);
+        if(ticket!==generation)return;
+        acceptMeasurements(data.result);
+        // If the original acknowledgement was lost, its outcome is still uncertain.
+        if(!unconfirmedRefresh)status.textContent='';
+        unconfirmedRefresh=false;updateRefreshButton();
+      }catch(error){
+        if(ticket!==generation)return;
+        status.textContent=tr(error.message);retryDelay=5000;readFailed=true;updateRefreshButton();
+      }
+      watchStorage(retryDelay);
+    },delay??(expectsRefresh?1200:5000));
   }
   function button(label,click){
     const b=el('button',label);b.type='button';b.onclick=click;return b;
   }
   async function request(action,device,fields={}){
     const ticket=++generation;
+    sendingRefresh=false;unconfirmedRefresh=false;readFailed=false;clearTimeout(pendingTimer);
     status.textContent=tr('Загрузка…');
     try{
       const data=await postAPI('/api/server-action',{action,device,storage:{network:view?.network||'',revision:view?.revision||'',...fields}},28000);
       if(ticket!==generation)return;
-      view=data.result;status.textContent='';render();watchCleanup();
-    }catch(error){if(ticket===generation)status.textContent=error.message;throw error;}
+      view=data.result;status.textContent='';render();watchStorage();
+    }catch(error){
+      if(ticket===generation){status.textContent=tr(error.message);if(view){updateRefreshButton();watchStorage();}}
+      throw error;
+    }
   }
   async function load(target){
     await saving;
@@ -60,7 +83,27 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
     if(target==='network')selected='';
     try{await request('storage-list','');}catch(_){}
   }
-  refresh.onclick=load;
+  refresh.onclick=async()=>{
+    if(readFailed){readFailed=false;updateRefreshButton();watchStorage(0);return;}
+    if(!view){await load();return;}
+    if(sendingRefresh||unconfirmedRefresh||refreshPending())return;
+    sendingRefresh=true;updateRefreshButton();
+    const ticket=++generation,network=view.network;
+    clearTimeout(pendingTimer);status.textContent='';
+    try{
+      await saving;
+      if(ticket!==generation)return;
+      const data=await postAPI('/api/server-action',{action:'storage-refresh',storage:{network}},28000);
+      if(ticket!==generation)return;
+      acceptMeasurements(data.result);
+    }catch(error){
+      if(ticket!==generation)return;
+      status.textContent=tr(error.message);
+      unconfirmedRefresh=error.state==='unconfirmed';
+    }finally{
+      if(ticket===generation){sendingRefresh=false;updateRefreshButton();watchStorage();}
+    }
+  };
   function row(parent,name,control){
     const line=el('div',undefined,'am-setting-row');
     const label=el('label',name,'am-access-text');
@@ -111,7 +154,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
         };
         const operation=saving.then(run);
         control.disabled=true;
-        saving=operation.catch(error=>{display(before);status.textContent=error.message;}).finally(()=>{control.disabled=false;});
+        saving=operation.catch(error=>{display(before);status.textContent=tr(error.message);}).finally(()=>{control.disabled=false;});
         return operation;
       };
       if(confirmed){display(before);confirmRetention(apply);}
@@ -152,16 +195,35 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       tr('Изображения будут удалены с этого компьютера. Текст отчётов сохранится.')+' '+r.count+' ('+size(r.old_images)+').';
     askConfirm(action,device.name+'. '+text,action,()=>request('storage-clean',device.id,{kind,preview:r.preview}));
   }
-  function render(){
-    list.replaceChildren();details.replaceChildren();
+  const refreshLabels={pending:'Идёт замер…',fresh:'Обновлено',error:'Ошибка замера',offline:'Не в сети',timeout:'Время ожидания истекло',unsupported:'Требуется обновление Котла'};
+  function appendRefreshStatus(container,d){
+    const label=refreshLabels[d.refresh?.status];
+    if(!label)return;
+    const message=d.refresh.detail&&d.refresh.status==='error'?tr(label)+'. '+d.refresh.detail:tr(label);
+    const state=el('div',message,'am-small am-muted');
+    if(d.refresh.detail)state.title=d.refresh.detail;
+    container.append(state);
+  }
+  function render(preserveRules=false){
+    const keepRules=preserveRules&&(!selected||view.devices.some(d=>d.id===selected));
+    const rulesBox=keepRules?details.querySelector('.am-storage-rules'):null;
+    list.replaceChildren();
+    if(rulesBox)details.querySelector(':scope > section:not(.am-storage-rules)')?.remove();
+    else details.replaceChildren();
+    updateRefreshButton();
     if(selected==='local')selected=view.self;
     const roster=document.getElementById('storage-roster');
     if(!view.network)selected=view.self;
     const d=view.devices.find(device=>device.id===selected);
     document.getElementById('storage-scope-row').hidden=!view.network;
-    scope.replaceChildren(new Option(tr('Моя сеть'),''));
-    for(const device of view.devices)scope.add(new Option(device.name,device.id));
-    scope.disabled=false;scope.value=d?.id||'';syncSelects();
+    const sameOptions=preserveRules&&scope.options.length===view.devices.length+1&&view.devices.every((device,i)=>{
+      const option=scope.options[i+1];return option.value===device.id&&option.text===device.name;
+    });
+    if(!sameOptions){
+      scope.replaceChildren(new Option(tr('Моя сеть'),''));
+      for(const device of view.devices)scope.add(new Option(device.name,device.id));
+      scope.disabled=false;scope.value=d?.id||'';syncSelects();
+    }
     roster.hidden=!!d;
     for(const d of view.devices){
       const entry=el('tr',undefined,'am-stats-task am-storage-device');
@@ -169,18 +231,26 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       const name=button(d.name,open);name.className='am-storage-name';
       const first=el('td');first.append(name);
       entry.append(first);entry.onclick=event=>{if(!event.target.closest('button'))open();};
+      const measure=el('td',undefined,'am-muted');
       if(d.report){
         entry.append(el('td',size(d.report.total)),el('td',size(d.report.free)));
-        const time=new Date(d.report.measured),measure=el('td',time.toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit'}),'am-muted');
-        measure.title=time.toLocaleString(language);entry.append(measure);
-      }else{const missing=el('td',tr('Нет замера'),'am-muted');missing.colSpan=3;entry.append(missing);}
-      list.append(entry);
+        const date=new Date(d.report.measured),today=new Date();
+        const format=date.toDateString()===today.toDateString()?{timeStyle:'short'}:{dateStyle:'short',timeStyle:'short'};
+        const time=el('time',date.toLocaleString(language,format));
+        time.dateTime=d.report.measured;time.title=date.toLocaleString(language);measure.append(time);
+      }else{
+        entry.append(el('td','—'),el('td','—'));
+        if(!refreshLabels[d.refresh?.status])measure.append(tr('Нет замера'));
+      }
+      appendRefreshStatus(measure,d);
+      entry.append(measure);list.append(entry);
     }
-    if(!d){selected='';details.append(rules());return;}
+    if(!d){selected='';if(!rulesBox)details.append(rules());return;}
     const summary=el('section',undefined,'am-card');
     const head=el('div',undefined,'am-card-head');
     head.append(el('h3',tr('Последний замер'),'am-settings-card-title'));
-    summary.append(head);details.append(summary);
+    summary.append(head);details.insertBefore(summary,rulesBox);
+    appendRefreshStatus(summary,d);
     if(d.report){
       const r=d.report;
       const measured=new Date(r.measured);
@@ -200,7 +270,7 @@ window.createStoragePage=function({el,tr,postAPI,askConfirm,enhanceSelect,syncSe
       }
     }else summary.append(el('p',tr('Нет замера'),'am-small am-muted'));
     if(d.pending||d.result)summary.append(el('p',d.pending?tr('Очистка ожидает подтверждения компьютера'):d.result,'am-small'));
-    details.append(rules(d));
+    if(!rulesBox)details.append(rules(d));
   }
   return load;
 };

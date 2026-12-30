@@ -22,6 +22,11 @@ window.kotelSettingsReady=(async()=>{
   let lang='ru';
   try{if((window.kotelSettings?.['messenger-lang']??localStorage.getItem('messenger-lang'))==='en')lang='en';}catch(_){}
   const EN={
+  'Для обновления замеров хранилища обновите Котёл на шлюзе.':'Update Kotel on the gateway to refresh storage measurements.',
+  'Обновление замеров…':'Refreshing measurements…',
+  'Идёт замер…':'Measuring…',
+  'Ошибка замера':'Measurement failed',
+  'Требуется обновление Котла':'Kotel update required',
   'Хранилище':'Storage',
   'Область настроек':'Settings scope',
   'Данные изменились. Обновите хранилище.':'Storage has changed. Refresh the storage view.',

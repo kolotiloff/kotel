@@ -139,7 +139,7 @@ func (b *Broker) handleNetworkManage(w http.ResponseWriter, r *http.Request) {
 		HostName: b.currentHostName(),
 	}
 	switch in.Action {
-	case "storage-list", "storage-rules", "storage-clean", "storage-sync":
+	case "storage-list", "storage-status", "storage-refresh", "storage-rules", "storage-clean", "storage-sync":
 		v, err := b.storage(device.ID, in)
 		if err != nil {
 			reply.Problem = err.Error()
@@ -230,6 +230,8 @@ func ManageNetwork(ctx context.Context, c Connection, req NetworkManageRequest) 
 	switch {
 	case code == http.StatusUnauthorized:
 		return NetworkManageReply{}, ErrRevoked
+	case (req.Action == "storage-refresh" || req.Action == "storage-status") && (code == http.StatusBadRequest || code == http.StatusNotFound):
+		return NetworkManageReply{}, ErrNoStorageRefresh
 	case code == http.StatusNotFound:
 		return NetworkManageReply{}, errors.New("сервер сети нужно обновить для удалённого управления")
 	case code != http.StatusOK || out.BrokerID != c.BrokerID || out.DeviceID != c.DeviceID:
@@ -281,7 +283,7 @@ func (s *Service) ManageNetwork(ctx context.Context, req NetworkManageRequest) (
 			HostName: b.currentHostName(),
 		}
 		switch req.Action {
-		case "storage-list", "storage-rules", "storage-clean", "storage-sync":
+		case "storage-list", "storage-status", "storage-refresh", "storage-rules", "storage-clean", "storage-sync":
 			v, err := b.storage(reply.DeviceID, req)
 			reply.Storage = &v
 			return reply, err

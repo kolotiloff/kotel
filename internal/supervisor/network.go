@@ -796,6 +796,7 @@ func (s *Supervisor) noteInboxContact(n broker.Network, offline bool) {
 		s.net.presenceOffline = false
 		s.net.presenceFollowUp = time.Now().Add(networkInterval)
 		s.resumeChatDelivery()
+		s.wakeStorage()
 		s.server.NotifyPresence()
 		return
 	}
@@ -865,6 +866,9 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		}
 		if wake.CLI {
 			s.wakeCLI()
+		}
+		if wake.Storage {
+			s.wakeStorage()
 		}
 		if wake.Version {
 			s.wakeAgentVersions()
