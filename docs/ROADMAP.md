@@ -120,9 +120,10 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] Measure report and image replay at the coordinator and native worker boundaries. The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) covers ordinary waits, explicit rereads and the latest-four picture list across several reports from the same task.
 - [x] Restore access to owner-supplied task and correction attachments on the shared Antigravity route. The [paired attachment check](reports/2026-12-29-t585-native-attachments.md) covers the first run, same-name correction inputs, explicit reads, an expired reference and a subsequent continuation.
 - [x] Preserve attachment discovery when coordinator history clips a long report. Verified all five pictures across three reports, including two with the same filename, on the [isolated pair](reports/2026-12-29-t585-clipped-report-pictures.md).
-- [ ] Finish comparing initial prompts, tool definitions and repeated instructions across coordinator and worker entry points.
+- [x] [Compare startup instructions and tool catalogs](reports/2026-12-29-t585-startup-context.md) across external and owner-enabled coordinators, managed workers, shared Antigravity and the built-in worker.
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
+- [ ] Align native worker question and report guidance with its available tools. Verify a blocking question and a completed report on the isolated pair.
 
 ## Priority 1: Speed up automated checks
 

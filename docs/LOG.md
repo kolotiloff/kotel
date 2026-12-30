@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** Measured coordinator and worker [startup context on the isolated pair](reports/2026-12-29-t585-startup-context.md). The managed worker had 155 reference tokens of measured repetition. Captured the same 522-token prefix twice in an owner-enabled coordinator and confirmed a mismatch between native worker guidance and available tools.
+
 **T-599.** Reproduced a WebKit sidebar jump from 976 pixels to the top, and a tooltip close/reopen on an unrelated update. Verified the corrected sidebar in both engines with 108 synthetic tasks, including an insertion above the viewport and a delayed project switch.
 
 **T-585.** The coordinator opened each picture by ID from its shortened report, including two same-name PNGs from different runs. See the [paired check](reports/2026-12-29-t585-clipped-report-pictures.md).
