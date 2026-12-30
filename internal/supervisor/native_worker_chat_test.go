@@ -37,6 +37,7 @@ def check_chat():
     assert 'project_chat' in tools, 'project_chat missing from native MCP tools/list: ' + ', '.join(tools)
     description = tools['project_chat']['description']
     assert 'through' in description and 'No progress diary' not in description, description
+    assert 'read_task' in description and 'ask_owner' not in description, description
     inbox = json.loads(tool('project_chat', action='inbox'))
     message, = inbox['messages']
     assert message['text'] == 'Coordinator fixture message', inbox

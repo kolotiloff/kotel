@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** Reproduced a shared Antigravity question completing the task as a report. Verified the corrected [question and answer path](reports/2026-12-29-t585-native-question.md), including a duplicate answer operation and the final task history.
+
 **T-585.** Measured coordinator and worker [startup context on the isolated pair](reports/2026-12-29-t585-startup-context.md). The managed worker had 155 reference tokens of measured repetition. Captured the same 522-token prefix twice in an owner-enabled coordinator and confirmed a mismatch between native worker guidance and available tools.
 
 **T-599.** Reproduced a WebKit sidebar jump from 976 pixels to the top, and a tooltip close/reopen on an unrelated update. Verified the corrected sidebar in both engines with 108 synthetic tasks, including an insertion above the viewport and a delayed project switch.

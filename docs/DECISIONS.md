@@ -3119,3 +3119,7 @@ List the count, names and stored IDs of available pictures alongside the verifie
 ## D-707 · 2026-12-29 · Task sidebar position (T-599)
 
 Keep the visible task in place while opening a conversation or receiving a background update. A hover hint stays with its task when another task changes. Scrolling away dismisses the hint.
+
+## D-708 · 2026-12-29 · Blocking questions from shared Antigravity (T-585)
+
+A coordinator-managed shared Antigravity worker can end a successful CLI turn with an explicit blocking question in its final reply. The project computer advertises and interprets the format, validates the current task receipt and records the existing question disposition. Ordinary final replies retain their report semantics. An answer resumes the task through its existing question ID and continuation mechanism.

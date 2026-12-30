@@ -103,6 +103,9 @@ func TestOwnerNoteWaitsForTheRun(t *testing.T) {
 	if err != nil || brief.Task != "" || brief.Note == "" || brief.OwnerNotes != "Use blue" || !strings.Contains(brief.HeldReport, "Grid built") {
 		t.Fatalf("brief %+v %v", brief, err)
 	}
+	if strings.Contains(brief.Note, "ask_owner") || !strings.Contains(brief.Note, "blocking question") {
+		t.Fatalf("shared continuation note prescribes the wrong delivery tools: %q", brief.Note)
+	}
 	// The first report is held while the second message remains queued.
 	feed, err := f.st.TaskFeed(id)
 	if err != nil {

@@ -44,8 +44,7 @@ const unreadTaskNote = "This run continues a task whose earlier run ended before
 
 // ownerNoteTaskNote tells a worker why its run goes on after its report.
 const ownerNoteTaskNote = "This run continues the same conversation. The owner (or the coordinator, where a note starts with «From the coordinator») wrote to you while you worked (owner_notes), " +
-	"so your report (held_report) was not sent yet. Take what the owner wrote into account, then end the run as before " +
-	"with exactly one report, ask or ask_owner; the report should cover the whole task."
+	"so your report (held_report) was not sent yet. Apply the latest notes, then use this run's instructions to send one report on the whole task or a blocking question."
 
 // ownerNotesAlsoNote is added when owner notes come with an answer or a
 // follow-up.

@@ -310,6 +310,24 @@ func compactNativeHistory(history []Message, current string) []Message {
 	return view
 }
 
+// A blocking question occupies the entire successful final reply. An example in
+// a report or a question mark in normal prose must remain ordinary report text.
+func nativeFinalQuestion(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	end := strings.IndexAny(text, " \t\n\r")
+	if end < 0 {
+		end = len(text)
+	}
+	if text[:end] != adapters.NativeQuestionMarker {
+		return "", nil
+	}
+	var question string
+	if json.Unmarshal([]byte(text[end:]), &question) != nil || strings.TrimSpace(question) == "" {
+		return "", errors.New("некорректный вопрос Antigravity: после " + adapters.NativeQuestionMarker + " ожидается один непустой вопрос в формате JSON-строки")
+	}
+	return strings.TrimSpace(question), nil
+}
+
 func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal, history []Message, session, model string, emit func(Event)) (r RunResult, err error) {
 	r.SessionID, r.Model = session, model
 	defer func() {
@@ -320,6 +338,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}()
 	ep := opts.Snapshot.Endpoint
 	splitAntigravity := ep.Engine == "antigravity" && opts.nativeWorkspace() && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-")
+	canAsk := splitAntigravity && opts.Sink != nil && !opts.OwnerChat
 	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
 	user := opts.InitialUser
 	var attachmentPaths []string
@@ -375,9 +394,15 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			"\n{\"attachment_paths\":" + string(paths) + "}"
 	}
 	if allowed[adapters.ProjectChatTool] {
-		brief += "\n" + adapters.ProjectChatInstructions
+		chatInstructions := adapters.ProjectChatInstructions
+		if canAsk {
+			chatInstructions = adapters.NativeProjectChatInstructions
+		}
+		brief += "\n" + chatInstructions
 	}
-	if reportAttachments(opts) {
+	if canAsk {
+		brief = adapters.NativeQuestionInstruction + " " + reportImagePathsInstruction + "\n" + brief
+	} else if reportAttachments(opts) {
 		brief = reportImageInstruction + "\n" + brief
 	}
 	if prior.Len() > 0 {
@@ -433,8 +458,17 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			}
 		}
 		if reply.Final != "" {
+			var question string
+			if canAsk {
+				question, err = nativeFinalQuestion(reply.Final)
+				if err != nil {
+					return r, err
+				}
+			}
 			var images []string
-			if reportAttachments(opts) {
+			if question != "" {
+				reply.Final = question
+			} else if reportAttachments(opts) {
 				reply.Final, images, err = splitHarnessImages(reply.Final)
 				if err != nil {
 					return r, err
@@ -444,7 +478,12 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 				return r, err
 			}
 			if opts.Sink != nil && !opts.OwnerChat {
-				if err = opts.Sink.Report(reply.Final, "", "", nil, images); err != nil {
+				if question != "" {
+					err = opts.Sink.Ask(question)
+				} else {
+					err = opts.Sink.Report(reply.Final, "", "", nil, images)
+				}
+				if err != nil {
 					return r, err
 				}
 			}

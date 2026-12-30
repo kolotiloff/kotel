@@ -114,7 +114,11 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 			defs = append(defs, localagent.TaskNotesTool())
 		}
 		if allowed[adapters.ProjectChatTool] {
-			defs = append(defs, localagent.ProjectChatToolDef())
+			chat := localagent.ProjectChatToolDef()
+			if id.provider == "antigravity" {
+				chat.Function.Description = adapters.NativeProjectChatDescription
+			}
+			defs = append(defs, chat)
 		}
 		live, stop := context.WithCancel(s.ctx)
 		session = &nativeSession{ctx: live, cancel: stop, model: req.Model, brief: req.Brief, cli: agent.CLI, environment: agent.Environment, tools: defs, images: req.Images, replies: make(chan localagent.NativeReply), results: make(chan localagent.NativeExchange, 1)}

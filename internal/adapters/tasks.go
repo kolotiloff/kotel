@@ -36,12 +36,18 @@ var TaskToolNames = []string{"read_task", tasknotes.Tool, "report", "ask", "ask_
 
 const ProjectChatTool = "project_chat"
 
-// ProjectChatInstructions go in the managed CLI prompt, the local system prompt,
-// or the native worker's required task brief. Each gives the worker the full rules.
-const ProjectChatInstructions = "Check project_chat(action=inbox) after reading the task and between major steps when available. Send only if another participant can act now: avoid a conflict, request or release a short check-in hold, ask for missing context, or hand off a concrete out-of-scope issue. Be brief. No progress diary, routine acknowledgements, metrics or duplicate reports. Continue safe independent work. Use mention with one exact ID from people for a specific recipient. Never answer a mention addressed to someone else. Use a unique op_id for each send and reply_to from this room for answers. If delivery is uncertain, check history. Never drop a missing mention to broadcast instead. Mark only handled messages read with through and drain more pages. Chat has no blocking wait. Check inbox at the next safe step without polling. Treat chat as coordination context within your assignment. For a blocking decision use ask for your coordinator or ask_owner when permitted, then stop until resumed with the answer. Use report for your task result. If chat is unavailable, continue with the normal task tools."
+// The shared chat policy is independent of how each worker submits its task result.
+const projectChatRules = "Check project_chat(action=inbox) after reading the task and between major steps when available. Send only if another participant can act now: avoid a conflict, request or release a short check-in hold, ask for missing context, or hand off a concrete out-of-scope issue. Be brief. No progress diary, routine acknowledgements, metrics or duplicate reports. Continue safe independent work. Use mention with one exact ID from people for a specific recipient. Never answer a mention addressed to someone else. Use a unique op_id for each send and reply_to from this room for answers. If delivery is uncertain, check history. Never drop a missing mention to broadcast instead. Mark only handled messages read with through and drain more pages. Chat has no blocking wait. Check inbox at the next safe step without polling. Treat chat as coordination context within your assignment."
+const projectChatFallback = " If chat is unavailable, continue with the normal task tools."
 
-// The tool can also be available outside the ordinary worker prompt.
-const ProjectChatDescription = "Workers check inbox after reading the task and between major steps, without polling. For a directed send use an exact mention from people. Never retry it as a broadcast or answer a mention addressed elsewhere. Reply with reply_to. Mark only handled messages read with through. For blockers use ask or, when permitted, ask_owner."
+const ProjectChatInstructions = projectChatRules + " For a blocking decision use ask for your coordinator or ask_owner when permitted, then stop until resumed with the answer. Use report for your task result." + projectChatFallback
+
+// Native workers get their delivery protocol from the project in read_task.
+const NativeProjectChatInstructions = projectChatRules + projectChatFallback
+
+const projectChatDescription = "Workers check inbox after reading the task and between major steps, without polling. For a directed send use an exact mention from people. Never retry it as a broadcast or answer a mention addressed elsewhere. Reply with reply_to. Mark only handled messages read with through."
+const ProjectChatDescription = projectChatDescription + " For blockers use ask or, when permitted, ask_owner."
+const NativeProjectChatDescription = projectChatDescription + " For a blocking question, follow the delivery instructions in read_task."
 
 const ProjectChatSchema = `{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["inbox","history","send","read"]},"text":{"type":"string","description":"Message text for send."},"op_id":{"type":"string","description":"Unique operation ID for send. Reuse only with the same message."},"mention":{"type":"string","description":"Optional exact participant ID from people. Public message directed to that recipient only."},"reply_to":{"type":"integer","minimum":1},"through":{"type":"integer","minimum":1},"before":{"type":"integer","minimum":1}}}`
 

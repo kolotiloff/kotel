@@ -14,6 +14,11 @@ import (
 
 const NativeTaskPrompt = "Before answering, call kotel_task.read_task with {} to receive the task. This is the only source of the assignment. You are the sole agent for a remote project. Its files and commands are available only through kotel_task MCP tools. Read all pages indicated by read_task. Use project-relative paths. " + ProjectDocumentationInstruction + " Avoid interactive cm diff even from scripts. Use cm cat and a non-interactive comparison instead. Run cm operations individually with short timeouts. Set timeout_seconds for commands, including long builds. After a timeout check for partial effects before proceeding. Do not use host files, other tools, shell or subagents. Return your final answer directly. If the project tools are unavailable, stop." + " " + tasknotes.Instructions
 
+const NativeQuestionMarker = "KOTEL_ASK"
+
+// Only the project worker that can record a native blocking question adds this to the brief.
+const NativeQuestionInstruction = `If you need a decision from your coordinator to continue, send your entire final reply as ` + NativeQuestionMarker + ` "Your question?" with the question as one JSON string. The task will wait. On resumption, read the question and answer in read_task and continue the same task. Otherwise return your final report directly.`
+
 // The agent owns the full interaction. Its only project is on the paired
 // worker. Never inherit the project computer's CLI flags or local permissions.
 func NativeInvocation(provider, selector, dir, exe string, window int) ([]string, error) {

@@ -123,7 +123,7 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] [Compare startup instructions and tool catalogs](reports/2026-12-29-t585-startup-context.md) across external and owner-enabled coordinators, managed workers, shared Antigravity and the built-in worker.
 - [ ] Measure idle and busy runs with one and six workers. Separate fresh input, cached input, output and repeated calls. Track payload bytes separately from billed tokens.
 - [ ] Rank potential reductions by measured impact. Verify pending signals, targeted delivery, complete notes and reports, and cross-project isolation before removing any reads.
-- [ ] Align native worker question and report guidance with its available tools. Verify a blocking question and a completed report on the isolated pair.
+- [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
 
 ## Priority 1: Speed up automated checks
 
