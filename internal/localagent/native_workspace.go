@@ -318,9 +318,18 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			emit(Event{Type: "failed", Failure: r.Failure, Text: err.Error()})
 		}
 	}()
+	ep := opts.Snapshot.Endpoint
+	splitAntigravity := ep.Engine == "antigravity" && opts.nativeWorkspace() && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-")
+	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
 	user := opts.InitialUser
+	var attachmentPaths []string
 	if opts.Sink != nil {
-		user, err = opts.Sink.ReadTask(true)
+		if sink, ok := opts.Sink.(nativeAttachmentSink); ok && splitAntigravity {
+			user, attachmentPaths, err = sink.ReadNativeTask()
+			box.attachments = sink
+		} else {
+			user, err = opts.Sink.ReadTask(true)
+		}
 		if err != nil {
 			return r, err
 		}
@@ -328,8 +337,6 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if strings.TrimSpace(user) == "" || opts.Messenger || opts.Benchmark {
 		return r, errors.New("задание для сетевого агента недоступно")
 	}
-	ep := opts.Snapshot.Endpoint
-	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
 	box.splitWorkspace = true
 	box.nativeFiles = true
 	var tools []ToolDef
@@ -344,7 +351,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	// A follow-up starts a fresh official session. Only visible conversation
 	// messages accompany the current receipt, never credentials or tool state.
 	historyHeading := "Prior conversation (context only):"
-	if opts.Sink != nil && ep.Engine == "antigravity" && opts.nativeWorkspace() {
+	if opts.Sink != nil && splitAntigravity {
 		if view := compactNativeHistory(history, user); view != nil {
 			history = view
 			historyHeading = "Prior conversation (context only; unchanged task fields match the following run):"
@@ -359,6 +366,13 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	brief := user
 	if opts.Sink != nil && len(user) >= 5000 {
 		brief = PrioritizeTaskBrief(user)
+	}
+	if len(attachmentPaths) > 0 {
+		// Owner inputs belong to the current run. Keep their references out of
+		// the persistent journal and send file content only on an explicit read.
+		paths, _ := json.Marshal(attachmentPaths)
+		brief = "Owner attachments are listed under attachment_paths. Pass an exact file reference to read_file when needed.\n" + brief +
+			"\n{\"attachment_paths\":" + string(paths) + "}"
 	}
 	if allowed[adapters.ProjectChatTool] {
 		brief += "\n" + adapters.ProjectChatInstructions

@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The shared Antigravity worker opened all eight requested task and correction inputs on the isolated pair. Ordinary briefs contained references only. The empty control retained its previous brief. See the [paired attachment check](reports/2026-12-29-t585-native-attachments.md).
+
 **T-585.** The [paired report and image audit](reports/2026-12-29-t585-report-image-replay.md) checked advancing and replayed waits, long report history, explicit preview reads, and continuation of a task with attached inputs on the shared Antigravity route. The measurements uncovered gaps in native attachment discovery and clipped report history.
 
 **T-585.** A status-only note lookup used 24 bytes for both note sizes. The third native brief took one page. A coordinator using its own shared Antigravity read and wrote files on the other project peer and received a report. See the [paired comparison](reports/2026-12-29-t585-status-and-resume.md).

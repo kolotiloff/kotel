@@ -3103,3 +3103,7 @@ A matching task-list version requests the short waiting reminder. The first wait
 ## D-703 · 2026-12-29 · Note status and continuation context (T-585)
 
 A project coordinator can read its recorded note delivery state by operation ID alone. Sending still requires the task and correction text. For a fresh native Antigravity session continuing the same task, send the complete current brief and compact matching fields in the preceding completed turns. Keep changed values, notes, reports and original journal records for recovery.
+
+## D-704 · 2026-12-29 · Shared Antigravity task inputs (T-585)
+
+Advertise run-scoped owner attachment references in the current native brief only when it has inputs. Use the existing read_file call and negotiated image transport. The project computer validates the active task receipt and resolves the exact attachment from this run. Keep attachment content and temporary references out of persistent worker history.

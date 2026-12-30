@@ -327,3 +327,68 @@ func TestRunCommandIncompleteOutput(t *testing.T) {
 		t.Fatal("a different successful check hid the interrupted test")
 	}
 }
+
+type nativeBriefFixture struct {
+	fakeSink
+	paths []string
+}
+
+func (s *nativeBriefFixture) ReadNativeTask() (string, []string, error) {
+	return s.taskText, s.paths, nil
+}
+
+func (*nativeBriefFixture) ReadNativeAttachment(string) ([]byte, error) {
+	return nil, fmt.Errorf("unexpected attachment read during startup")
+}
+
+func TestNativeAttachmentBriefStaysWithCurrentRun(t *testing.T) {
+	const ref = "kotel-attachment:2/message-attachments/1/chart.png"
+	for _, tc := range []struct {
+		name, engine string
+		paths        []string
+		want         bool
+	}{
+		{"follow-up with a file", "antigravity", []string{ref}, true},
+		{"no files", "antigravity", nil, false},
+		{"different provider", "claude", []string{ref}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var q NativeExchange
+				if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+					t.Error(err)
+					return
+				}
+				if !q.Stop {
+					current, prior, ok := strings.Cut(q.Brief, "Prior conversation")
+					if !ok || !strings.Contains(prior, "previous reply") || strings.Contains(prior, ref) {
+						t.Error("unexpected prior conversation")
+					}
+					if strings.Contains(current, ref) != tc.want || strings.Contains(current, "attachment_paths") != tc.want {
+						t.Errorf("unexpected attachment list for %s", tc.name)
+					}
+				}
+				json.NewEncoder(w).Encode(NativeReply{Sequence: 1, Final: "done"})
+			}))
+			defer server.Close()
+			journal := filepath.Join(t.TempDir(), "journal")
+			j, err := OpenJournal(journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ep := EndpointConfig{ID: FormatNetworkEndpointID("peer", NativeEndpoint(tc.engine, "personal")),
+				Computer: "peer", Engine: tc.engine, Mode: EndpointModeNetworkProxy, BaseURL: server.URL, APIKey: "test"}
+			sink := &nativeBriefFixture{fakeSink: fakeSink{taskText: `{"task_id":"t","run":2,"task":"see the file"}`}, paths: tc.paths}
+			opts := RunOptions{Sink: sink, Workspace: t.TempDir(), Snapshot: TaskSnapshot{Endpoint: ep}}
+			prior := []Message{{Role: "user", Content: `{"task_id":"t","run":1}`}, {Role: "assistant", Content: "previous reply"}}
+			result, err := runNativeWorkspace(t.Context(), opts, j, prior, "session", "model", func(Event) {})
+			if err != nil || !result.Completed {
+				t.Fatal(result, err)
+			}
+			raw, err := os.ReadFile(journal)
+			if err != nil || strings.Contains(string(raw), ref) || !strings.Contains(string(raw), "see the file") {
+				t.Fatalf("unexpected journal after native run: %v", err)
+			}
+		})
+	}
+}
