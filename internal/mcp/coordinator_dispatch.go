@@ -40,20 +40,20 @@ func withFreshPresence(ctx context.Context, check func() error) error {
 	}
 }
 
-// A worker can report before StartTask returns. Hold the dispatch cursor
-// steady while creating assignments, without blocking delivery of wait replies.
-func (c *coordinator) startTask(req core.StartTaskRequest) (string, bool, error) {
+// A worker can report as soon as its assignment, answer or continuation
+// commits. Keep a concurrent task listing from advancing past that report.
+func (c *coordinator) dispatch(commit func() error) error {
 	c.out.Lock()
-	c.startsInProgress++
+	c.dispatchesInProgress++
 	c.out.Unlock()
-	id, created, err := c.store.StartTask(req)
+	err := commit()
 	c.out.Lock()
-	c.startsInProgress--
+	c.dispatchesInProgress--
 	if err == nil {
 		c.dispatchStarted = true
 	}
 	c.out.Unlock()
-	return id, created, err
+	return err
 }
 
 func (c *coordinator) messageSender(model string) core.MessageSender {
@@ -255,8 +255,10 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			if err != nil {
 				return err
 			}
-			id, created, err = c.startTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
-			return err
+			return c.dispatch(func() error {
+				id, created, err = c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+				return err
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -344,10 +346,12 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.store.AnswerTask(a.TaskID, a.QuestionID, a.OpID, a.Text, core.AudienceCoordinator, c.messageSender(a.SenderModel)); err != nil {
+		if err := c.dispatch(func() error {
+			return c.store.AnswerTask(a.TaskID, a.QuestionID, a.OpID, a.Text, core.AudienceCoordinator, c.messageSender(a.SenderModel))
+		}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question.", "waiting": c.waitingInstructions()}, nil
+		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question."}, nil
 	case "task_images":
 		var a struct {
 			Index   *int    `json:"index"`
@@ -400,10 +404,12 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.store.ContinueTaskWithModel(a.TaskID, a.OpID, a.Text, a.Model, core.CheckWorkerGone, c.messageSender(a.SenderModel)); err != nil {
+		if err := c.dispatch(func() error {
+			return c.store.ContinueTaskWithModel(a.TaskID, a.OpID, a.Text, a.Model, core.CheckWorkerGone, c.messageSender(a.SenderModel))
+		}); err != nil {
 			return nil, err
 		}
-		return map[string]any{"continued": true, "next": "Follow-up submitted. Call wait for the report, question or executor refusal.", "waiting": c.waitingInstructions()}, nil
+		return map[string]any{"continued": true, "next": "Follow-up submitted. Call wait for the report, question or executor refusal."}, nil
 	case "archive_task":
 		var a struct {
 			TaskID  string `json:"task_id"`

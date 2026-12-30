@@ -144,12 +144,13 @@ type coordinator struct {
 	seenKnown bool
 	// A tasks snapshot can establish the watch cursor before dispatch. Later
 	// listings may already include reports the coordinator hasn't received.
-	startCursor      int64
-	startsInProgress int
-	dispatchStarted  bool
-	// Commit guidance under out only after a complete response of that kind.
-	lastWaitGuidance  string
-	lastStartGuidance string
+	startCursor          int64
+	dispatchesInProgress int
+	dispatchStarted      bool
+	// Full guidance delivered in the current mode, under out. The first
+	// wait and first launch each keep their own complete instructions.
+	deliveredGuidance       string
+	waitGuided, startGuided bool
 	// chat names this coordinator chat; tookOver is a one-time note that it
 	// replaced another chat of the project (T-090).
 	chat     string
@@ -235,19 +236,24 @@ func (c *coordinator) markSeenLocked(cursor int64) {
 	}
 }
 
+type unreadEventNotice struct {
+	after int64
+	text  string
+}
+
 // unreadNotice says how many events came after the chat's last wait, so a
 // chat whose wait the owner interrupted goes back for them (T-074). It never
 // moves the cursor.
-func (c *coordinator) unreadNotice() string {
+func (c *coordinator) unreadNotice() unreadEventNotice {
 	c.out.Lock()
 	seen, known := c.seen, c.seenKnown
 	c.out.Unlock()
 	if !known {
-		return ""
+		return unreadEventNotice{}
 	}
 	events, _, err := c.store.TaskEvents(c.project, core.AudienceCoordinator, seen, coordinatorMaxReturned+1)
 	if err != nil || len(events) == 0 {
-		return ""
+		return unreadEventNotice{}
 	}
 	count := fmt.Sprint(len(events))
 	if len(events) > coordinatorMaxReturned {
@@ -257,7 +263,8 @@ func (c *coordinator) unreadNotice() string {
 	if len(events) == 1 {
 		noun = "event"
 	}
-	return fmt.Sprintf("Kotel: %s new %s of this project's tasks (reports, questions or failures) arrived since your last wait. Finish this step, then call wait with after=%d to read them.", count, noun, seen)
+	text := fmt.Sprintf("Kotel: %s new %s of this project's tasks (reports, questions or failures) arrived since your last wait. Finish this step, then call wait with after=%d to read them.", count, noun, seen)
+	return unreadEventNotice{after: seen, text: text}
 }
 
 // ServeCoordinator runs the coordinator MCP server for one project until in closes.
@@ -608,12 +615,27 @@ func shortenWaitingReminder(result map[string]any) {
 	}
 }
 
+// Record the mode only once the entire reply has reached the client.
+func (c *coordinator) recordGuidance(mode, tool string) {
+	if c.deliveredGuidance != mode {
+		c.deliveredGuidance = mode
+		c.waitGuided, c.startGuided = false, false
+	}
+	switch tool {
+	case "wait":
+		c.waitGuided = mode != ""
+	case "start_task":
+		c.startGuided = true
+	}
+}
+
 // Keep guidance, the cursor printed in the command and their delivery in wire order.
-func (c *coordinator) respondTool(id json.RawMessage, name string, result any, unread, takeover string) {
+func (c *coordinator) respondTool(id json.RawMessage, name string, result any, unread unreadEventNotice, takeover string) {
 	c.out.Lock()
 	defer c.out.Unlock()
 	var guidance string
-	if name == "start_task" {
+	switch name {
+	case "start_task", "answer", "continue_task":
 		m := result.(map[string]any)
 		cursor := c.startCursor
 		if c.seenKnown {
@@ -622,10 +644,14 @@ func (c *coordinator) respondTool(id json.RawMessage, name string, result any, u
 		m["cursor"] = cursor
 		c.withWatch(m, cursor)
 		if m["watch"] == nil {
-			m["next"] = fmt.Sprintf("Call wait with after=%d, timeout_seconds 30 and if_owner true.", cursor)
+			next := fmt.Sprintf("Call wait with after=%d, timeout_seconds 30 and if_owner true.", cursor)
+			if name == "continue_task" {
+				next += " Check for the report, question or executor refusal."
+			}
+			m["next"] = next
 		}
 		guidance = m["waiting"].(string)
-		if guidance == c.lastStartGuidance {
+		if guidance == c.deliveredGuidance && (name != "start_task" || c.startGuided) {
 			shortenWaitingReminder(m)
 		}
 	}
@@ -636,17 +662,22 @@ func (c *coordinator) respondTool(id json.RawMessage, name string, result any, u
 		raw, _ := json.Marshal(result)
 		reply = coordinatorResult(string(raw), false)
 	}
-	if unread != "" {
-		reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": unread})
+	// A parallel wait may have delivered the events since the lookup.
+	if unread.text != "" && unread.after == c.seen {
+		reply["content"] = append(reply["content"].([]map[string]any), map[string]any{"type": "text", "text": unread.text})
 	}
 	appendTakeoverNote(reply, takeover)
 	if c.writeResponseLocked(id, reply, nil) {
-		switch name {
-		case "start_task":
-			c.lastStartGuidance = guidance
-		case "tasks":
-			if !c.dispatchStarted && c.startsInProgress == 0 {
-				c.startCursor = result.(map[string]any)["cursor"].(int64)
+		if guidance != "" {
+			c.recordGuidance(guidance, name)
+		}
+		if name == "tasks" {
+			m := result.(map[string]any)
+			if full, ok := m["waiting"].(string); ok && m["unchanged"] != true {
+				c.recordGuidance(full, name)
+			}
+			if !c.dispatchStarted && c.dispatchesInProgress == 0 {
+				c.startCursor = m["cursor"].(int64)
 			}
 		}
 	}
@@ -659,7 +690,7 @@ func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cur
 	if result["superseded"] != true {
 		c.withWatch(result, cursor)
 		guidance = result["waiting"].(string)
-		if guidance == c.lastWaitGuidance {
+		if guidance == c.deliveredGuidance && c.waitGuided {
 			shortenWaitingReminder(result)
 		}
 	}
@@ -667,7 +698,7 @@ func (c *coordinator) respondWait(id json.RawMessage, result map[string]any, cur
 	reply := coordinatorResult(string(raw), false)
 	appendTakeoverNote(reply, takeover)
 	if c.writeResponseLocked(id, reply, nil) {
-		c.lastWaitGuidance = guidance
+		c.recordGuidance(guidance, "wait")
 		if result["superseded"] != true {
 			c.markSeenLocked(cursor)
 		}

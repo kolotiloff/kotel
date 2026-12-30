@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** On the [isolated pair](reports/2026-12-29-t585-followup-wait.md), six answers and six continuations saved 2,136 fresh input tokens across the matched sequences. Both watcher commands delivered six exact reports. An early report and the active-wait fallback also passed.
+
 **T-585.** The [overlapping read comparison](reports/2026-12-29-t585-overlapping-reads.md) saved 657 fresh tokens with an unchanged overlap and 614 with an external edit. Both compaction cases that lost the source returned the full current range. All paired reports arrived exactly once.
 
 **T-585.** The [paired command-output check](reports/2026-12-29-t585-command-output.md) verified 1,314 fewer fresh input tokens with the initial preview, or 1,156 fewer including a request for two omitted lines. Both worker routes retrieved captured stderr and delivered one report per task.

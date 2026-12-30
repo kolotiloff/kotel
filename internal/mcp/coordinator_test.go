@@ -1388,21 +1388,50 @@ func TestWaitCursorRequiresWrittenResponse(t *testing.T) {
 	c := coordinator{w: w}
 	id := json.RawMessage("1")
 	c.respondWait(id, map[string]any{}, 12, "")
-	if c.seenKnown || c.lastWaitGuidance != "" {
-		t.Fatal("failed write advanced the cursor or consumed the full waiting instructions")
+	if c.seenKnown {
+		t.Fatal("failed write advanced the cursor")
 	}
-	c.respondTool(id, "tasks", map[string]any{"cursor": int64(11)}, "", "")
-	c.respondTool(id, "start_task", map[string]any{}, "", "")
+	c.respondTool(id, "tasks", map[string]any{"cursor": int64(11)}, unreadEventNotice{}, "")
+	c.respondTool(id, "start_task", map[string]any{}, unreadEventNotice{}, "")
+	c.respondTool(id, "continue_task", map[string]any{}, unreadEventNotice{}, "")
 	c.w = io.Discard
+	answered := map[string]any{}
+	c.respondTool(id, "answer", answered, unreadEventNotice{}, "")
+	if answered["waiting"] != activeWaitInstructions || answered["cursor"] != int64(0) {
+		t.Fatalf("failed writes consumed the first follow-up guidance: %v", answered)
+	}
 	started := map[string]any{}
-	c.respondTool(id, "start_task", started, "", "")
+	c.respondTool(id, "start_task", started, unreadEventNotice{}, "")
 	if started["cursor"] != int64(0) || started["waiting"] != activeWaitInstructions {
 		t.Fatalf("failed writes consumed the launch guidance or advanced the cursor: %v", started)
 	}
-	c.respondWait(id, map[string]any{}, 10, "")
+	waited := map[string]any{}
+	c.respondWait(id, waited, 10, "")
+	if waited["waiting"] != activeWaitInstructions {
+		t.Fatalf("failed write consumed the first wait guidance: %v", waited)
+	}
 	c.respondWait(id, map[string]any{}, 9, "")
 	if !c.seenKnown || c.seen != 10 {
 		t.Fatalf("unexpected cursor %d", c.seen)
+	}
+}
+
+// A pending-event notice can be calculated before a concurrent wait writes
+// its reply. Only the notice for the cursor that is still current may follow
+// an acknowledgment on the wire.
+func TestFollowupDropsObsoleteUnreadNotice(t *testing.T) {
+	var wire strings.Builder
+	c := coordinator{w: &wire}
+	id := json.RawMessage("1")
+	c.respondWait(id, map[string]any{}, 7, "")
+	for _, after := range []int64{5, 7} {
+		wire.Reset()
+		reply := map[string]any{}
+		notice := unreadEventNotice{after: after, text: fmt.Sprintf("Test event after %d.", after)}
+		c.respondTool(id, "continue_task", reply, notice, "")
+		if reply["cursor"] != int64(7) || strings.Contains(wire.String(), notice.text) != (after == 7) {
+			t.Fatalf("notice for cursor %d with cursor 7: %s", after, wire.String())
+		}
 	}
 }
 

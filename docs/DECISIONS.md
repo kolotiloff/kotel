@@ -3139,3 +3139,7 @@ Show the beginning and end of long combined command output at first delivery. Le
 ## D-712 · 2026-12-29 · File-read evidence in the active model context (T-585)
 
 Keep literal file reads in the worker journal. Shorten overlapping ranges when building the model request, using only matching numbered rows previously shown for the same path in its surviving tool history. Rebuild that view and reset the read loop guard after compaction. External CLIs that manage their own context receive the literal ranges.
+
+## D-713 · 2026-12-29 · Waiting after answers and continuations (T-585)
+
+Track delivery of full waiting guidance per coordinator connection and delivery mode. Answers and continuations can reuse guidance already delivered by a launch, wait, full task listing or earlier follow-up. Always return the current command and a safe cursor. Freeze the pre-dispatch task-list cursor before committing an answer or continuation so a fast report remains available to wait.

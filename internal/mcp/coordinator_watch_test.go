@@ -292,7 +292,7 @@ func TestRepeatedWaitGuidance(t *testing.T) {
 			t.Fatalf("unexpected reminder %q", reminder)
 		}
 		started := map[string]any{}
-		c.respondTool([]byte("2"), "start_task", started, "", "")
+		c.respondTool([]byte("2"), "start_task", started, unreadEventNotice{}, "")
 		// The first wait in each mode must not consume the first launch's guidance.
 		startGuide, _ := started["waiting"].(string)
 		if (startGuide == ordinary["waiting"]) != step.full || startGuide == "" || (!step.full && len(startGuide) > 160) {
@@ -381,6 +381,98 @@ func TestStartAcknowledgmentPreservesPendingReports(t *testing.T) {
 	}
 }
 
+func TestFollowupGuidanceUsesDeliveredMode(t *testing.T) {
+	c := &coordinator{watch: "kotel coordinator-watch --after CURSOR", chat: "chat-0000000000000001", w: io.Discard}
+	for _, step := range []struct {
+		client, tool string
+		cursor       int64
+		full         bool
+	}{
+		{"codex", "start_task", 0, true},
+		{"codex", "answer", 0, false},
+		{"unknown", "continue_task", 0, true},
+		{"unknown", "answer", 0, false},
+		{"agy", "wait", 12, true},
+		{"agy", "continue_task", 12, false},
+		{"codex", "answer", 12, true},
+		{"codex", "continue_task", 12, false},
+	} {
+		c.clientName = step.client
+		want := c.withWatch(map[string]any{}, step.cursor)
+		reply := map[string]any{}
+		if step.tool == "wait" {
+			reply["cursor"] = step.cursor
+			c.respondWait([]byte("1"), reply, step.cursor, "")
+		} else {
+			c.respondTool([]byte("1"), step.tool, reply, unreadEventNotice{}, "")
+		}
+		guide, _ := reply["waiting"].(string)
+		if guide == "" || (guide == want["waiting"]) != step.full || (!step.full && len(guide) > 160) {
+			t.Fatalf("%s/%s: unexpected waiting guide %q", step.client, step.tool, guide)
+		}
+		if reply["cursor"] != step.cursor || reply["watch"] != want["watch"] {
+			t.Fatalf("%s/%s: wrong cursor or command: %v", step.client, step.tool, reply)
+		}
+		if step.tool != "wait" && want["watch"] == nil {
+			next, _ := reply["next"].(string)
+			if !strings.Contains(next, fmt.Sprintf("after=%d", step.cursor)) || !strings.Contains(next, "timeout_seconds") || !strings.Contains(next, "if_owner") {
+				t.Fatalf("active wait: %s", next)
+			}
+		}
+	}
+}
+
+// A new coordinator can resume an existing task before its own first start
+// or wait. A later listing can include a report it still needs to receive.
+func TestInheritedFollowupPreservesPendingReport(t *testing.T) {
+	for _, name := range []string{"answer", "continue_task"} {
+		t.Run(name, func(t *testing.T) {
+			st := newCoordinatorStore(t)
+			id, _, err := st.StartTask(core.StartTaskRequest{Project: "Game", OpID: "previous-coordinator", Provider: "codex", Text: "Check fixture"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := startCoordinator(t, st, "Game")
+			args := map[string]any{"task_id": id, "op_id": "follow", "text": "Check the small fixture"}
+			if _, ok := c.tool(name, args, nil); ok {
+				t.Fatal("invalid follow-up succeeded before the first run finished")
+			}
+			if name == "answer" {
+				finishRun(t, st, id, core.DispositionAsk, "Which fixture?")
+				task, err := st.TaskByID(id)
+				if err != nil || task.OpenQuestion == nil {
+					t.Fatalf("expected an open question: %v", err)
+				}
+				args["question_id"] = task.OpenQuestion.ID
+			} else {
+				finishRun(t, st, id, core.DispositionReport, "First pass")
+			}
+			var initial waitResult
+			if text, ok := c.tool("tasks", nil, &initial); !ok || initial.Cursor <= 0 {
+				t.Fatalf("expected a nonzero starting cursor: %s", text)
+			}
+			var first map[string]any
+			if text, ok := c.tool(name, args, &first); !ok || first["cursor"] != float64(initial.Cursor) {
+				t.Fatalf("follow-up lost the initial cursor: %s", text)
+			}
+			finishRun(t, st, id, core.DispositionReport, "Small fixture passed")
+			var later waitResult
+			if text, ok := c.tool("tasks", nil, &later); !ok || later.Cursor <= initial.Cursor {
+				t.Fatalf("expected the early report in the newer snapshot: %s", text)
+			}
+			var replay map[string]any
+			if text, ok := c.tool(name, args, &replay); !ok || replay["cursor"] != first["cursor"] {
+				t.Fatalf("replayed follow-up skipped the pending report: %s", text)
+			}
+			var report waitResult
+			if text, ok := c.tool("wait", map[string]any{"after": replay["cursor"], "timeout_seconds": 1}, &report); !ok ||
+				len(report.Events) != 1 || report.Events[0].TaskID != id || report.Events[0].Kind != "report" || report.Events[0].Text != "Small fixture passed" || report.Cursor != later.Cursor {
+				t.Fatalf("pending report: %s", text)
+			}
+		})
+	}
+}
+
 func TestCursorCoordinatorReceivesQuestionAndReport(t *testing.T) {
 	st := newCoordinatorStore(t)
 	c := startCoordinatorWithWatch(t, st, "Game", "messenger coordinator-watch --after CURSOR")
@@ -403,12 +495,18 @@ func TestCursorCoordinatorReceivesQuestionAndReport(t *testing.T) {
 		t.Fatal(question)
 	}
 	var answered map[string]any
-	if _, ok := c.tool("answer", map[string]any{"task_id": task, "question_id": question.Events[0].QuestionID, "op_id": "cursor-answer", "text": "The small fixture"}, &answered); !ok || !strings.Contains(fmt.Sprint(answered["waiting"]), "native Grok Build monitor") {
+	if text, ok := c.tool("answer", map[string]any{"task_id": task, "question_id": question.Events[0].QuestionID, "op_id": "cursor-answer", "text": "The small fixture"}, &answered); !ok {
+		t.Fatal(text)
+	}
+	waiting, _ := answered["waiting"].(string)
+	startWatch, _ := started["watch"].(string)
+	watch := strings.Replace(startWatch, "--after 0 ", fmt.Sprintf("--after %d ", question.Cursor), 1)
+	if watch == startWatch || answered["answered"] != true || answered["cursor"] != float64(question.Cursor) || answered["watch"] != watch || waiting == "" || len(waiting) > 160 {
 		t.Fatal(answered)
 	}
 	finishRun(t, st, task, core.DispositionReport, "Fixture built")
 	var report waitResult
-	if _, ok := c.tool("wait", map[string]any{"after": question.Cursor, "timeout_seconds": 1}, &report); !ok || len(report.Events) != 1 || report.Events[0].Kind != "report" || report.Cursor <= question.Cursor {
+	if _, ok := c.tool("wait", map[string]any{"after": answered["cursor"], "timeout_seconds": 1}, &report); !ok || len(report.Events) != 1 || report.Events[0].Kind != "report" || report.Events[0].Text != "Fixture built" || report.Cursor <= question.Cursor {
 		t.Fatal(report)
 	}
 }
