@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The [whole-task comparison](reports/2026-12-29-t585-combined-task.md) covered all four changes and both the coordinator and workers. Fresh input fell by 9.4% with one worker and 19.6% with six. Both builds delivered all fourteen expected reports across the two workloads.
+
 **T-585.** The [paired worker startup check](reports/2026-12-29-t585-worker-prompt.md) measured 887 → 718 reference tokens in the built-in worker instructions. Both builds delivered all seven distinct file markers to the coordinator.
 
 **T-585.** On the [isolated pair](reports/2026-12-29-t585-followup-wait.md), six answers and six continuations saved 2,136 fresh input tokens across the matched sequences. Both watcher commands delivered six exact reports. An early report and the active-wait fallback also passed.

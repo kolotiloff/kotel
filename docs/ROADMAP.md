@@ -129,6 +129,7 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] Reference already-visible unchanged lines in overlapping file reads. The [paired comparison](reports/2026-12-29-t585-overlapping-reads.md) covers changed rows and loss of the source during compaction. File and task isolation have focused regression coverage.
 - [x] Shorten repeated waiting guidance on coordinator answers and continuations. The [paired follow-up check](reports/2026-12-29-t585-followup-wait.md) measured fresh and cached input and verified delivery of all twelve reports.
 - [x] Consolidate the built-in worker instructions that repeat tool descriptions. The [paired startup check](reports/2026-12-29-t585-worker-prompt.md) measured 887 → 718 reference tokens and verified delivery of each file marker in its task report.
+- [x] Measure all four changes together for the entire coordinator and worker workflow. The [combined task measurement](reports/2026-12-29-t585-combined-task.md) covers one worker and six concurrent workers, including the follow-up reports.
 - [ ] Deferred at the owner’s request: compare whole-task hosted Codex usage on the isolated pair once a test login is available.
 - [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
 
