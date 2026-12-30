@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**1.0.61 (362) · Combined release candidate.** Integrates T-585 and T-596 through T-602. On the isolated pair, both warm-cache measurements arrived 114 ms after a member requested them. Suspending the member for 48 seconds retained its previous measurement; after restarting the gateway, the same round completed. A failed scan on one device retained its last value while the other completed. The standalone path and both browser engines were also checked. The public release follows hosted CI and signed installation on all five targets. Live hosted Codex usage measurement remains deferred pending a test login.
+
 **T-602 · Refreshing storage measurements.** The Storage window can ask the gateway and each enrolled computer for a fresh read-only measurement. Each row keeps its last successful sample through disconnection or a failed scan. The gateway records the refresh independently of cleanup requests.
 
 **T-601 · Megabytes.** Storage, downloads, attachments and activity sizes now use decimal MB in Russian and English. Existing device and network quotas retain their exact byte thresholds.
