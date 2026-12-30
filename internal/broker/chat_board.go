@@ -85,5 +85,5 @@ func boardName(book chatBook, id string) string {
 	if boardRoom(id) {
 		return "Координатор сети «" + book.People[id[2:]] + "»"
 	}
-	return book.People[id]
+	return book.adminLabel(id)
 }

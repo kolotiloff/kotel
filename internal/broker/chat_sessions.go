@@ -92,7 +92,7 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 		return reject("membership")
 	}
 
-	who, name := device.Person, book.People[device.Person]
+	who, name := device.Person, book.adminLabel(device.Person)
 	worker := strings.HasPrefix(q.Action, "session_")
 	agent := strings.HasPrefix(q.Action, "agent_")
 	session, exists := member.Sessions[q.Room]

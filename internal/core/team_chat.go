@@ -217,6 +217,24 @@ type WorkerTaskLink struct {
 	Title   string `json:"title"`
 }
 
+// A task launched on a paired machine may be registered under its mirror ID.
+func (s *Store) WorkerTaskAuthors(ctx context.Context, project, id string) ([]string, error) {
+	store, err := s.projectStore(project)
+	if err != nil {
+		return nil, err
+	}
+	authors := []string{broker.WorkerChatAuthor(id)}
+	var mirror string
+	err = store.db.QueryRowContext(ctx, `SELECT coalesce(remote_task,'') FROM tasks WHERE project=? AND id=?`, project, id).Scan(&mirror)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err
+	}
+	if mirror != "" {
+		authors = append(authors, broker.WorkerChatAuthor(mirror))
+	}
+	return authors, nil
+}
+
 // Resolve on demand. A worker on another computer uses the mirror ID.
 // Never match a short display suffix or trust a task ID supplied by chat.
 func (s *Store) WorkerTaskLink(ctx context.Context, q broker.ChatRequest) (WorkerTaskLink, error) {
@@ -303,7 +321,8 @@ func (s *Store) LocalCoordinatorChat(ctx context.Context, name, source string, q
 			return nil, err
 		}
 		if raw == "" {
-			return &broker.ChatView{State: "standalone", Scope: broker.LocalChatScope(), NetworkName: name}, nil
+			empty := ""
+			return &broker.ChatView{State: "standalone", Scope: broker.LocalChatScope(), NetworkName: name, AdminName: &empty}, nil
 		}
 	}
 	before := s.chatEvents.Snapshot()

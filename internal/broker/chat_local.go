@@ -35,7 +35,7 @@ func LocalCoordinatorChat(tx *sql.Tx, name, source string, q ChatRequest) (*Chat
 		return chatDirectory(tx, "", "local", LocalChatScope(), source, q, time.Now().Unix())
 	}
 	switch q.Action {
-	case "state", "watch", "enter", "open_project", "bind", "unbind":
+	case "state", "watch", "enter", "open_project", "bind", "unbind", "set_admin_name":
 	case "history":
 		if q.Room != "all" && !boardRoom(q.Room) {
 			return nil, errTeam
@@ -47,7 +47,7 @@ func LocalCoordinatorChat(tx *sql.Tx, name, source string, q ChatRequest) (*Chat
 	default:
 		return nil, errTeam
 	}
-	if q.Action == "enter" {
+	if q.Action == "enter" || q.Action == "set_admin_name" {
 		if _, err := tx.Exec(chatSchema); err != nil {
 			return nil, err
 		}

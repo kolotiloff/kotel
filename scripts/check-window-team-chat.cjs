@@ -11,6 +11,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const errors=[],sent=[],pages=[];
     let cursor=500,releasePage,workerImages=0;
     let entry,opened,selected,delayHistory,typing,typingSignal,changedHistory;
+    let adminName='Алексей Колотилов';
     const actions=[];
     const workerTaskTitle='Проверить сборку редактора и обновить настройки импорта ресурсов для всех платформ';
     let events;
@@ -44,6 +45,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           }
           if(data.action==='open_project')selected=true;
           if(data.action==='worker_task')return send({ok:true,result:{project:'Mock',id:'worker-task',title:workerTaskTitle}});
+          if(data.action==='worker_address'){
+            assert.equal(data.name,'Mock');
+            assert.equal(data.target,'worker-task');
+            return send({ok:true,result:{scope,self:'a',room:'w:work',target:'w:editor'}});
+          }
           if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
           if(data.action==='session_config')return send({ok:true,result:{mcpServers:{kotel_project:{command:'kotel',args:['administrator-session','--room','work']}}}});
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
@@ -91,13 +97,20 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             posts:batch,firstUnread,more:start>1,newer:start+39<10000}});
         }
         if(data.action==='read')read=Math.max(data.read,read);
+        if(data.action==='set_admin_name'){
+          assert.equal(data.scope,'team1');
+          assert.equal(data.self,'a');
+          adminName=data.name;
+          return send({ok:true,result:{scope:'team1',self:'a',adminName}});
+        }
         if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
         const teamBoard={id:'team-coordinators',people:['a','b','c:team-studio','c:team-radio'],unread:0,audience:'team-board'};
         const teamPosts=[{author:'c:team-radio',name:'Радио',text:'Согласуем общий коммит?',seq:12,at:1700000000}];
         const workers=data.room==='w:studio'&&data.action==='history';
         const unchanged=workers&&data.op==='history-v1:worker-page';
-        return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'},{id:'c:team-studio',name:'Работа'},{id:'c:team-radio',name:'Радио'}],
+        return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',adminName,
+          people:[{id:'a',name:'Алексей',adminName},{id:'b',name:'Север',adminName:'Анна'},{id:'c:team-studio',name:'Работа («Алексей»)',project:'Работа'},{id:'c:team-radio',name:'Радио («Север»)',project:'Радио'}],
           typing:data.op==='typing-v1'?typing:undefined,projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone',teamCoordinators:teamBoard},
             {id:'studio',name:'Работа',online:2,unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
              workers:{id:'w:studio',name:'Работа',online:unchanged?2:1,people:['a','b','c:b'],unread:0,audience:'workers'},
@@ -106,7 +119,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='team-coordinators'?teamPosts:workers?(unchanged?undefined:[{author:'b',text:'Worker room',imageCount:1,seq:10,at:1700000000}]):data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
-        '/api/window':{project:'Mock',projects:[{name:'Mock',folder:'/demo'}],agents:[],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{project:'Mock',projects:[{name:'Mock',folder:'/demo'}],agents:[],
+          tasks:entry==='solo'?[{id:'worker-task',title:workerTaskTitle,state:'running',project:'Mock',provider:'codex',started_at:1700000000}]:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[]},'/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
       }[p]||{ok:true});
@@ -492,18 +506,19 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await input.inputValue(),'');
     assert.equal(await chat.locator('[data-seq="1"]').count(),0);
     firstBoard();
-    await chat.locator('.am-coordinator-post').getByText('Координатор сети «Анна»').waitFor();
+    await chat.locator('.am-coordinator-post .am-meta-author').filter({hasText:/^Работа$/}).waitFor();
     assert.equal(await chat.getByText('Подключить координатора').count(),0);
-    await chat.locator('.am-team-feed .am-meta-author').filter({hasText:'Администратор сети «Анна»'}).waitFor();
+    await chat.locator('.am-team-feed .am-meta-author').filter({hasText:/^Анна$/}).waitFor();
     const noticeChange=chat.getByRole('note').filter({hasText:'У сети «Анна» сменился координатор'});
     await noticeChange.locator('time').waitFor();
     assert.equal(await noticeChange.count(),1);
     assert.equal(await noticeChange.locator('button,.am-team-receipt').count(),0);
     assert.equal(await noticeChange.evaluate(n=>n.previousElementSibling.dataset.seq),'8');
     await chat.locator('#team-chat-members').click();
-    await roster.getByText('Администратор сети «Алексей»',{exact:true}).waitFor();
-    await roster.getByText('Координатор сети «Анна»',{exact:true}).waitFor();
-    assert.match(await roster.getByText('Координатор сети «Анна»',{exact:true}).getAttribute('title'),/Смена координатора/);
+    await roster.getByText('Алексей Колотилов',{exact:true}).waitFor();
+    const coordinatorName=roster.locator('.am-team-person-name').filter({hasText:/^Работа$/});
+    assert.match(await coordinatorName.getAttribute('title'),/Смена координатора/);
+    if(process.env.CHAT_CAPTURE)await chat.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-names.png')});
     const checkRows=async()=>{
       const rows=await roster.locator('.am-team-person').evaluateAll(nodes=>nodes.map(row=>{
         const rect=row.getBoundingClientRect(),label=row.querySelector('.am-team-person-name').getBoundingClientRect();
@@ -546,7 +561,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await roster.locator('.am-team-person').count(),2);
     await checkRows();
     assert.equal(await chat.locator('.am-team-change').count(),0);
-    assert.doesNotMatch(await roster.innerText(),/Администратор/);
+    assert.deepEqual(await roster.locator('.am-team-person-name').allTextContents(),['Алексей Колотилов','Анна']);
     assert.equal(await roster.locator('form,input').count(),0);
     assert.doesNotMatch(await roster.innerText(),/Создать чат проекта/);
     assert.equal(await input.isVisible(),false);
@@ -636,7 +651,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await channel('studio').click();
     await chat.locator('header h3',{hasText:'Проект «Работа»'}).waitFor();
     await chat.getByRole('button',{name:'Настройки чата'}).click();
-    const preferences=page.locator('[data-screen="teamchat"] .am-card').first();
+    const administrator=page.getByRole('textbox',{name:'Имя администратора в чате'});
+    assert.equal(await administrator.inputValue(),'Алексей Колотилов');
+    await administrator.fill('Алексей К.');
+    await administrator.press('Enter');
+    await page.waitForFunction(()=>!document.querySelector('#team-chat-admin-name').disabled);
+    assert.equal(adminName,'Алексей К.');
+    await administrator.fill('Алексей Колотилов');
+    await administrator.blur();
+    await page.waitForFunction(()=>!document.querySelector('#team-chat-admin-name').disabled);
+    assert.equal(adminName,'Алексей Колотилов');
+    const preferences=page.locator('[data-screen="teamchat"] .am-card').filter({has:page.locator('#team-chat-badge')});
     assert.equal(await preferences.getByRole('heading').count(),0);
     assert.deepEqual(await preferences.locator('label').allTextContents(),[
       'Показывать число непрочитанных сообщений','Показывать уведомления вверху окна',
@@ -841,16 +866,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await input.evaluate(n=>getComputedStyle(n).paddingLeft),'0px');
     assert.ok(Math.max(...controls)-Math.min(...controls)<1,'attachment, one-line input, microphone and send share their center');
     await input.fill('');
-    await input.pressSequentially('@Ан');
-    assert.equal(await input.inputValue(),'@Анна');
+    await input.pressSequentially('@Ра');
+    assert.equal(await input.inputValue(),'@Работа');
     await input.press('Enter');
-    assert.equal(await input.inputValue(),'@Анна ');
+    assert.equal(await input.inputValue(),'@Работа ');
     await input.pressSequentially('Проверьте сборку');
     await switchChannel('studio');
     await chat.locator('article[data-seq="7"]').waitFor();
-    assert.doesNotMatch(await input.inputValue(),/@Анна/);
+    assert.doesNotMatch(await input.inputValue(),/@Работа/);
     await switchChannel('c:studio');
-    assert.equal(await input.inputValue(),'@Анна Проверьте сборку');
+    assert.equal(await input.inputValue(),'@Работа Проверьте сборку');
     await input.press('Enter');
     await chat.locator('article.mine .am-team-tag').waitFor();
     assert.equal(sent.at(-1).mention,'c:b');
@@ -860,12 +885,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await input.inputValue(),'');
     await replyTo('article[data-seq="8"]');
     const recipient=chat.locator('.am-team-address .am-team-tag');
-    assert.equal(await recipient.innerText(),'@Анна');
+    assert.equal(await recipient.innerText(),'@Работа');
     await chat.getByRole('button',{name:'Отменить ответ'}).click();
     assert.equal(await recipient.count(),0);
     await input.pressSequentially('@');
     await input.press('ArrowRight');
-    assert.equal(await input.inputValue(),'@Анна ');
+    assert.equal(await input.inputValue(),'@Работа ');
     await input.press('ControlOrMeta+a');
     await input.press('Backspace');
     assert.equal(await input.inputValue(),'');
@@ -1130,7 +1155,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           await chat.getByText('Сборка готова.').waitFor();
           assert.equal(await chat.locator('header h3').innerText(),'Проект «Котёл»');
           assert.equal(await chat.getByRole('tab').count(),0);
-          assert.equal(await chat.locator('.am-meta-author').innerText(),'Координатор');
+          assert.equal(await chat.locator('.am-meta-author').innerText(),'Котёл');
           if(entry!=='solo')assert(!actions.includes('open_project'));
           if(entry==='archive'){
             assert(await input.isHidden());
@@ -1168,8 +1193,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             await fromWorker.locator('.am-message-content',{hasText:'Проверяю сборку.'}).waitFor();
             const fromCoordinator=chat.locator('article[data-seq="4"]');
             assert.equal(await fromWorker.locator('.am-meta-author').innerText(),'Воркер Codex #a12b34');
-            assert.equal(await fromCoordinator.locator('.am-meta-author').innerText(),'Координатор');
-            assert.equal(await fromWorker.locator('.am-team-addressee').innerText(),'Кому Координатор');
+            assert.equal(await fromCoordinator.locator('.am-meta-author').innerText(),'Котёл');
+            assert.equal(await fromWorker.locator('.am-team-addressee').innerText(),'Кому Котёл');
             assert.equal(await fromCoordinator.locator('.am-team-addressee').innerText(),'Кому Воркер Codex #a12b34');
             await fromCoordinator.getByText('Цитата',{exact:true}).waitFor();
             const authorStyles=await chat.locator('.am-team-feed article .am-meta-author').evaluateAll(nodes=>
@@ -1214,6 +1239,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             const link=(await clicked).postDataJSON();
             assert.equal(link.room,'w:work');assert.equal(link.target,'w:editor');
             await chat.waitFor({state:'hidden'});
+            const taskRow=page.locator('#machines .am-sidebar-task').filter({hasText:'Проверить сборку редактора'});
+            await taskRow.click({button:'right'});
+            const menu=page.locator('#device-menu');
+            assert.equal(await menu.getByRole('menuitem').first().innerText(),'Написать в чат');
+            if(process.env.CHAT_ENTRY_CAPTURE)await menu.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-task-menu.png'});
+            await menu.getByRole('menuitem',{name:'Написать в чат'}).click();
+            await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='@Воркер Codex #a12b34 ');
+            assert.equal(await input.evaluate(node=>document.activeElement===node),true);
+            await capture('addressed-worker');
           }else{
             await row.waitFor();
           }

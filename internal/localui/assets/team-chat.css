@@ -100,6 +100,7 @@
 #am-concept .am-team-person-heading{display:flex;align-items:center;gap:var(--am-gap-control);min-inline-size:0}
 #am-concept .am-team-person-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #am-concept .am-team-presence{overflow-wrap:anywhere}
+#am-concept .am-team-person > .am-team-presence{max-inline-size:45%;text-align:end}
 #am-concept button.am-team-recipient{
   inline-size:100%;padding:0;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer;border-radius:var(--am-radius-s)
 }

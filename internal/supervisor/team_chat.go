@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,6 +90,9 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	}
 	if q.Action == "worker_task" {
 		return s.store.WorkerTaskLink(ctx, q)
+	}
+	if q.Action == "worker_address" {
+		return s.workerChatAddress(ctx, q.Name, q.Target)
 	}
 	if strings.HasPrefix(q.Action, "agent_") || strings.HasPrefix(q.Action, "session_") || strings.HasPrefix(q.Action, "worker_") {
 		if q.Action == "session_config" {
@@ -231,6 +235,42 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		}
 	}
 	return result, nil
+}
+
+func (s *Supervisor) workerChatAddress(ctx context.Context, project, task string) (any, error) {
+	if project == "" || task == "" || len(task) > 128 {
+		return nil, core.ErrRejected
+	}
+	result, err := s.TeamChat(ctx, json.RawMessage(`{"action":"open"}`))
+	if err != nil {
+		return nil, err
+	}
+	v := result.(chatWindow)
+	projects, err := s.store.ChatProjects()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		if p.Local != project {
+			continue
+		}
+		authors, err := s.store.WorkerTaskAuthors(ctx, project, task)
+		if err != nil {
+			return nil, err
+		}
+		for _, room := range v.Rooms {
+			if room.ProjectKey != p.Key || room.Workers == nil {
+				continue
+			}
+			for _, id := range authors {
+				if slices.Contains(room.Workers.People, id) {
+					return map[string]string{"scope": v.Scope, "self": v.Self, "room": room.Workers.ID, "target": id}, nil
+				}
+			}
+		}
+		break
+	}
+	return nil, errors.New("Воркер задачи сейчас недоступен в чате")
 }
 
 func (s *Supervisor) administratorSessionConfig(room string) (any, error) {

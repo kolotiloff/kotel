@@ -118,6 +118,18 @@ func TestProjectWorkerChat(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	stopWorkers()
+	for _, worker := range []core.TaskRun{first, second} {
+		result, err := host.TeamChat(ctx, encode(broker.ChatRequest{Action: "worker_address", Name: "Game", Target: worker.TaskID}))
+		check(err)
+		address := result.(map[string]string)
+		if address["room"] != room.ID || address["target"] != broker.WorkerChatAuthor(worker.TaskID) ||
+			address["scope"] != view.Scope || address["self"] != view.Self {
+			t.Fatalf("wrong worker chat address: %+v", address)
+		}
+	}
+	if _, err := host.TeamChat(ctx, encode(broker.ChatRequest{Action: "worker_address", Name: "Other", Target: first.TaskID})); err == nil {
+		t.Fatal("address resolved outside the task project")
+	}
 	send := history
 	send.Action, send.Op, send.Audience, send.Text = "send", strings.Repeat("3", 32), room.Audience, "Message from administrator"
 	queued, err := host.TeamChat(ctx, encode(send))

@@ -53,8 +53,10 @@ type CoordinatorIdentity struct {
 
 type ChatPerson struct {
 	*CoordinatorIdentity
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	AdminName string `json:"adminName,omitempty"`
+	Project   string `json:"project,omitempty"`
 }
 type ChatDevice struct {
 	ID      string `json:"id"`
@@ -122,6 +124,7 @@ type ChatView struct {
 	Typing      string       `json:"typing,omitempty"`
 	Images      []ChatImage  `json:"images,omitempty"`
 	NetworkName string       `json:"networkName,omitempty"`
+	AdminName   *string      `json:"adminName,omitempty"`
 	Scope       string       `json:"scope"`
 	Team        string       `json:"team"`
 	State       string       `json:"state"`
@@ -160,9 +163,17 @@ type chatGroup struct {
 	Seats              map[string]chatSeat
 }
 type chatBook struct {
-	Devices map[string]ChatDevice
-	People  map[string]string
-	Groups  []chatGroup
+	Devices    map[string]ChatDevice
+	People     map[string]string
+	Groups     []chatGroup
+	AdminNames map[string]string `json:",omitempty"`
+}
+
+func (b chatBook) adminLabel(id string) string {
+	if name := b.AdminNames[id]; name != "" {
+		return name
+	}
+	return b.People[id]
 }
 
 func (b *chatBook) remove(device string) {
@@ -185,6 +196,7 @@ func (b *chatBook) remove(device string) {
 		}
 	}
 	delete(b.People, id)
+	delete(b.AdminNames, id)
 	for _, g := range b.Groups {
 		delete(g.Seats, id)
 	}
@@ -209,6 +221,7 @@ func loadChat(tx *sql.Tx) (chatBook, error) {
 	return b, nil
 }
 func (b *chatBook) withoutNetwork(network string) {
+	delete(b.AdminNames, "network:"+network)
 	for key, d := range b.Devices {
 		if d.Network == network {
 			b.remove(key)
@@ -220,9 +233,9 @@ func chatLeave(tx *sql.Tx, network string) error {
 	if e != nil {
 		return e
 	}
-	count := len(b.Devices)
+	count := len(b.Devices) + len(b.AdminNames)
 	b.withoutNetwork(network)
-	if count == len(b.Devices) {
+	if count == len(b.Devices)+len(b.AdminNames) {
 		return nil
 	}
 	return saveTeamValue(tx, "chat_book", b)
@@ -344,6 +357,48 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 	}
 	d := book.Devices[key]
+	profile := d.Person
+	if profile == "" {
+		profile = "network:" + network
+		for _, other := range book.Devices {
+			if other.Network == network && other.Person != "" {
+				profile = ""
+				break
+			}
+		}
+	}
+	if profile != "" {
+		name := book.AdminNames[profile]
+		v.AdminName = &name
+	}
+	if q.Action == "set_admin_name" {
+		if q.Self != d.Person || profile == "" || q.Room != "" {
+			return reject("membership")
+		}
+		name := strings.TrimSpace(q.Name)
+		if name != "" && !validDeviceName(name) {
+			return reject("invalid")
+		}
+		if d.Person != "" {
+			v.State, v.Self = "active", d.Person
+		}
+		v.AdminName = &name
+		if book.AdminNames[profile] == name {
+			return v, nil
+		}
+		if name == "" {
+			delete(book.AdminNames, profile)
+		} else {
+			if book.AdminNames == nil {
+				book.AdminNames = map[string]string{}
+			}
+			book.AdminNames[profile] = name
+		}
+		if d.Person != "" {
+			v.notifyRoom(book.Groups[0], "")
+		}
+		return v, saveTeamValue(tx, "chat_book", book)
+	}
 	if q.Action == "watch" {
 		if d.Person == "" || d.Person != q.Self || q.Op == "" || q.Room != "" {
 			return reject("membership")
@@ -410,6 +465,10 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			if d.Person, err = newPerson(d.Name); err != nil {
 				return nil, err
 			}
+			if name := book.AdminNames[profile]; name != "" {
+				book.AdminNames[d.Person] = name
+				delete(book.AdminNames, profile)
+			}
 		}
 		book.Devices[key] = d
 		v.Device = d.ID
@@ -431,6 +490,8 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	}
 	v.State = "active"
 	v.Self = d.Person
+	name := book.AdminNames[d.Person]
+	v.AdminName = &name
 	if sessionRoom(q.Room) {
 		return exchangeSession(tx, book, d, source, q, v, now)
 	}
@@ -1024,7 +1085,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 		}
 		slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
 		for id, name := range book.People {
-			v.People = append(v.People, ChatPerson{ID: id, Name: name})
+			v.People = append(v.People, ChatPerson{ID: id, Name: name, AdminName: book.AdminNames[id]})
 		}
 		slices.SortFunc(v.People, func(a, b ChatPerson) int { return strings.Compare(a.ID, b.ID) })
 		for _, g := range book.Groups {
@@ -1122,7 +1183,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			for _, id := range summary.People {
 				if entry, ok := coordinators[id]; ok {
-					v.People = append(v.People, ChatPerson{ID: id, Name: entry.name(book)})
+					v.People = append(v.People, ChatPerson{ID: id, Name: entry.name(book), Project: entry.project.Name})
 					summary.recordAgentPresence(id, entry.binding.Seen, now)
 					if !summary.Presence[id].Online {
 						summary.Offline = append(summary.Offline, id)

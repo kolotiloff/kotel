@@ -129,9 +129,32 @@ func TestTeamChatAudience(t *testing.T) {
 		return v
 	}
 	// The first member does not need to be on the gateway.
+	displayName := "Boris Volunteer"
+	saved := call(b, ChatRequest{Action: "set_admin_name", Name: " " + displayName + " "})
+	if saved.AdminName == nil || *saved.AdminName != displayName || saved.Self != "" {
+		t.Fatal("saving a name before enrollment did not preserve the profile without joining", saved)
+	}
 	bv := enroll(b, "Alex")
 	cv := enroll(c, "Alex")
 	av := enroll(a, "A")
+	if bv.AdminName == nil || *bv.AdminName != displayName || cv.AdminName == nil || *cv.AdminName != "" {
+		t.Fatal("administrator name was not carried to the correct enrollment", bv, cv)
+	}
+	found := false
+	for _, p := range av.People {
+		if p.ID == bv.Self && p.AdminName == displayName && p.Name != displayName {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("administrator display name did not arrive independently of the network label", av.People)
+	}
+	if v := call(b, ChatRequest{Action: "set_admin_name", Name: "first\nsecond"}); v.Problem != "invalid" {
+		t.Fatal("accepted a multiline administrator name", v)
+	}
+	if v := call(b, ChatRequest{Action: "set_admin_name"}); v.AdminName == nil || *v.AdminName != "" {
+		t.Fatal("failed to clear the administrator name", v)
+	}
 	history := ChatRequest{Action: "history", Room: "all"}
 	signal := history
 	signal.Op, signal.Audience = "typing-v1", av.Rooms[0].Audience
@@ -163,6 +186,11 @@ func TestTeamChatAudience(t *testing.T) {
 	if call(second, ChatRequest{Action: "state"}).Self != av.Self {
 		t.Fatal("linked device has another identity")
 	}
+	call(second, ChatRequest{Action: "set_admin_name", Name: "Linked Name"})
+	if v := call(a, ChatRequest{Action: "state"}); v.AdminName == nil || *v.AdminName != "Linked Name" || v.Self != av.Self {
+		t.Fatal("linked device renamed a different profile or name failed to sync", v)
+	}
+	call(a, ChatRequest{Action: "set_admin_name"})
 	if call(b, ChatRequest{Action: "remove", Target: av.Device}).Problem != "permission" || len(call(b, ChatRequest{Action: "state"}).Devices) != 0 {
 		t.Fatal("foreign device management")
 	}

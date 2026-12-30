@@ -3195,3 +3195,7 @@ Supersedes D-721. Complete the recipient name immediately after @ in the message
 ## D-724 · 2026-12-30 · Presence and addressing in Participants (T-603)
 
 Keep only the participant total in the chat header. Report known presence and last activity in Participants, scoped to the room roster. Register and refresh worker presence after session binding through the existing authenticated project route without reading the inbox. Selecting a worker in the roster returns to the same room and fills the draft address.
+
+## D-725 · 2026-12-30 · Chat display names and the task menu (T-603)
+
+Store the administrator display name separately from the network title. Keep it with the authenticated chat profile and allow the network to choose it before first enrollment. Save the settings row on blur or Enter. Display coordinators by project. Resolve the running task’s exact worker address in its authorized project roster and open a directed draft in Workers.

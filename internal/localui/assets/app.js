@@ -1918,6 +1918,9 @@ window.kotelWindowReady=(async () => {
       return;
     }
     const entries=[];
+    if(teamChat&&t.state==='running'&&!t.pending_launch&&!t.remote?.unaccepted&&!taskUnreachable(t)&&(!p||!sharedStatusUnknown(t,p))){
+      entries.push({text:tr('Написать в чат'),pick:()=>teamChat.openWorker(name,t.id).catch(showError)});
+    }
     if(target||(!p&&!t.remote?.from)){
       entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
     }
