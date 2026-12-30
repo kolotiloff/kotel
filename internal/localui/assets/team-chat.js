@@ -788,9 +788,11 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       else pageHistory('target',seq);
     },'am-team-quote');
     quote.title=tr('Перейти к сообщению');
-    const source=el('strong');
-    source.append(el('span',tr('Цитата'),'am-team-context-label'),' ',sender(p.author,current(),p.name));
+    const name=sender(p.author,current(),p.name);
+    const source=el('strong',name);
     quote.append(source,el('span',p.text||tr('Вложение')));
+    quote.setAttribute('aria-label',[tr('Цитата')+' '+name,quote.lastChild.textContent,quote.title].join(', '));
+    participantColor(quote,p.author,name);
     return quote;
   }
   function renderLinks(){
@@ -812,21 +814,24 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
     if(showAddress){
       const valid=current()?.people.includes(mention);
       const tag=el('strong',valid?'@'+recipient(mention):disconnected(),'am-team-tag');
+      if(valid)participantColor(tag,mention,sender(mention,current(),''));
       tag.title=current()?.workerRoom?tr('Видят все, отвечает адресат'):tr('Видят все, отвечает выбранный координатор');
       row(address,tag,tr('Убрать адресата'),()=>{removeInlineAddress();mention='';});
     }
   }
   function postLinks(article,p){
-    if(p.mention){
+    const quote=p.replyTo&&(p.quote||posts.find(x=>x.seq===p.replyTo));
+    if(p.author!==view.self&&(p.mention||quote?.author)===view.self)article.classList.add('am-team-to-me');
+    if(p.mention&&p.mention!==quote?.author){
       const name=current()?.id===teamBoard&&p.mention.startsWith('c:')?
         sender(p.mention,current(),p.mentionName):recipient(p.mention)||p.mentionName||disconnected();
-      const to=el('div',undefined,'am-team-tag am-team-addressee');
-      to.append(el('span',tr('Кому'),'am-team-context-label'),' ',el('span',name));
-      to.title=name;
+      const to=el('div',name,'am-team-tag am-team-addressee');
+      to.setAttribute('role','note');
+      to.setAttribute('aria-label',tr('Кому')+' '+name);
+      participantColor(to,p.mention,name);
       article.append(to);
     }
     if(p.replyTo){
-      const quote=p.quote||posts.find(x=>x.seq===p.replyTo);
       article.append(quote?quoteButton(quote,p.replyTo):hint(tr('Исходное сообщение недоступно')));
     }
   }
@@ -1172,10 +1177,23 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       else markRead();
     }
   }
-  function avatar(id,name){
-    const a=el('span',Array.from(name.trim())[0]?.toUpperCase()||'?', 'am-team-avatar');
+  // Use the project initial for coordinators. Hash the rest of the name
+  // as well so people sharing an initial can have different colors.
+  function participantColor(node,id,name){
+    const r=current();
+    if(id.startsWith('c:')){
+      name=(r?.id===teamBoard?view.people.find(p=>p.id===id)?.project:projectTitle(r))||name;
+    }else if(id.startsWith('w:'))name=workerName(id,r,name,false);
+    const label=(name||'').trim().normalize();
+    let hash=0;
+    for(const c of label.toLowerCase())hash=(Math.imul(hash,31)+c.codePointAt(0))>>>0;
+    node.dataset.tone=hash%8;
+    return Array.from(label)[0]?.toUpperCase()||'?';
+  }
+  function avatar(owner,id,name){
+    const a=el('span',undefined,'am-team-avatar');
+    a.textContent=participantColor(owner,id,name);
     a.setAttribute('aria-hidden','true');
-    a.classList.toggle('mine',id===view.self);
     return a;
   }
   let deviceSignature='';
@@ -1245,7 +1263,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
         row.dataset.tooltip=task;
         row.setAttribute('aria-description',task);
       }
-      row.append(avatar(id,name),info);
+      row.append(avatar(row,id,name),info);
       if(!canAddress&&r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
@@ -1260,7 +1278,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
         info.append(label,detail);
         const openThread=button(tr('Переписка'),()=>choose(session.id));
         openThread.setAttribute('aria-label',tr('Переписка')+' '+session.name);
-        row.append(avatar(session.id,session.name),info);
+        row.append(avatar(row,session.id,session.name),info);
         if(unreadCount(session))row.append(unreadBadge(session.unread));
         row.append(openThread);roster.append(row);
       }
@@ -1543,6 +1561,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       if(p.author.startsWith('c:'))article.classList.add('am-coordinator-post');
       if(!mine){
         const name=sender(p.author,current(),p.name);
+        article.append(avatar(article,p.author,name));
         if(current()?.workerRoom&&p.author.startsWith('w:')){
           const id=room,owner=identity();
           const active=()=>!drawer.hidden&&room===id&&view?.scope===owner.scope&&view?.self===owner.self&&article.isConnected;

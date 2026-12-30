@@ -1,5 +1,7 @@
 # Work log
 
+**T-603.** Matched the names and initial avatars in Participants and incoming chat messages. Replaced visible recipient and quote captions with colored lines and names. A reply to the addressed person uses a single excerpt. Highlighted incoming messages for the reader and kept quote navigation. Checked direct messages, linked replies, the two themes and roster colors in the desktop fixture.
+
 **T-603.** Changed coordinator labels to use the role and project title in participant lists, author lines, quotes and addressed messages. Kept the computer in the participant tooltip and removed the duplicate role badge. Worker labels and participant IDs are unchanged.
 
 **T-603.** Removed the full-row menu highlight and presence captions from Participants. Put the computer before the model and the task on the second line. Kept the full title tooltip and keyboard focus indication. Checked the five participant lists, hover appearance and duplicate-name addressing in Chromium and WebKit.

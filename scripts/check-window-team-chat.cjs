@@ -159,15 +159,20 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       ];
       const teamMessages=[
         {seq:1,at:now-180,author:'c:team-fpv',mention:'c:team-radio',text:'Когда освободится Mac mini для сборки?'},
-        {seq:2,at:now-60,author:'c:team-radio',mention:'c:team-fpv',text:'Сборка закончилась. Можете запускать свою.'},
+        {seq:2,at:now-60,author:'c:team-radio',mention:'c:team-fpv',replyTo:1,text:'Сборка закончилась. Можете запускать свою.'},
+      ];
+      const workerMessages=[
+        {seq:3,at:now-210,author:'a',text:'Удалось проверить сборку?'},
+        {seq:4,at:now-120,author:'w:editor',mention:'a',replyTo:3,text:'Да, всё работает. Загрузить отчёт?'},
+        {seq:5,at:now-30,author:'a',mention:'w:editor',replyTo:4,text:'Да, спасибо!'},
       ];
       events=(q,send)=>send({ok:true,result:{state:'active',self:'a',scope:'fixture',team:'HFM Games',adminName:'Алексей Колотилов',
         people:[{id:'a',name:'Алексей',adminName:'Алексей Колотилов'},{id:'b',name:'Север',adminName:'Анна'},
           {id:'c:team-fpv',name:'FPV КД («Алексей»)',project:'FPV КД'},{id:'c:team-radio',name:'Радио («Север»)',project:'Радио'},
           {id:'w:editor',name:'Воркер Codex #a12b34'},{id:'w:assets',name:'Воркер Codex #b23c45'}],
-        workerTitles:{'w:editor':workerTaskTitle,'w:assets':'Расставить авиацию на аэродроме'},room:q.room,rooms,posts:q.room==='team-coordinators'?teamMessages:[]}});
+        workerTitles:{'w:editor':workerTaskTitle,'w:assets':'Расставить авиацию на аэродроме'},room:q.room,rooms,posts:q.room==='team-coordinators'?teamMessages:q.room==='w:fpv'?workerMessages:[]}});
       const page=await openFixture();
-      await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+      await page.evaluate(theme=>document.documentElement.dataset.theme=theme,process.env.CHAT_ROSTER_THEME||'dark');
       await page.locator('#team-chat-open').click();
       const chat=page.locator('#team-chat'),list=chat.locator('#team-chat-list'),roster=chat.locator('#team-chat-roster');
       await list.waitFor();
@@ -183,13 +188,37 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         if(id==='team-coordinators'){
           await chat.locator('article[data-seq="2"]',{hasText:teamMessages[1].text}).waitFor();
           assert.deepEqual(await chat.locator('article .am-meta-author').allTextContents(),names.slice(2));
-          assert.deepEqual(await chat.locator('article .am-team-addressee').allTextContents(),['Кому '+names[3],'Кому '+names[2]]);
+          assert.deepEqual(await chat.locator('article .am-team-avatar').allTextContents(),['F','Р']);
+          assert.deepEqual(await chat.locator('article .am-team-addressee').allTextContents(),[names[3]]);
+          assert.equal(await chat.locator('article .am-team-quote strong').innerText(),names[2]);
+          assert.equal(await chat.locator('article .am-team-quote span').innerText(),teamMessages[0].text);
+          const colors=async selector=>chat.locator(selector).evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color));
+          const authors=await colors('article .am-meta-author');
+          assert.notEqual(authors[0],authors[1]);
+          assert.deepEqual(await colors('article .am-team-avatar'),authors);
+          assert.deepEqual(await colors('article .am-team-addressee,article .am-team-quote strong'),authors.slice().reverse());
+          assert.deepEqual(await chat.locator('article .am-team-addressee,article .am-team-quote').evaluateAll(nodes=>
+            nodes.map(n=>getComputedStyle(n,'::before').backgroundColor)),authors.slice().reverse());
           await page.mouse.move(8,365);
           await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'team-messages.png')});
+        }
+        if(id==='w:fpv'){
+          await chat.locator('article[data-seq="5"]',{hasText:workerMessages[2].text}).waitFor();
+          assert.deepEqual(await chat.locator('article.am-team-to-me').evaluateAll(nodes=>nodes.map(n=>n.dataset.seq)),['4']);
+          assert.equal(await chat.locator('article .am-team-addressee').count(),0);
+          assert.deepEqual(await chat.locator('article .am-team-quote strong').allTextContents(),[names[0],names[2]]);
+          await page.mouse.move(8,365);
+          await chat.screenshot({path:path.join(process.env.CHAT_ROSTER_CAPTURE_DIR,'worker-messages.png')});
         }
         await chat.locator('#team-chat-members').click();
         await roster.waitFor();
         assert.deepEqual(await roster.locator('.am-team-person-name').allTextContents(),names);
+        for(const row of await roster.locator('.am-team-person').all()){
+          assert(await row.evaluate(node=>{
+            const icon=node.querySelector('.am-team-avatar');
+            return icon.offsetWidth===icon.offsetHeight&&getComputedStyle(icon).color===getComputedStyle(node.querySelector('.am-team-person-name')).color;
+          }));
+        }
         for(const name of names.filter(n=>n.startsWith('Координатор '))){
           const heading=roster.locator('.am-team-person-heading').filter({hasText:name});
           assert.equal(await heading.innerText(),name);
@@ -817,7 +846,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await switchChannel('team-coordinators');
     await chat.locator('article[data-seq="12"]',{hasText:'Согласуем общий коммит?'}).waitFor();
     assert.equal(await chat.locator('article[data-seq="12"] .am-meta-author').innerText(),'Координатор Радио');
-    assert.equal(await chat.locator('article[data-seq="12"] .am-team-addressee').innerText(),'Кому Координатор Работа');
+    assert.equal(await chat.locator('article[data-seq="12"] .am-team-addressee').innerText(),'Координатор Работа');
     await input.pressSequentially('@');
     assert.equal(await input.inputValue(),'@Работа');
     assert.equal(await input.evaluate(node=>node.value.slice(node.selectionStart,node.selectionEnd)),'Работа');
@@ -953,8 +982,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const checkQuote=async quote=>{
       assert.deepEqual(await quote.evaluate(node=>{
         const s=getComputedStyle(node),line=getComputedStyle(node,'::before');
-        return [parseFloat(s.borderRadius)>0,s.overflow,line.borderRadius,line.backgroundColor,parseFloat(line.width)>0];
-      }),[true,'hidden','0px','rgb(255, 255, 255)',true]);
+        return [s.overflow,parseFloat(line.borderRadius)>0,line.backgroundColor===getComputedStyle(node.querySelector('strong')).color,parseFloat(line.width)>0];
+      }),['hidden',true,true,true]);
     };
     await replyTo('article[data-seq="7"]');
     await checkQuote(chat.locator('.am-team-links .am-team-quote'));
@@ -1306,13 +1335,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             const fromCoordinator=chat.locator('article[data-seq="4"]');
             assert.equal(await fromWorker.locator('.am-meta-author').innerText(),'MacBook, Codex 5.3');
             assert.equal(await fromCoordinator.locator('.am-meta-author').innerText(),'Координатор Котёл');
-            assert.equal(await fromWorker.locator('.am-team-addressee').innerText(),'Кому Координатор Котёл');
-            assert.equal(await fromCoordinator.locator('.am-team-addressee').innerText(),'Кому MacBook, Codex 5.3');
-            await fromCoordinator.getByText('Цитата',{exact:true}).waitFor();
+            assert.equal(await fromWorker.locator('.am-team-addressee').innerText(),'Координатор Котёл');
+            assert.equal(await fromCoordinator.locator('.am-team-addressee').count(),0);
+            assert.equal(await fromCoordinator.locator('.am-team-quote strong').innerText(),'MacBook, Codex 5.3');
+            assert.equal(await fromCoordinator.locator('.am-team-quote span').innerText(),'Проверяю сборку.');
             const authorStyles=await chat.locator('.am-team-feed article .am-meta-author').evaluateAll(nodes=>
               nodes.map(node=>{const style=getComputedStyle(node);return [style.color,style.fontWeight];}));
             assert.equal(authorStyles.length,2);
-            assert.deepEqual(authorStyles[0],authorStyles[1]);
+            assert.notEqual(authorStyles[0][0],authorStyles[1][0]);
+            assert.equal(authorStyles[0][1],authorStyles[1][1]);
             await input.pressSequentially('@Cod');
             assert.equal(await input.inputValue(),'@MacBook, Codex 5.3');
             await input.press('Space');

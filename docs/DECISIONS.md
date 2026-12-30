@@ -3222,3 +3222,7 @@ Keep activity tracking for delivery and membership. Omit presence captions in th
 ## D-730 · 2026-12-30 · Coordinator names in chat (T-603)
 
 Display the coordinator role and the project title as a single name. Use the directory project for Team Coordinators and the parent project for its Coordinators and Workers rooms. A computer can change independently of the project and belongs in the participant tooltip. Preserve short team address completion and use the exact participant ID for delivery. The computer-first format in D-729 still applies to workers.
+
+## D-731 · 2026-12-30 · Chat initials and reply attribution (T-603)
+
+Derive an initial and one of eight theme-aware colors from the display name. For coordinators use the project title. Render the same identity in Participants, incoming headers, recipient names and linked excerpts. Keep names visible because colors can coincide. A single block covers an explicit recipient who also wrote the original message. Preserve a different explicit recipient and highlight an incoming message for the reader when addressed directly or by a reply without a different recipient. Keep participant IDs and stored messages unchanged.
