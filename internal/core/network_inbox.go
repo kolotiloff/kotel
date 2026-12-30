@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 )
 
 // InboxWakes selects queues to check after a durable inbox commit.
 // The claim still validates each request and prevents a second execution.
-type InboxWakes struct{ Steer, CLI, Version, TaskList bool }
+type InboxWakes struct{ Steer, CLI, Version, TaskList, Storage bool }
 
 func CommittedInboxWakes(raw []byte) InboxWakes {
 	var body struct {
@@ -21,6 +23,7 @@ func CommittedInboxWakes(raw []byte) InboxWakes {
 		return InboxWakes{}
 	}
 	return InboxWakes{
+		Storage:  body.Kind == broker.StorageRefreshWake,
 		Steer:    body.Kind == steerNoteRequest || body.Kind == "note" && body.SteerNow,
 		CLI:      body.Kind == "agent_install_request" || body.Kind == "agent_update_request",
 		Version:  body.Kind == "agent_version_request",

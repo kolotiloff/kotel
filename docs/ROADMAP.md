@@ -1,5 +1,7 @@
 # Kotel roadmap
 
+- [x] **T-602** Request fresh storage measurements from every computer with one click and show the result per device. Keep the last successful measurement when a computer is unavailable.
+
 - [x] **T-601** Use the same decimal megabytes in all size displays, including storage settings for existing networks.
 
 - [x] **T-600** Display available task history when opening its outcome from a notification. Checked on short and long archives.

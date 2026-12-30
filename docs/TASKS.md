@@ -1,5 +1,7 @@
 # Tasks
 
+**T-602 · Network storage measurements.** Request a new sample from each active network member on Refresh. Show individual progress, measurement errors, offline clients, timeouts and older versions while preserving the previous successful sample.
+
 **T-601 · Completed on the development branch.** Use uppercase MB throughout size displays, including limits, downloads and sub-megabyte attachments.
 
 **T-600 · Completed on the development branch.** Fill unused space in an incomplete archive when the owner opens a task notification. Keep the current outcome in view.

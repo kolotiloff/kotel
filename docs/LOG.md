@@ -1,5 +1,7 @@
 # Work log
 
+**T-602.** Added a network-wide measurement request, a wake for each computer, and per-device status in Storage. Reading the status of an existing round does not initiate another measurement. A manual scan does not run cleanup.
+
 **T-601.** Network and device storage, picker limits, downloads, speech models, chat, file activity and benchmark sizes now use decimal MB. The existing RU/EN storage test covers old policy round trips, equivalent edits and the smallest allowed chat limit.
 
 **T-600.** Reproduced 391 px of unused space in a 638 px transcript when following a notification in 1.0.60. WebKit and Chromium now load past a folded older page, stop once the viewport is full and keep the latest outcome visible after its images load.

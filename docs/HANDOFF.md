@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-602 · Refreshing storage measurements.** The Storage window can ask the gateway and each enrolled computer for a fresh read-only measurement. Each row keeps its last successful sample through disconnection or a failed scan. The gateway records the refresh independently of cleanup requests.
+
 **T-601 · Megabytes.** Storage, downloads, attachments and activity sizes now use decimal MB in Russian and English. Existing device and network quotas retain their exact byte thresholds.
 
 **T-600 · Opening task notifications.** Verified that a short archive page is filled from earlier history and the current report stays above the composer. The check covers WebKit and Chromium, including delayed pictures and repeated clicks.
