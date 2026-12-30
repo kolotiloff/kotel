@@ -3096,6 +3096,10 @@ Use the same eight-second policy for timed cards, including server connection tr
 
 Center the chat until the user positions it. Use the full workspace as its movement boundary. Reserve the rightmost scroll track for messages and place the width handle immediately beside it. Keep the keyboard focus indicator on each resize handle. Use the task conversation’s down-arrow control in its own space between the chat history and composer so it cannot cover message text.
 
+## D-700 · 2026-12-29 · Worker chat acknowledgement and roster reuse (T-597)
+
+A read confirms the durable cursor and remaining unread count. Inbox and history deliver the roster to each fresh tool session and refresh it when its version changes. Versioning covers room, worker, project route, membership boundaries, visible names and coordinator bindings. Failed requests clear the session version. Previous gateways can return full results. See [Project workers](TEAM_CHAT.md#project-workers).
+
 ## D-701 · 2026-12-29 · Per-session wait guidance (T-585)
 
 Each coordinator MCP session returns full waiting instructions on its first delivered wait reply and on a change of delivery mode. Otherwise it returns a short reminder with the current cursor-specific command when supported. Only a successful full response write commits this state. Supersession clears it. Other tools keep their existing guidance.

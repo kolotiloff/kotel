@@ -22,6 +22,8 @@
 
 **T-594** · Settings → Storage shows dated measurements for each paired computer and the gateway. Network defaults and per-device overrides persist on the gateway. Remote cleanup rechecks the preview on the selected device. Include this with T-586–593 in the next signed release.
 
+**T-597** · Worker chat acknowledgements and roster updates are implemented on `feat/t-597-worker-chat-receipts`. The two-profile test covered takeover, addressed messages and a 48-second disconnect. The native CLI fixture also checked the actual tool responses. Include in the next functional release.
+
 **T-593** · Task rows and task/file tabs open on click. Sort handles use grab and switch to grabbing during an actual drag.
 
 **T-592** · Verified package retention for successful and failed publication. Existing archives are swept when the next package replaces the current one.
@@ -30,7 +32,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**T-585** · 1.0.60 is public. The [chat follow-up](https://github.com/kolotiloff/kotel/pull/478) passed its hosted checks at ccd5a462. The next functional change should be evaluated against the [one- and six-worker baseline](reports/T-585-token-baseline.md), starting with worker acknowledgements and unchanged rosters. Matched provider trials await authorization.
+**T-585** · 1.0.60 is public. The [chat follow-up](https://github.com/kolotiloff/kotel/pull/478) passed its hosted checks at ccd5a462. The [one- and six-worker baseline](reports/T-585-token-baseline.md) identified repeated worker acknowledgements and unchanged rosters. The compact responses are included in T-597. Matched provider trials await an isolated test login.
 
 **T-591** · The release candidate includes upper-right notification cards with equal top and right gaps. Opening a task outcome explicitly reveals the latest report even in an existing tab. Short completed reports align above the composer. Loading pictures keeps a pinned transcript at its end.
 

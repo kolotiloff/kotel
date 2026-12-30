@@ -141,6 +141,11 @@ The project's **Workers** conversation appears in the existing chat list. Projec
 
 Workers use `project_chat` to check the inbox before project work and between steps, flag conflicts, coordinate short holds, ask for context, hand off actionable findings and reply by message sequence. Keep progress logs, routine acknowledgements and duplicate reports out of chat. Read positions belong to each worker. The current coordinator uses `coordinator_chat(room=workers)`. A chat wake opens the coordinator inbox, where `workers_unread` signals that the Workers conversation needs attention. Task-specific blocking questions, authoritative answers and final reports use the task tools. Chat posts convey coordination context.
 
+A worker tool session receives `people` on its first inbox or history call, when membership or a coordinator binding changes, or after a failed chat request. An omitted `people` means the previous list still applies. Use `include_people:true` on inbox or history to recover the full list after losing conversation context. Older gateways return the list on every call. Addressed message filtering and public history are independent of this optimization.
+
+A successful worker `read` returns the confirmed `through` sequence, remaining `unread` count and `more` (there are unread messages to handle). It returns no message bodies. To continue, read the inbox. Repeating an acknowledgement preserves any later unread post.
+
+
 Type `@` in Workers to select one active worker, coordinator or administrator. Agents use `mention` with that room's exact participant ID. History stays public within the room. Only the addressed agent sees the request in its inbox. A linked answer reaches the asker without alerting unrelated agents. Worker roster presence expires 90 seconds after its last recorded contact. A missing target never falls back to a broadcast. Chat does not interrupt an active command or guarantee an immediate response. Use `note_task` for a correction to a running assignment where available.
 
 The supervisor resolves access from the active run and its assignment. A paired executor uses the originating computer's registered project route. A different project with the same display title has a different room. Existing projects can reuse a mapped room on an updated gateway. Desktop posts and replies use the standard message composer.

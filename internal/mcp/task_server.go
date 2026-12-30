@@ -129,6 +129,7 @@ func serveChatCoordinator(worker *core.Store, workerDB, run, receipt, coordinato
 func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writer, workerRoot ...string) error {
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	var chatSession adapters.ProjectChatSession
 	var session taskToolSession
 	defer session.files.close()
 	root, instructions := "", taskInstructions
@@ -172,7 +173,9 @@ func serveTask(store *core.Store, run, receipt string, in io.Reader, out io.Writ
 			}
 			if request.Params["name"] == adapters.ProjectChatTool && root != "" {
 				args, _ := json.Marshal(request.Params["arguments"])
-				data, err := control.CallProjectWorkerChat(context.Background(), root, run, receipt, args)
+				data, err := chatSession.Call(context.Background(), args, func(ctx context.Context, q json.RawMessage) (json.RawMessage, error) {
+					return control.CallProjectWorkerChat(ctx, root, run, receipt, q)
+				})
 				message := string(data)
 				if err != nil {
 					message = err.Error()

@@ -114,7 +114,7 @@ The owner requested planning only. This is outside the numbered stages and the f
 
 ## Token usage audit (T-585)
 
-**Current step after 1.0.60.** [The signed release is public](https://github.com/kolotiloff/kotel/releases/tag/v1.0.60). The floating-chat follow-up is [PR #478](https://github.com/kolotiloff/kotel/pull/478). Continue the token audit from the [measured baseline](reports/T-585-token-baseline.md).
+**Current step after 1.0.60.** [The signed release is public](https://github.com/kolotiloff/kotel/releases/tag/v1.0.60). The floating-chat follow-up is [PR #478](https://github.com/kolotiloff/kotel/pull/478). The [measured baseline](reports/T-585-token-baseline.md) identified the repeated worker chat traffic addressed by T-597.
 
 - [x] Measure worker and coordinator startup instructions, schemas, empty and busy worker inboxes, read acknowledgements and repeated wait guidance on isolated stores with one and six workers.
 - [x] Separate the archived provider counters into fresh input, cached input and output and record the missing matched chat comparison.
@@ -143,6 +143,8 @@ The owner requested planning only. This is outside the numbered stages and the f
 - [x] Measure all four changes together for the entire coordinator and worker workflow. The [combined task measurement](reports/2026-12-29-t585-combined-task.md) covers one worker and six concurrent workers, including the follow-up reports.
 - [ ] Deferred at the owner’s request: compare whole-task hosted Codex usage on the isolated pair once a test login is available.
 - [x] Align native Antigravity guidance with its available tools. Verified a [blocking question, coordinator answer and final report](reports/2026-12-29-t585-native-question.md) across the isolated pair, including a replayed answer.
+
+**T-597 · Worker chat follow-up.** Completed compact receipts and conditional rosters in the worker tool. A two-profile gateway outage, coordinator takeover and directed messages passed the isolated checks. Six warm empty inboxes used 684 bytes; six acknowledgements used 222 bytes. Continue the provider comparison when live trials resume.
 
 ## Priority 1: Speed up automated checks
 

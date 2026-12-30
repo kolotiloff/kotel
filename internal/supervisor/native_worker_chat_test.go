@@ -39,12 +39,16 @@ def check_chat():
     assert 'through' in description and 'No progress diary' not in description, description
     assert 'read_task' in description and 'ask_owner' not in description, description
     inbox = json.loads(tool('project_chat', action='inbox'))
+    assert inbox['people'] and 'roster_version' not in inbox, inbox
+    repeated = json.loads(tool('project_chat', action='inbox'))
+    assert 'people' not in repeated and repeated['messages'] == inbox['messages'], repeated
     message, = inbox['messages']
     assert message['text'] == 'Coordinator fixture message', inbox
     reply = json.loads(tool('project_chat', action='send', text='Paired worker reply',
                             op_id='paired-fixture-reply', reply_to=message['seq']))
     assert reply['recorded'], reply
-    tool('project_chat', action='read', through=message['seq'])
+    receipt = json.loads(tool('project_chat', action='read', through=message['seq']))
+    assert receipt == dict(through=message['seq'], unread=0, more=False), receipt
     inbox = json.loads(tool('project_chat', action='inbox'))
     assert inbox['unread'] == 0, inbox
 

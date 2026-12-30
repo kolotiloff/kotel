@@ -122,6 +122,7 @@ func (o ToolOutcome) failedCommandExit() bool {
 
 // Toolbox holds workspace state and enforces read-only and path policies.
 type Toolbox struct {
+	workerChat     adapters.ProjectChatSession
 	commandLimit   time.Duration // Zero inherits only the parent deadline.
 	outputs        commandOutputStore
 	Workspace      string
@@ -358,7 +359,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	switch name {
 	case adapters.ProjectChatTool:
 		if chat, ok := t.Sink.(projectChatSink); ok && chat.HasProjectChat() {
-			data, err := chat.ProjectChat(ctx, json.RawMessage(tc.Function.Arguments))
+			data, err := t.workerChat.Call(ctx, json.RawMessage(tc.Function.Arguments), chat.ProjectChat)
 			if err != nil {
 				return ToolOutcome{IsError: true, Output: err.Error()}
 			}

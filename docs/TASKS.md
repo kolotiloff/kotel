@@ -18,6 +18,8 @@
 
 **T-594 — Manage network storage from any paired computer.** View member and gateway disk usage, set retention rules and confirm cleanup on the selected device. Branch `feat/t-594-network-storage`.
 
+**T-597 — Reduce repeated worker chat responses.** Compact read acknowledgements and session-scoped roster versions implemented and tested on the isolated pair. See [Project workers](TEAM_CHAT.md#project-workers).
+
 **T-593 — Match cursors to click, drag, pan and resize actions.**
 
 **T-592 — Bound the signed update archive cache** · Prune superseded packages after the replacement manifest is durable, in the local channel and each platform shelf.

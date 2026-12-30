@@ -54,6 +54,8 @@ Measured worker and coordinator startup and compared inboxes and read acknowledg
 
 ## 2026-12-29 — T-595 — Compact storage selection and notification timer
 
+**T-597 · Worker chat receipts.** Two isolated peers checked a replacement coordinator, addressed posts and idempotent reads across 48 seconds without the gateway. At six workers, two repeated trials measured 684 bytes per empty inbox round, 2,868 bytes for the broadcast round and 222 bytes for six read receipts. First registration and model usage are excluded.
+
 The network roster alignment check now compares the title on the left and the Storage button on the right with the corresponding table cells.
 
 Moved storage scope selection above the measurement card. The selector shows plain device names. The device card places the measurement timestamp next to its heading. Replaced the seconds below the notification close control with a straight strip clipped by the lower corners. Settings card headings reuse the chat section weight and ordinary cards separate the heading from the first row by 16 px. Both browser engines passed scope selection, autosave, the cleanup confirmation and timed notification checks.
