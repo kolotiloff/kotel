@@ -1,5 +1,7 @@
 # Work log
 
+**T-585.** The [paired worker startup check](reports/2026-12-29-t585-worker-prompt.md) measured 887 → 718 reference tokens in the built-in worker instructions. Both builds delivered all seven distinct file markers to the coordinator.
+
 **T-585.** On the [isolated pair](reports/2026-12-29-t585-followup-wait.md), six answers and six continuations saved 2,136 fresh input tokens across the matched sequences. Both watcher commands delivered six exact reports. An early report and the active-wait fallback also passed.
 
 **T-585.** The [overlapping read comparison](reports/2026-12-29-t585-overlapping-reads.md) saved 657 fresh tokens with an unchanged overlap and 614 with an external edit. Both compaction cases that lost the source returned the full current range. All paired reports arrived exactly once.

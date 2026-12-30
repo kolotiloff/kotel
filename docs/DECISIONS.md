@@ -3143,3 +3143,7 @@ Keep literal file reads in the worker journal. Shorten overlapping ranges when b
 ## D-713 · 2026-12-29 · Waiting after answers and continuations (T-585)
 
 Track delivery of full waiting guidance per coordinator connection and delivery mode. Answers and continuations can reuse guidance already delivered by a launch, wait, full task listing or earlier follow-up. Always return the current command and a safe cursor. Freeze the pre-dispatch task-list cursor before committing an answer or continuation so a fast report remains available to wait.
+
+## D-714 · 2026-12-29 · Built-in worker startup and tool guidance (T-585)
+
+Use the built-in worker’s advertised tool definitions for reporting fields, attachment limits, chat addressing and read receipts. Keep cross-tool decisions in its startup instructions, including how to finish or pause, how to disclose an unresolved failure and when coordination merits a message. Other worker routes keep their own launch guidance.

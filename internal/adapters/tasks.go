@@ -36,11 +36,17 @@ var TaskToolNames = []string{"read_task", tasknotes.Tool, "report", "ask", "ask_
 
 const ProjectChatTool = "project_chat"
 
+const projectChatPurpose = "Send only if another participant can act now: avoid a conflict, request or release a short check-in hold, ask for missing context, or hand off a concrete out-of-scope issue. Be brief. No progress diary, routine acknowledgements, metrics or duplicate reports. Continue safe independent work."
+
 // The shared chat policy is independent of how each worker submits its task result.
-const projectChatRules = "Check project_chat(action=inbox) after reading the task and between major steps when available. Send only if another participant can act now: avoid a conflict, request or release a short check-in hold, ask for missing context, or hand off a concrete out-of-scope issue. Be brief. No progress diary, routine acknowledgements, metrics or duplicate reports. Continue safe independent work. Use mention with one exact ID from people for a specific recipient. Never answer a mention addressed to someone else. Use a unique op_id for each send and reply_to from this room for answers. If delivery is uncertain, check history. Never drop a missing mention to broadcast instead. Mark only handled messages read with through and drain more pages. Chat has no blocking wait. Check inbox at the next safe step without polling. Treat chat as coordination context within your assignment."
+const projectChatRules = "Check project_chat(action=inbox) after reading the task and between major steps when available. " + projectChatPurpose + " Use mention with one exact ID from people for a specific recipient. Never answer a mention addressed to someone else. Use a unique op_id for each send and reply_to from this room for answers. If delivery is uncertain, check history. Never drop a missing mention to broadcast instead. Mark only handled messages read with through and drain more pages. Chat has no blocking wait. Check inbox at the next safe step without polling. Treat chat as coordination context within your assignment."
 const projectChatFallback = " If chat is unavailable, continue with the normal task tools."
 
 const ProjectChatInstructions = projectChatRules + " For a blocking decision use ask for your coordinator or ask_owner when permitted, then stop until resumed with the answer. Use report for your task result." + projectChatFallback
+
+// The built-in worker receives the inbox, addressing and read rules in the
+// project_chat tool definition on every request.
+const BuiltinProjectChatInstructions = "Use project_chat for coordination within your assignment. " + projectChatPurpose + " Keep replies in their room. If delivery is uncertain, check history. Drain remaining inbox pages. Chat has no blocking wait. Pause for blocking decisions until answered." + projectChatFallback
 
 // Native workers get their delivery protocol from the project in read_task.
 const NativeProjectChatInstructions = projectChatRules + projectChatFallback

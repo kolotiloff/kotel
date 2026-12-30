@@ -33,12 +33,28 @@ func TestReportAnswerOnlyForCoordinatorWorker(t *testing.T) {
 				t.Fatalf("run=%+v error=%v sink=%+v", res, err, sink)
 			}
 			req := client.calls[0]
-			found := false
+			var foundAnswer, foundReport bool
 			for _, def := range req.Tools {
+				if worker && def.Function.Name == "report" {
+					foundReport = true
+					var schema struct {
+						Properties map[string]struct {
+							Description string
+							MaxItems    int
+						}
+					}
+					if err := json.Unmarshal(def.Function.Parameters, &schema); err != nil {
+						t.Fatal(err)
+					}
+					images := schema.Properties["images"]
+					if images.MaxItems != 4 || !strings.Contains(images.Description, "project-relative paths") || !strings.Contains(images.Description, "No separate shell command") {
+						t.Fatalf("missing worker report attachment guidance: %+v", images)
+					}
+				}
 				if def.Function.Name != "report_answer" {
 					continue
 				}
-				found = true
+				foundAnswer = true
 				var schema struct {
 					Properties           map[string]json.RawMessage
 					Required             []string
@@ -56,13 +72,13 @@ func TestReportAnswerOnlyForCoordinatorWorker(t *testing.T) {
 				if strings.Contains(prompt, "3-5 key facts") || strings.Contains(prompt, "finish via report or ask") {
 					t.Fatal("default CLI summary conflicts with the text-only report")
 				}
-				for _, rule := range []string{adapters.WorkerProjectRules, "verified exact-format", "up to 4 attached images", "Disclose unresolved failures"} {
+				for _, rule := range []string{adapters.WorkerProjectRules, "verified exact-format", "even after editing", "Disclose unresolved failures"} {
 					if !strings.Contains(prompt, rule) {
 						t.Fatalf("missing reporting or project rule %q", rule)
 					}
 				}
 			}
-			if found != worker || strings.Contains(prompt, "report_answer") != worker {
+			if foundAnswer != worker || foundReport != worker || strings.Contains(prompt, "report_answer") != worker {
 				t.Fatalf("wrong prompt or tools for %s", tc.name)
 			}
 		})
