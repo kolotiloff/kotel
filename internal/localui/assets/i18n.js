@@ -122,6 +122,7 @@ window.kotelSettingsReady=(async()=>{
   'Цитата':'Quoted',
   'Координаторы':'Coordinators',
   'Воркеры':'Workers',
+  'Воркер':'Worker',
   'Выберите участника':'Select a participant',
   'Нет подходящих участников':'No matching participants',
   'Видят все, отвечает адресат':'Everyone sees this. Only the recipient replies.',

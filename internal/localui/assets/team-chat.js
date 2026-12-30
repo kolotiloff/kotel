@@ -1212,17 +1212,19 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         hideSuggestions();
         insertRecipient(id,0,0);
       },'am-team-row am-team-person am-team-recipient'):el('div',undefined,'am-team-row am-team-person');
-      const name=sender(id,r),info=el('span',undefined,'am-team-person-info'),heading=el('span',undefined,'am-team-person-heading');
+      const fullName=sender(id,r),worker=id.startsWith('w:');
+      const name=worker?fullName.replace(/^(?:Воркер|Worker) /u,''):fullName;
+      const role=worker?tr('Воркер'):!id.includes(':')&&name!==tr('Администратор')?tr('Администратор'):'';
+      const info=el('span',undefined,'am-team-person-info'),heading=el('span',undefined,'am-team-person-heading');
       const label=el('span',name,'am-team-person-name');
-      label.title=name;
+      label.title=fullName;
       if(r.changedAt?.[id]){
         const when=new Date(r.changedAt[id]*1000).toLocaleString(document.documentElement.lang||undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
         label.title+='\n'+tr('Смена координатора {time}').replace('{time}',when);
       }
       heading.append(label);
+      if(role)heading.append(el('span',role,'am-team-person-role'));
       if(id===view.self)heading.append(el('span',tr('Вы'),'am-team-self'));
-      const role=!id.includes(':')&&name!==tr('Администратор')?tr('Администратор'):'';
-      if(role)heading.append(el('span',role,'am-small am-muted am-team-person-role'));
       const presence=r.presence?.[id]||(id===view.self?{online:true}:r.offline?.includes(id)?{online:false}:undefined);
       info.append(heading,el('span',presenceLabel(presence),'am-small am-muted am-team-presence'));
       row.append(avatar(id,name),info);

@@ -172,7 +172,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         ['team-coordinators','team-coordinators',['Алексей Колотилов','Анна','Координатор FPVKD','Координатор Радио']],
         ['fpv','project-admins',['Алексей Колотилов']],
         ['c:fpv','project-coordinators',['Алексей Колотилов','Координатор']],
-        ['w:fpv','project-workers',['Алексей Колотилов','Координатор','Воркер Codex #a12b34','Воркер Codex #b23c45']],
+        ['w:fpv','project-workers',['Алексей Колотилов','Координатор','Codex #a12b34','Codex #b23c45']],
       ];
       for(const [id,file,names] of views){
         await list.locator(`[data-room="${id}"]`).click();
@@ -561,6 +561,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const adminRow=roster.locator('.am-team-person').filter({hasText:'Алексей Колотилов'});
     assert.equal(await adminRow.locator('.am-team-person-heading .am-team-person-role').innerText(),'Администратор');
     assert.equal(await adminRow.locator('.am-team-person-info > .am-team-presence').innerText(),'В сети');
+    assert.deepEqual(await adminRow.locator('.am-team-person-heading > span').allTextContents(),['Алексей Колотилов','Администратор','Вы']);
     if(process.env.CHAT_CAPTURE)await chat.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-names.png')});
     const checkRows=async()=>{
       const rows=await roster.locator('.am-team-person').evaluateAll(nodes=>nodes.map(row=>{
@@ -1269,7 +1270,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(sent.at(-1).room,'w:work');
             assert.equal(sent.at(-1).mention,'w:editor');
             await chat.locator('#team-chat-members').click();
-            await chat.getByRole('button',{name:/Воркер Codex #a12b34/}).click();
+            await chat.getByRole('button',{name:/Codex #a12b34.*Воркер/}).click();
             assert.equal(await input.inputValue(),'@Воркер Codex #a12b34 ');
             assert.equal(await input.evaluate(node=>document.activeElement===node),true);
             await input.pressSequentially('Проверьте импортер.');

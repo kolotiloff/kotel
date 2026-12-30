@@ -3198,7 +3198,7 @@ Keep only the participant total in the chat header. Report known presence and la
 
 ## D-725 · 2026-12-30 · Chat display names and the task menu (T-603)
 
-Store the administrator display name separately from the network title. Keep it with the authenticated chat profile and allow the network to choose it before first enrollment. Save the settings row on blur or Enter. Display Coordinator in a project and add the project name in Team Coordinators. Show presence under the participant name and the administrator role on the right when a name is configured. Put administrator session setup in the program’s Chat settings. Resolve the running task’s exact worker address in its authorized project roster and open a directed draft in Workers.
+Store the administrator display name separately from the network title. Keep it with the authenticated chat profile and allow the network to choose it before first enrollment. Save the settings row on blur or Enter. Display Coordinator in a project and add the project name in Team Coordinators. Show presence under the participant name and administrator and worker role badges next to their names. Put administrator session setup in the program’s Chat settings. Resolve the running task’s exact worker address in its authorized project roster and open a directed draft in Workers.
 
 
 ## D-726 · 2026-12-30 · Shared chat attachments and worker inbox hints (T-603)
