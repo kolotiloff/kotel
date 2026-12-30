@@ -1,6 +1,6 @@
 # Work log
 
-**T-602.** Routed all storage measurement statuses through the translation dictionary and synchronized the update-watch browser fixture with the matching network response. The focused translation test and both browser engines passed locally.
+**T-602.** Routed all storage measurement statuses through the translation dictionary and synchronized the update-watch browser fixture with the matching network response. The shared-chat fixture now verifies the rendered connection-loss tooltip. The focused translation test and both browser engines passed locally.
 
 **T-602.** Added a network-wide measurement request, a wake for each computer, and per-device status in Storage. Reading the status of an existing round does not initiate another measurement. A manual scan does not run cleanup.
 
