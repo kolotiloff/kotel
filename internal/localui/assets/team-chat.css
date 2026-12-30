@@ -99,11 +99,11 @@
 #am-concept .am-team-person > div,#am-concept .am-team-person-info{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:var(--am-gap-line);flex:1;min-inline-size:0}
 #am-concept .am-team-person-heading{display:flex;align-items:center;gap:var(--am-gap-control);min-inline-size:0}
 #am-concept .am-team-person-name,#am-concept .am-team-task-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#am-concept .am-team-presence{overflow-wrap:anywhere}
 #am-concept button.am-team-recipient{
-  inline-size:100%;padding:0;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer;border-radius:var(--am-radius-s)
+  --am-button-hover:transparent;--am-button-pressed:transparent;
+  inline-size:100%;padding:0;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer
 }
-#am-concept button.am-team-recipient:is(:hover,:focus-visible){background:var(--am-menu-hover)}
+#am-concept button.am-team-recipient:focus-visible .am-team-person-name{color:var(--am-check)}
 #am-concept .am-team-person > button,#am-concept .am-team-person .am-small{flex:none}
 #am-concept .am-team-session > div{display:grid;align-content:center;gap:0;line-height:1.1}
 #am-concept .am-team-session .am-small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -114,7 +114,7 @@
 #am-concept .am-team-self{font-weight:600;background:color-mix(in srgb,var(--am-check) 15%,var(--am-panel));color:var(--am-check)}
 #am-concept .am-team-person-role{background:var(--am-soft);color:var(--am-muted)}
 #am-concept .am-team-roster .am-team-avatar{
-  flex:none;display:grid;place-items:center;align-self:start;width:var(--am-control-compact);height:var(--am-control-compact);
+  flex:none;display:grid;place-items:center;width:var(--am-control-compact);height:var(--am-control-compact);
   border-radius:50%;font-weight:500;font-size:var(--am-text-s);background:color-mix(in srgb,var(--am-good) 14%,var(--am-panel));color:var(--am-good)
 }
 #am-concept .am-team-roster .am-team-avatar.mine{

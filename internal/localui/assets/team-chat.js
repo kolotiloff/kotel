@@ -1090,9 +1090,9 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
     const provider=label.replace(/ на .*| \(«.*»\)$/u,'');
     const model=info.model?modelName(info.model):'';
     const agent=model.toLowerCase().startsWith(provider.toLowerCase())?model:[provider,model].filter(Boolean).join(' ');
-    return (includeRole?tr('Воркер')+' ':'')+[agent,info.computer].filter(Boolean).join(', ');
+    return [info.computer,agent].filter(Boolean).join(', ');
   }
-  const workerSignature=r=>r?.workerRoom?r.people.map(id=>[r.presence?.[id]?.computer,r.presence?.[id]?.model]):null;
+  const agentSignature=r=>r?.people?.map(id=>[r.presence?.[id]?.computer,r.presence?.[id]?.model]);
   function sender(id,r,fallback){
     const entry=view.people?.find(p=>p.id===id);
     if(id.startsWith('c:')){
@@ -1208,22 +1208,9 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       devices.append(row);
     }
   }
-  let rosterPresence='';
-  const presenceSignature=r=>JSON.stringify(Object.entries(r?.presence||{}).map(([id,p])=>[id,p.online,p.online?0:p.seenAt,p.computer,p.model]));
-  function presenceLabel(p){
-    if(p?.online)return tr('В сети');
-    if(!p?.seenAt)return tr('Не в сети');
-    const seen=new Date(p.seenAt*1000),today=new Date();
-    const locale=document.documentElement.lang||undefined;
-    const time=seen.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
-    if(seen.toDateString()===today.toDateString())return tr('Был в {time}').replace('{time}',time);
-    const date=seen.toLocaleDateString(locale,{day:'numeric',month:'long',year:seen.getFullYear()===today.getFullYear()?undefined:'numeric'});
-    return tr('Был {date} в {time}').replace('{date}',date).replace('{time}',time);
-  }
   function renderRoster(){
     const r=current();
     if(!r){showMembers(false,false);roster.replaceChildren();return;}
-    rosterPresence=presenceSignature(r);
     roster.replaceChildren(hint(roomLabel(r)));
     for(const id of r.people){
       const canAddress=r.workerRoom&&id!==view.self;
@@ -1233,12 +1220,15 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
         hideSuggestions();
         insertRecipient(id,0,0);
       },'am-team-row am-team-person am-team-recipient'):el('div',undefined,'am-team-row am-team-person');
-      const fullName=sender(id,r),worker=id.startsWith('w:');
-      const presence=r.presence?.[id]||(id===view.self?{online:true}:r.offline?.includes(id)?{online:false}:undefined);
-      const computer=presence?.computer,task=worker&&view.workerTitles?.[id];
-      const name=worker?workerName(id,r,'',false):
-        id.startsWith('c:')&&computer?fullName+', '+computer:fullName;
-      const role=worker?tr('Воркер'):!id.includes(':')&&name!==tr('Администратор')?tr('Администратор'):'';
+      const worker=id.startsWith('w:'),computer=r.presence?.[id]?.computer;
+      const task=worker&&view.workerTitles?.[id];
+      let name=worker?workerName(id,r,'',false):sender(id,r),role='';
+      if(worker)role=tr('Воркер');
+      else if(id.startsWith('c:')&&computer){
+        const project=r.id===teamBoard?view.people.find(p=>p.id===id)?.project:'';
+        name=project?computer+', '+project:computer;
+        role=tr('Координатор');
+      }else if(!id.includes(':')&&name!==tr('Администратор'))role=tr('Администратор');
       const info=el('span',undefined,'am-team-person-info'),heading=el('span',undefined,'am-team-person-heading');
       const label=el('span',name,'am-team-person-name');
       if(!task)label.title=name;
@@ -1249,7 +1239,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       heading.append(label);
       if(role)heading.append(el('span',role,'am-team-person-role'));
       if(id===view.self)heading.append(el('span',tr('Вы'),'am-team-self'));
-      info.append(heading,el('span',presenceLabel(presence),'am-small am-muted am-team-presence'));
+      info.append(heading);
       if(task){
         info.append(el('span',task,'am-team-task-title'));
         row.dataset.tooltip=task;
@@ -1267,7 +1257,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
         label.title=session.name;
         const details=tr('Сессия администратора')+', '+session.client;
         const detail=el('span',details,'am-small am-muted');detail.title=details;
-        info.append(label,detail,el('span',presenceLabel(session),'am-small am-muted am-team-presence'));
+        info.append(label,detail);
         const openThread=button(tr('Переписка'),()=>choose(session.id));
         openThread.setAttribute('aria-label',tr('Переписка')+' '+session.name);
         row.append(avatar(session.id,session.name),info);
@@ -1308,7 +1298,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
     if(configRoom!==mcpCard.dataset.room){mcpStatus.textContent='';mcpCard.dataset.room=configRoom;}
     mcpCard.hidden=!configRoom;
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,agentSignature(current()),view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
@@ -1335,7 +1325,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
       renderLinks();
       if(preview)suggest(options[active]);
       updateSend();
-    }else if(!roster.hidden&&rosterPresence!==presenceSignature(current()))renderRoster();
+    }
     if(view.state!=='active')return;
     const listKey=JSON.stringify([room,view.team,view.projects,view.rooms.map(r=>[r.id,r.name,r.invited,r.unread,r.bound,r.people?.length])]);
     if(listSignature!==listKey){
@@ -1523,7 +1513,7 @@ window.initTeamChat=function({modelName,taskSidebarPreview,narrowSidebar,openTas
   }
   function paint(items=posts){
     const out=(newer?[]:view.outbox||[]).filter(x=>!items.some(p=>p.op===x.request.op&&p.author===view.self));
-    const key=JSON.stringify([current()?.people,workerSignature(current()),view.people,view.workerTitles,items[0]?.seq,items.at(-1)?.seq,out,more,newer,firstUnread,items.map(p=>p.readBy||0),new Date().toDateString()]);
+    const key=JSON.stringify([current()?.people,agentSignature(current()),view.people,view.workerTitles,items[0]?.seq,items.at(-1)?.seq,out,more,newer,firstUnread,items.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=items===posts?key:'';
     watch.disconnect();feed.replaceChildren();

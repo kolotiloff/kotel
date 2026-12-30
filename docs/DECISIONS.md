@@ -3214,3 +3214,7 @@ Large MCP images can turn into references to a CLI cache outside the project. Pr
 ## D-728 · 2026-12-30 · Project-scoped participant details (T-603)
 
 Use the coordinator binding's computer for each project, including its entry in Team Coordinators. Refresh a computer rename with the existing verifier to preserve the cursor and avoid a takeover message. Active workers supply the computer and model as display fields. Resolve titles for the visible workers room against the matching local route and original or mirrored tasks in a single scan. Preserve opaque addressing across model and name changes.
+
+## D-729 · 2026-12-30 · Compact chat participants (T-603)
+
+Keep activity tracking for delivery and membership. Omit presence captions in the participant list. Show the computer first, followed by the worker model or the coordinator project in the team room. Put the task on its own line. Keep the participant row transparent on hover and press, with the full title in the existing tooltip and a keyboard focus cue on the name.

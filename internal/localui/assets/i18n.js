@@ -1747,8 +1747,6 @@ window.kotelSettingsReady=(async()=>{
   'Компьютер не ответил об обновлении':'The computer did not answer the update request',
   'Компьютер не в сети.':'This computer is offline.',
   'Не в сети':'Offline',
-  'Был в {time}':'Last seen at {time}',
-  'Был {date} в {time}':'Last seen {date} at {time}',
   'Пропущено: состояние изменилось':'Skipped: status changed',
   'Отправка запроса…':'Sending request…',
   'Запрос отправлен':'Request sent',
