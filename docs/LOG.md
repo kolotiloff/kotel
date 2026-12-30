@@ -1,5 +1,7 @@
 # Work log
 
+**T-600.** Reproduced 391 px of unused space in a 638 px transcript when following a notification in 1.0.60. WebKit and Chromium now load past a folded older page, stop once the viewport is full and keep the latest outcome visible after its images load.
+
 **T-585.** The [whole-task comparison](reports/2026-12-29-t585-combined-task.md) covered all four changes and both the coordinator and workers. Fresh input fell by 9.4% with one worker and 19.6% with six. Both builds delivered all fourteen expected reports across the two workloads.
 
 **T-585.** The [paired worker startup check](reports/2026-12-29-t585-worker-prompt.md) measured 887 → 718 reference tokens in the built-in worker instructions. Both builds delivered all seven distinct file markers to the coordinator.

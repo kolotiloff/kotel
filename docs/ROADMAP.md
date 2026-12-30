@@ -1,5 +1,7 @@
 # Kotel roadmap
 
+- [x] **T-600** Display available task history when opening its outcome from a notification. Checked on short and long archives.
+
 - [x] **T-599** Preserve task sidebar scroll and tooltip position through refreshes and task selection. Checked in WebKit and Chromium.
 
 - [x] **T-598** Show the current task count next to each project name in the sidebar. Verified project and computer groupings.

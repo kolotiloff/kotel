@@ -783,7 +783,7 @@ window.kotelWindowReady=(async () => {
   // the next render (a new task opened, or the owner just wrote).
   let feedShown='',feedPinned=true,feedCount=0,feedNeedsPosition=false,feedInitialTop=null;
   const recentTaskFeeds=new Map();
-  let noticeEndTask=null;
+  let openingTaskNotice=null;
   let sharedChat=null;
   let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false;
   const replies=paneHost?.messengerReplies||window.createReplyState();
@@ -5723,11 +5723,19 @@ window.kotelWindowReady=(async () => {
     if(task){
       renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);
       restoreRecalledNotes();
-      if(noticeEndTask===task.id && !feed.provisional && feedShown===task.id && chatHasLayout()){
-        noticeEndTask=null;
-        clearHistoryAnchorRoom();
-        feedInitialTop=null;
-        layoutChatFooter(true);
+      if(openingTaskNotice?.id===task.id&&!feed.provisional&&feedShown===task.id&&chatHasLayout()){
+        const notice=openingTaskNotice;
+        if(!notice.positioned||notice.confirmed){
+          // Show the cached outcome immediately, then position the verified transcript.
+          notice.positioned=true;
+          clearHistoryAnchorRoom();
+          feedInitialTop=null;
+          layoutChatFooter(true);
+        }
+        if(notice.confirmed){
+          openingTaskNotice=null;
+          if(feed.history_before&&thread.scrollHeight<=thread.clientHeight)void loadOlderLocalFeed('notice');
+        }
       }
       return;
     }
@@ -9502,7 +9510,7 @@ window.kotelWindowReady=(async () => {
     $('connection').textContent=online?tr('Клиент доступен'):tr('Клиент недоступен');
   }
   let feedRequest=0,feedInFlight=null,localHistory=null,chatOpenFailure=null,openingChat=null;
-  async function loadOlderLocalFeed(){
+  async function loadOlderLocalFeed(mode){
     let previous=feed;
     if(!previous?.history_before||localHistory?.matches(previous))return;
     const matches=current=>current?.task.id===previous.task.id&&
@@ -9525,10 +9533,14 @@ window.kotelWindowReady=(async () => {
         }
         const top=taskThread.scrollTop;
         feed={...page,items:[...page.items,...feed.items]};
-        renderThread(true);
-        // Plans, filtered events and work folded into an existing disclosure
-        // can fill a page without giving the reader anything to scroll into.
-        if(taskThread.scrollTop>top||top>historyLead)return;
+        // A notification opens at the outcome. Keep that end pinned while
+        // filling the viewport, unless the reader has already scrolled away.
+        const fill=mode==='notice'&&nearBottom(taskThread);
+        renderThread(!fill);
+        if(mode==='notice'){
+          // Folded commands can span many pages without adding visible rows.
+          if(!fill||taskThread.scrollHeight>taskThread.clientHeight||boundaries.size>=4)return;
+        }else if(taskThread.scrollTop>top||top>historyLead)return;
         previous=feed;
       }
     }catch(error){
@@ -9558,7 +9570,7 @@ window.kotelWindowReady=(async () => {
       q.set('history','1');
       if(previous?.history_version)q.set('version',previous.history_version);
     }else if(view?.change_watch)q.set('cursor',previous?.cursor||'');
-    const read={request,project:name,id};
+    const read={request,project:name,id,notice:openingTaskNotice};
     feedInFlight=read;
     startWindowWatch();
     if(shown&&feed!==shown){feed=shown;renderThread();}
@@ -9585,6 +9597,8 @@ window.kotelWindowReady=(async () => {
         }
         f.items=f.items.length?previous.items.concat(f.items):previous.items;
       }
+      // A cached transcript may predate the notification that opened it.
+      if(read.notice?.id===id&&read.notice===openingTaskNotice)read.notice.confirmed=true;
       chatOpenFailure=null;feed=f;renderThread();
       return true;
     }
@@ -9768,9 +9782,11 @@ window.kotelWindowReady=(async () => {
       if(!selectedTask&&!selectedShared&&tab==='tasks'&&view?.project)openTopTask(true);
       if(!document.hidden&&visibleFeedTask()){
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
-        const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
+        const noticePending=openingTaskNotice?.id===selectedTask&&!openingTaskNotice.confirmed;
+        const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask&&
+          (!noticePending||feedInFlight.notice===openingTaskNotice);
         const rejected=chatOpenFailure?.rejected&&chatOpenFailure.scope===windowWatchScope();
-        if(!reading&&!rejected&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
+        if(!reading&&!rejected&&(noticePending||feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
       }
       if(!paneLocation&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
@@ -12192,7 +12208,7 @@ window.kotelWindowReady=(async () => {
   }
   function selectProject(name,task='',computer,shared=null,title='',initialFeed=null){
     saveFeedPosition();
-    if(noticeEndTask!==task)noticeEndTask=null;
+    if(openingTaskNotice?.id!==task)openingTaskNotice=null;
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
     if(!shared&&!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
@@ -13199,7 +13215,7 @@ window.kotelWindowReady=(async () => {
         pane.chat.contentWindow?.messengerRevealTaskOutcome?.();
       }
     }else{
-      noticeEndTask=id;
+      openingTaskNotice={id};
       selectProject(name,id,undefined,null,title);
     }
   }
@@ -14067,9 +14083,9 @@ window.kotelWindowReady=(async () => {
   if(paneLocation){
     renderThread();
     window.messengerRevealTaskOutcome=()=>{
-      noticeEndTask=selectedTask;
+      openingTaskNotice={id:selectedTask};
       if(window.frameElement)delete window.frameElement.dataset.openNotice;
-      renderThread();
+      renderThread();refresh();
     };
     window.messengerPositionNewFeed=()=>{
       if(sharedChat?.followEnd&&sharedChatCurrent(sharedChat))positionSharedEnd(sharedChat);

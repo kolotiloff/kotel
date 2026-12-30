@@ -1,5 +1,7 @@
 # Tasks
 
+**T-600 · Completed on the development branch.** Fill unused space in an incomplete archive when the owner opens a task notification. Keep the current outcome in view.
+
 **T-599 · Completed on the development branch.** Keep the left task list and its hovered task stable during selection, project switches and background updates.
 
 **T-598 · Completed on the development branch.** Keep the current task count beside each project in the task sidebar, including expanded groups.

@@ -3147,3 +3147,7 @@ Track delivery of full waiting guidance per coordinator connection and delivery 
 ## D-714 · 2026-12-29 · Built-in worker startup and tool guidance (T-585)
 
 Use the built-in worker’s advertised tool definitions for reporting fields, attachment limits, chat addressing and read receipts. Keep cross-tool decisions in its startup instructions, including how to finish or pause, how to disclose an unresolved failure and when coordination merits a message. Other worker routes keep their own launch guidance.
+
+## D-715 · 2026-12-29 · Task history after opening a notification (T-600)
+
+Refresh the selected outcome and fill unused transcript space from preceding archive pages. Stop once the viewport is full, the cursor runs out or four pages were requested. The reader can scroll up for more.

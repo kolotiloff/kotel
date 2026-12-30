@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-600 · Opening task notifications.** Verified that a short archive page is filled from earlier history and the current report stays above the composer. The check covers WebKit and Chromium, including delayed pictures and repeated clicks.
+
 **T-599 · Sidebar position.** Task selection and background updates preserve the reader’s place and hovered task. Verified with 108 tasks in WebKit and Chromium, including a delayed switch between projects.
 
 **T-598 · Sidebar project counts.** Every project heading shows the number of tasks listed under it, including when folded. Verified regrouping and archive updates in an isolated browser preview.
