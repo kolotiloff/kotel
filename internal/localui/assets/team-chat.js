@@ -552,11 +552,14 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
   // One stable coordinator address per draft. Names are display labels only.
   let mention='',reply=null,options=[],active=0,match=null;
   const links=el('div',undefined,'am-team-links');
-  const menu=el('div',undefined,'am-select-menu am-team-mentions');
+  const address=el('div',undefined,'am-team-address');
+  const menu=el('div',undefined,'am-team-mentions');
   menu.id='team-chat-mentions';menu.setAttribute('role','listbox');
   menu.setAttribute('aria-label',tr('Выберите координатора'));
-  menu.hidden=links.hidden=true;
-  composer.prepend(links,menu);
+  menu.hidden=links.hidden=address.hidden=true;
+  composer.prepend(links);
+  entry.prepend(address);
+  field.append(menu);
   input.setAttribute('aria-controls',menu.id);
   input.setAttribute('aria-autocomplete','list');
   function mentionToken(){
@@ -570,15 +573,16 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     input.removeAttribute('aria-activedescendant');
     input.setAttribute('aria-expanded','false');
   }
-  function highlight(index){
+  function highlight(index,scroll=true){
     if(!options.length)return;
     active=(index+options.length)%options.length;
     Array.from(menu.children).forEach((item,i)=>item.setAttribute('aria-selected',String(i===active)));
     const item=menu.children[active];
     input.setAttribute('aria-activedescendant',item.id);
-    item.scrollIntoView({block:'nearest'});
+    if(scroll)item.scrollIntoView({block:'nearest'});
   }
-  function suggest(){
+  function suggest(previous){
+    const bottom=atBottom();
     hideSuggestions();
     match=mentionToken();
     const workers=current()?.workerRoom;
@@ -592,10 +596,14 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       if(current().offline?.includes(id))item.append(el('span',tr('Не в сети'),'am-small am-muted'));
       item.id=menu.id+'-'+i;item.setAttribute('role','option');item.tabIndex=-1;
       item.onmousedown=e=>e.preventDefault();
+      item.onpointermove=e=>{
+        if(e.pointerType==='mouse'&&active!==i)highlight(i,false);
+      };
       return item;
     }));
     if(!options.length)menu.append(hint(workers?tr('Нет подходящих участников'):tr('Нет подходящих координаторов')));
-    menu.hidden=false;input.setAttribute('aria-expanded','true');highlight(0);
+    menu.hidden=false;input.setAttribute('aria-expanded','true');highlight(Math.max(0,options.indexOf(previous)));
+    if(bottom)feed.scrollTop=feed.scrollHeight;
   }
   function pickRecipient(id){
     if(!match||!current()?.people.includes(id))return;
@@ -619,7 +627,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     e.preventDefault();e.stopPropagation();return true;
   }
   input.addEventListener('blur',hideSuggestions);
-  input.addEventListener('click',suggest);
+  input.addEventListener('click',()=>suggest());
   input.addEventListener('keyup',e=>{
     if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))suggest();
   });
@@ -641,16 +649,17 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
     return quote;
   }
   function renderLinks(){
-    links.hidden=!mention&&!reply;links.replaceChildren();
-    function row(content,label,remove){
+    links.hidden=!reply;links.replaceChildren();
+    address.hidden=!mention;address.replaceChildren();
+    function row(container,content,label,remove){
       const line=el('div',undefined,'am-team-row');
       line.append(content,iconButton(label,['M6 6l12 12M18 6 6 18'],false,()=>{
         if(busy)return;
         remove();changeLinks();
       }));
-      links.append(line);
+      container.append(line);
     }
-    if(reply)row(quoteButton(reply,reply.seq),tr('Отменить ответ'),()=>{
+    if(reply)row(links,quoteButton(reply,reply.seq),tr('Отменить ответ'),()=>{
       if(reply.author===mention)mention='';
       reply=null;
     });
@@ -658,7 +667,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       const valid=current()?.people.includes(mention);
       const tag=el('strong',valid?'@'+recipient(mention):disconnected(),'am-team-tag');
       tag.title=current()?.workerRoom?tr('Видят все, отвечает адресат'):tr('Видят все, отвечает выбранный координатор');
-      row(tag,tr('Убрать адресата'),()=>{mention='';});
+      row(address,tag,tr('Убрать адресата'),()=>{mention='';});
     }
   }
   function postLinks(article,p){
@@ -1104,7 +1113,7 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
         syncDictation(input);
       }
       renderLinks();
-      if(!menu.hidden)suggest();
+      if(!menu.hidden)suggest(options[active]);
       updateSend();
     }
     if(view.state!=='active')return;

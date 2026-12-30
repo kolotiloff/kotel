@@ -2,7 +2,7 @@
 
 Show storage, file sizes and download volumes in decimal megabytes with the uppercase Latin suffix MB in both languages. Use the interface locale for numbers, including a nonzero fraction for files smaller than one megabyte.
 
-Use pointer for task rows and tabs that open on click. Sort handles and movable surfaces use grab, active dragging uses grabbing, and dividers and window edges retain their directional resize cursor throughout the gesture.
+Use pointer for task rows and tabs that open on click. Sort handles and movable surfaces use grab, active dragging uses grabbing, and dividers and window edges retain their directional resize cursor throughout the gesture. Keep the main panel dividers visually steady on pointer hover and resize. Use a short focus indicator for keyboard resizing.
 
 The window's stylesheet is `internal/localui/assets/app.css`. Its tokens are defined once at the top of `#am-concept`. New rules use the tokens, not raw sizes. The frozen `design/v1` concept is separate and is not edited.
 

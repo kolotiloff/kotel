@@ -572,6 +572,24 @@ const iconSize = icon => icon.evaluate(node => {
         assert.deepEqual(layout.sizes,Array.from({length:layout.sizes.length},()=>[14,14]));
       };
       const splitter=page.getByRole('separator',{name:'Ширина левой панели'});
+      const splitterAppearance=()=>splitter.evaluate(handle=>{
+        const style=getComputedStyle(handle),focus=getComputedStyle(handle,'::after');
+        return {shadow:style.boxShadow,outline:style.outlineStyle,cursor:style.cursor,focus:focus.content!=='none'};
+      });
+      const plainSplitter={shadow:'none',outline:'none',cursor:'col-resize',focus:false};
+      await splitter.hover();
+      assert.deepEqual(await splitterAppearance(),plainSplitter);
+      const splitterWidth=Number(await splitter.getAttribute('aria-valuenow'));
+      const splitterBox=await splitter.boundingBox();
+      await page.mouse.down();
+      try{
+        await page.mouse.move(splitterBox.x+splitterBox.width/2+24,splitterBox.y+splitterBox.height/2,{steps:4});
+        assert(Number(await splitter.getAttribute('aria-valuenow'))>splitterWidth);
+        assert.deepEqual(await splitterAppearance(),plainSplitter);
+      }finally{await page.mouse.up();}
+      assert.deepEqual(await splitterAppearance(),plainSplitter);
+      await splitter.press('Home');
+      assert.deepEqual(await splitterAppearance(),{...plainSplitter,focus:true});
       const wide=localCard.locator('.am-machine-roles[data-form=full] > [data-form=full]');
       await splitter.press('Shift+ArrowRight');
       await splitter.press('Shift+ArrowRight');

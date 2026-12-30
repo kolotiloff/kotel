@@ -40,7 +40,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**T-603 · Team coordinator chat.** Team Administrators retains the former general room. Team Coordinators supports messages across projects and networks enrolled in the same team. The coordinator skill and MCP guidance explain addressing and unread handling. Message bubbles show the author, an explicit recipient and the quote as distinct elements. Hovering over or focusing a worker author reveals the full title of its task when it is available locally. See [the chat guide](TEAM_CHAT.md#team-coordinator-conversation). Await review and a release.
+**T-603 · Team coordinator chat.** Team Administrators retains the former general room. Team Coordinators supports messages across projects and networks enrolled in the same team. The coordinator skill and MCP guidance explain addressing and unread handling. Message bubbles show the author, an explicit recipient and the quote as distinct elements. Hovering over or focusing a worker author reveals the full title of its task when it is available locally. Typing @ opens spaced recipient choices inside the composer, and the chosen address stays there while editing. Main panel dividers keep their neutral appearance during pointer resizing. See [the chat guide](TEAM_CHAT.md#team-coordinator-conversation). Await review and a release.
 
 **T-585** · 1.0.60 is public. The [chat follow-up](https://github.com/kolotiloff/kotel/pull/478) passed its hosted checks at ccd5a462. The [one- and six-worker baseline](reports/T-585-token-baseline.md) identified repeated worker acknowledgements and unchanged rosters. The compact responses are included in T-597. Matched provider trials await an isolated test login.
 

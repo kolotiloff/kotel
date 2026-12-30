@@ -170,14 +170,20 @@
 #am-concept .am-team-feed .am-pictures:has(> :nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}
 #am-concept .am-team-feed .am-pictures button:has(.am-picture){width:100%;height:auto;padding:0;cursor:zoom-in}
 #am-concept .am-team-feed .am-picture{display:block;width:100%;max-width:100%;height:calc(4 * var(--am-control))}
-#am-concept .am-team-composer{position:relative}
+#am-concept .am-team-composer .am-compose-field:has(> .am-team-mentions:not([hidden])){flex-wrap:wrap}
 #am-concept .am-team-mentions{
-  position:absolute;inset:auto 0 calc(100% + var(--am-gap-control));z-index:2;
-  max-height:min(30vh,calc(6 * var(--am-control)));overflow:auto
+  display:flex;flex:0 0 100%;flex-direction:column;gap:var(--am-space-1);
+  max-block-size:min(24vh,calc(4 * var(--am-control)));overflow:auto;overscroll-behavior:contain;
+  padding-block-start:var(--am-space-1);border-block-start:1px solid var(--am-line)
 }
-#am-concept .am-team-mentions button{inline-size:100%;text-align:start;white-space:normal;overflow-wrap:anywhere}
-#am-concept .am-team-mentions [aria-selected=true]{background:var(--am-menu-hover)}
-#am-concept .am-team-links{display:grid;gap:var(--am-gap-control);margin-block-end:var(--am-gap-control)}
+#am-concept .am-team-mentions > button.am-select-option{
+  flex:none;inline-size:100%;border:0;background:transparent;color:inherit;
+  text-align:start;white-space:normal;overflow-wrap:anywhere
+}
+#am-concept .am-team-mentions > button[aria-selected=true]{background:var(--am-menu-hover)}
+#am-concept .am-team-address .am-team-row{justify-content:flex-start;inline-size:fit-content;max-inline-size:100%}
+#am-concept .am-team-address .am-team-tag{min-inline-size:0;white-space:normal;overflow-wrap:anywhere}
+#am-concept .am-team-links{margin-block-end:var(--am-gap-control)}
 #am-concept .am-team-links .am-team-row>:first-child{min-width:0;flex:1}
 #am-concept .am-team-chat .am-team-quote{
   display:grid;max-width:100%;width:100%;height:auto;min-width:0;gap:var(--am-gap-line);text-align:start;

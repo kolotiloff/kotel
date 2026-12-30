@@ -3179,3 +3179,11 @@ Keep the existing team conversation as Administrators and add a single team Coor
 ## D-720 · 2026-12-30 · Worker task titles in chat (T-603)
 
 Show the full task title when the worker author in a message is hovered or focused. Resolve it on demand through the same project-scoped lookup used to open the task, including local mirrors. Keep task titles in the local window instead of adding them to chat history or the participant roster.
+
+## D-721 · 2026-12-30 · Recipient completion in the chat composer (T-603)
+
+Show @ suggestions inside the message field, after the draft text, with the compact spacing between options and one active highlight for mouse and keyboard. Keep the chosen address in the composer as a removable tag. Require an explicit selection to address a post.
+
+## D-722 · 2026-12-30 · Quiet panel resizing (T-603)
+
+Keep the main panel dividers steady during hover and pointer resizing. Use the resize cursor for pointer interaction and a short focus marker for keyboard resizing.

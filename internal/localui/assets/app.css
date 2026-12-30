@@ -1388,11 +1388,13 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 
 /* Mac app: the window frame belongs to macOS. */
 /* Drag handles on the sidebar's right edge and the task list's left edge (T-063) */
-#am-concept .am-splitter { position:absolute; top:0; bottom:0; z-index:2; width:var(--am-space-2); cursor:col-resize; touch-action:none; }
+#am-concept .am-splitter { position:absolute; top:0; bottom:0; z-index:2; width:var(--am-space-2); cursor:col-resize; touch-action:none; outline:none; }
 #am-concept .am-sidebar > .am-splitter { right:0; }
 #am-concept .am-queue-panel > .am-splitter { left:0; }
-#am-concept .am-sidebar > .am-splitter:is(:hover,:focus-visible,.am-dragging) { box-shadow:inset -2px 0 var(--am-muted); outline:none; }
-#am-concept .am-queue-panel > .am-splitter:is(:hover,:focus-visible,.am-dragging) { box-shadow:inset 2px 0 var(--am-muted); outline:none; }
+body:not(.am-resizing) #am-concept .am-splitter:focus-visible::after {
+  content:""; position:absolute; inset:0; margin:auto; inline-size:var(--am-space-1); block-size:var(--am-control-compact);
+  border-radius:var(--am-radius-s); background:var(--am-check); pointer-events:none;
+}
 body.am-resizing { cursor:col-resize; user-select:none; }
 
 body.am-native { --am-window-inset:0px; }

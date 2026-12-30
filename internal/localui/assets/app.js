@@ -12272,7 +12272,7 @@ window.kotelWindowReady=(async () => {
       event.preventDefault();
       handle.setPointerCapture(event.pointerId);
       const startX=event.clientX,startW=pane.getBoundingClientRect().width;
-      handle.classList.add('am-dragging');document.body.classList.add('am-resizing');
+      document.body.classList.add('am-resizing');
       const move=e=>{
         if(e.pointerId===event.pointerId)apply(startW+side*(e.clientX-startX),false);
       };
@@ -12281,7 +12281,7 @@ window.kotelWindowReady=(async () => {
         handle.removeEventListener('pointermove',move);
         handle.removeEventListener('pointerup',end);
         handle.removeEventListener('lostpointercapture',end);
-        handle.classList.remove('am-dragging');document.body.classList.remove('am-resizing');
+        document.body.classList.remove('am-resizing');
         apply(e.type==='pointerup'?startW+side*(e.clientX-startX):pane.getBoundingClientRect().width,true);
       };
       handle.addEventListener('pointermove',move);

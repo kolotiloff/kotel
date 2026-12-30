@@ -1,6 +1,6 @@
 # Tasks
 
-**T-603 · Team coordinator chat.** Give the Team section Administrators and Coordinators. Allow active project coordinators to post, mention and reply across projects and enrolled team networks. Document the workflow and distinguish message authors, recipients and quotes in the window. Show the full task title when hovering over or focusing a worker author. Implementation is on `feat/t-603-team-coordinators-chat`.
+**T-603 · Team coordinator chat.** Give the Team section Administrators and Coordinators. Allow active project coordinators to post, mention and reply across projects and enrolled team networks. Document the workflow and distinguish message authors, recipients and quotes in the window. Show the full task title when hovering over or focusing a worker author. Keep @ completion and the chosen address inside the message field. Remove the bright pointer resize highlight on the main panel dividers. Implementation is on `feat/t-603-team-coordinators-chat`.
 
 **T-602 · Network storage measurements.** Request a new sample from each active network member on Refresh. Show individual progress, measurement errors, offline clients, timeouts and older versions while preserving the previous successful sample. Implemented in PR #482 and published in 1.0.61 (362). The hosted checks and signed upgrades on all five targets passed. The release workflow now defaults to the `macos-26` runner used for 1.0.61.
 
