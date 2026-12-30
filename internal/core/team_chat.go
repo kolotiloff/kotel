@@ -217,7 +217,7 @@ type WorkerTaskLink struct {
 	Title   string `json:"title"`
 }
 
-// Resolve on click only. A worker on another computer uses the mirror ID.
+// Resolve on demand. A worker on another computer uses the mirror ID.
 // Never match a short display suffix or trust a task ID supplied by chat.
 func (s *Store) WorkerTaskLink(ctx context.Context, q broker.ChatRequest) (WorkerTaskLink, error) {
 	if !broker.WorkerChatRoom(q.Room) || !broker.WorkerChatRoom(q.Target) || q.Scope == "" || q.Self == "" {

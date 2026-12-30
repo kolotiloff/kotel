@@ -1324,20 +1324,42 @@ window.initTeamChat=function({taskSidebarPreview,narrowSidebar,openTaskNotificat
       if(!mine){
         const name=sender(p.author,current(),p.name);
         if(current()?.workerRoom&&p.author.startsWith('w:')){
+          const id=room,owner=identity();
+          const active=()=>!drawer.hidden&&room===id&&view?.scope===owner.scope&&view?.self===owner.self&&article.isConnected;
+          const unavailable=tr('Задача недоступна на этом компьютере.');
+          let lookup;
+          const resolveTask=()=>lookup??=request({...owner,action:'worker_task',room:id,target:p.author}).then(task=>{
+            if(!task?.id||!task.project)throw Error();
+            return task;
+          }).finally(()=>{lookup=null;});
           const link=button(name,async()=>{
-            const id=room,owner=identity();
-            const active=()=>!drawer.hidden&&room===id&&view?.scope===owner.scope&&view?.self===owner.self&&article.isConnected;
             link.disabled=true;
             try{
-              const task=await request({...owner,action:'worker_task',room:id,target:p.author});
-              if(!active())return;
-              if(!task?.id||!task.project)throw Error();
-              close();openTaskNotification(task.project,task.id,task.title);
+              const task=await resolveTask();
+              if(active()){close();openTaskNotification(task.project,task.id,task.title);}
             }catch{
-              if(active())message(tr('Задача недоступна на этом компьютере.'));
+              if(active())message(unavailable);
             }finally{link.disabled=false;}
           },'am-meta-author am-worker-link');
-          link.title=tr('Открыть задачу');article.append(link);
+          link.dataset.tooltip=tr('Открыть задачу');
+          const describeTask=async()=>{
+            if(!active())return;
+            let description;
+            try{
+              const task=await resolveTask();
+              description=task.title||tr('Открыть задачу');
+            }catch{description=unavailable;}
+            if(!active())return;
+            link.dataset.tooltip=description;
+            link.setAttribute('aria-description',description);
+          };
+          link.addEventListener('pointerenter',event=>{
+            if(event.pointerType==='mouse')void describeTask();
+          });
+          link.addEventListener('focus',()=>{
+            if(link.matches(':focus-visible'))void describeTask();
+          });
+          article.append(link);
         }else article.append(el('div',name,'am-meta-author'));
       }
       article.tabIndex=0;

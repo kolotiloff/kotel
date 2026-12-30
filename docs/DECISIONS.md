@@ -3175,3 +3175,7 @@ Default to GitHub-hosted `macos-26` for the Mac checks, signing and signed insta
 ## D-719 · 2026-12-30 · Team coordinators across projects (T-603)
 
 Keep the existing team conversation as Administrators and add a single team Coordinators room. Admit current project coordinators through their authenticated bindings. Use a project-specific address and read cursor that follow coordinator changes and project mappings. Register team-only projects without opening a project discussion. Require a gateway that supports team coordinators before transferring their conversation or registrations.
+
+## D-720 · 2026-12-30 · Worker task titles in chat (T-603)
+
+Show the full task title when the worker author in a message is hovered or focused. Resolve it on demand through the same project-scoped lookup used to open the task, including local mirrors. Keep task titles in the local window instead of adding them to chat history or the participant roster.

@@ -1,6 +1,6 @@
 # Work log
 
-**T-603.** Added the team-wide Coordinators room alongside Administrators. Kept team registration independent of opening or joining a project discussion, with a stable address and cursor per project coordinator. Verified directed replies across independent networks in the same team. Updated coordinator guidance and labeled message recipients and quotes without assigning colors to roles.
+**T-603.** Added the team-wide Coordinators room alongside Administrators. Kept team registration independent of opening or joining a project discussion, with a stable address and cursor per project coordinator. Verified directed replies across independent networks in the same team. Updated coordinator guidance and labeled message recipients and quotes without assigning colors to roles. The worker author tooltip now shows the full title of the local task or mirror.
 
 **T-602.** Published Kotel 1.0.61 (362) after the [release run](https://github.com/kolotiloff/kotel/actions/runs/52632083790) signed the packages on `macos-26` and verified all five signed upgrades and the public channel. Made `macos-26` the default for subsequent releases, with `macos-15` still available in the dispatch form.
 
