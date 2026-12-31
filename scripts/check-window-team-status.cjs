@@ -21,7 +21,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
         return route.fulfill({contentType:'text/html; charset=utf-8',body:html.replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"')});
       }
       if(p==='/api/server'){
-        const json={host:{addresses:[],devices:[]},peers:[],member:{connected:true,reachable:true,broker_id:broker,device_id:'paired'}};
+        const json={host:{addresses:[],devices:[]},peers:[],network_error:'Сообщения сети не получены: connection reset by peer',member:{connected:true,reachable:true,error:'Сервер доступен, обновление списка компьютеров не подтверждено',broker_id:broker,device_id:'paired'}};
         if(query.has('team')){
           teamReads++;
           json.paired_team=broker==='first'?(interrupted?{problem:'EOF',interrupted:true}:status):{};
@@ -78,7 +78,8 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     assert.equal(await page.getByRole('textbox',{name:'Название сети',exact:true}).inputValue(),'Fixture');
     await page.click('#team-tab-local');
     await poll();
-    await page.waitForFunction(()=>document.querySelector('#team-link-status').textContent==='Проверяем…');
+    await page.waitForFunction(()=>document.querySelector('[data-team-open=leave]').disabled);
+    assert.equal(await page.textContent('#team-link-status'),'Подключено');
     pending=new Promise(resolve=>{release=resolve;});
     await page.click('#team-tab-shared');
     await page.locator('#team-joined').waitFor();
@@ -92,16 +93,27 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.locator('#team-roster').getByText('Studio Mac').waitFor();
     assert.equal(await page.locator('#team-roster tbody th').innerText(),'Design');
     assert.match(await page.locator('#team-roster tbody').innerText(),/В сети/);
+    await page.evaluate(()=>{window.originalRoster=document.querySelector('#team-roster tbody');});
     interrupted=true;
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-    await page.waitForFunction(()=>document.querySelector('#team-link-status').textContent==='Проверяем…');
+    await page.waitForFunction(()=>document.querySelector('[data-team-open=leave]').disabled);
+    assert.equal(await page.textContent('#team-link-status'),'Подключено');
     assert(await page.locator('#team-roster').getByText('Studio Mac').isVisible());
+    for(const id of ['member-status','accept-status','team-paired-status'])assert.equal((await page.textContent('#'+id)).trim(),'');
     assert.equal(await page.isVisible('#team-join-form'),false);
     assert(await page.isDisabled('[data-team-open=leave]'));
     assert.equal(await page.locator('#team-share').textContent(),'');
+    assert(await page.evaluate(()=>window.originalRoster===document.querySelector('#team-roster tbody')),'a lost read must not redraw the roster');
     interrupted=false;
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor();
+    for(let i=0;i<5;i++){
+      await page.click('#team-tab-local');
+      await page.click('#team-tab-shared');
+      assert.equal(await page.textContent('#team-link-status'),'Подключено');
+      assert(await page.evaluate(()=>window.originalRoster===document.querySelector('#team-roster tbody')));
+      assert.equal(await page.locator('#notices').getByText(/связи с сервером|восстановлена/i).count(),0);
+    }
     await page.click('#team-tab-local');
     broker='second';
     await poll();

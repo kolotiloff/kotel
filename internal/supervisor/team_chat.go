@@ -198,6 +198,13 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 			}
 		}
 	}
+	for _, r := range v.Rooms {
+		if r.Board != nil && r.Workers != nil {
+			for i, session := range r.Board.Sessions {
+				r.Board.Sessions[i].Worker = broker.WorkerChatAuthor(session.ID)
+			}
+		}
+	}
 	result := chatWindow{ChatView: v, Local: broker.IsPersonalChat(v.Scope)}
 	if v.State == "active" && (q.Action == "history" || q.Action == "read") {
 		if q.Action == "history" {

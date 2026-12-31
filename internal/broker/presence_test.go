@@ -748,6 +748,14 @@ func TestPresenceLostReplyChecksContactWithoutPublishingAgain(t *testing.T) {
 		t.Fatal("lost reply hid a working inbox or refreshed the roster")
 	}
 	s.mu.Lock()
+	s.lastMemberRead = time.Now().Add(-PresenceInterval * 2 / 3)
+	recent := s.lastMemberRead
+	s.mu.Unlock()
+	s.ReportPresence(ctx(t))
+	if !s.Status().Member.Reachable || s.lastMemberRead != recent {
+		t.Fatal("an isolated interrupted response must neither flicker nor renew contact")
+	}
+	s.mu.Lock()
 	s.lastMemberRead = time.Now().Add(-PresenceInterval)
 	s.mu.Unlock()
 	s.ReportPresence(ctx(t))

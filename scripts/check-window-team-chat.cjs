@@ -1403,8 +1403,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             continue;
           }
           if(entry==='solo'){
+            await chat.getByRole('button',{name:'Все проекты'}).click();
+            await chat.locator('[data-room="w:work"]').click();
             await chat.locator('#team-chat-members').click();
-            await chat.getByText('Сессия администратора, Codex').waitFor();
+            await chat.getByText('Независимая сессия, Codex').waitFor();
+            assert.match(await chat.getByRole('button',{name:'Переписка Импорт ассетов'}).getAttribute('title'),/только эта сессия/);
             assert.equal(await chat.getByRole('button',{name:'Скопировать настройки MCP'}).count(),0);
             await chat.locator('header').getByRole('button',{name:'Настройки чата'}).click();
             const settings=page.locator('#settings-dialog');
@@ -1422,6 +1425,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(sent.at(-1).room,'s:session');
             await capture('administrator-session');
             await chat.locator('header').getByRole('button',{name:'Назад',exact:true}).click();
+            await chat.locator('article[data-seq="3"]').waitFor();
+            await chat.getByRole('button',{name:'Все проекты'}).click();
+            await chat.locator('[data-room="c:work"]').click();
             await chat.getByText('Сборка готова.').waitFor();
           }
           await capture('coordinator');

@@ -54,7 +54,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   members.append(count,requests);members.setAttribute('aria-controls','team-chat-roster');
   const back=iconButton(tr('Назад'),['M20 12H4M11 5l-7 7 7 7'],false,()=>{
     if(!roster.hidden)showMembers(false);
-    else if(current()?.session)choose('c:'+current().parent);
+    else if(current()?.session)choose(current().sessionParent);
     else showProjects(!listing);
   });
   back.hidden=true;
@@ -279,7 +279,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   mcpStatus.setAttribute('role','status');
   const copyMCP=button(tr('Скопировать настройки MCP'),async()=>{
     const r=current();
-    if(!r?.parent||r.session||r.workerRoom)return;
+    if(!r?.parent||r.session)return;
     try{
       const data=await request({action:'session_config',room:r.parent});
       await navigator.clipboard.writeText(JSON.stringify(data,null,2));
@@ -298,7 +298,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     return true;
   }
   const teamBoard='team-coordinators';
-  const roomType=r=>r.id===teamBoard?'coordinators':r.workerRoom?'workers':r.parent||r.session?'coordinators':r.id==='all'?'general':'admins';
+  const roomType=r=>r.id===teamBoard?'coordinators':r.workerRoom||r.sessionParent?.startsWith('w:')?'workers':r.parent?'coordinators':r.id==='all'?'general':'admins';
   const enabled=(r,key)=>pref(roomType(r)+'-'+key);
   const unreadCount=r=>r&&enabled(r,'badge')?r.unread||0:0;
   const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
@@ -1004,8 +1004,13 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
       if(next.rooms)next.rooms=next.rooms.flatMap(r=>{
         if(!r.board)return r.teamCoordinators?[r,r.teamCoordinators]:[r];
         r.board.parent=r.id;
-        const sessions=(r.board.sessions||[]).map(s=>({...s,session:true,parent:r.id,people:[],bound:true}));
         const workers=r.workers?{...r.workers,workerRoom:true,parent:r.id,bound:true}:null;
+        const sessionParent=workers||r.board;
+        const sessions=(r.board.sessions||[]).map(s=>({...s,session:true,sessionParent:sessionParent.id,parent:r.id,people:[],bound:true}));
+        if(workers){
+          workers.sessions=r.board.sessions;
+          r.board.sessions=[];
+        }
         return [r,r.board,...sessions,...(workers?[workers]:[])];
       });
       prunePreviews(next);
@@ -1147,7 +1152,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   }
   const participants=n=>actionCount(n,[tr('участник'),tr('участника'),tr('участников')]);
   function updateParticipants(r,split){
-    const totalPeople=r.people.length+(r.sessions?.length||0);
+    const totalPeople=r.people.length+(r.sessions||[]).filter(s=>!r.people.includes(s.worker)).length;
     const pending=view.devices?.filter(d=>!d.person).length||0;
     const key=[split,totalPeople,pending].join('/');
     if(count.dataset.summary===key)return;
@@ -1285,6 +1290,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     if(!r){showMembers(false,false);roster.replaceChildren();return;}
     roster.replaceChildren(hint(roomLabel(r)));
     for(const id of r.people){
+      if(r.sessions?.some(session=>session.worker===id))continue;
       const canAddress=r.workerRoom&&id!==view.self;
       const row=canAddress?button('',()=>{
         if(busy||current()?.id!==r.id||!current().people.includes(id))return;
@@ -1318,15 +1324,16 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
       roster.append(row);
     }
     const project=r.parent?view.rooms.find(p=>p.id===r.parent):r;
-    if(r.parent&&!r.session&&!r.workerRoom){
+    if(r.parent&&!r.session){
       for(const session of r.sessions||[]){
         const row=el('div',undefined,'am-team-row am-team-person am-team-session');
         const info=el('div'), label=el('span',session.name,'am-team-person-name');
         label.title=session.name;
-        const details=tr('Сессия администратора')+', '+session.client;
+        const details=tr('Независимая сессия')+', '+session.client;
         const detail=el('span',details,'am-small am-muted');detail.title=details;
         info.append(label,detail);
         const openThread=button(tr('Переписка'),()=>choose(session.id));
+        openThread.title=tr('Видят только эта сессия, координатор и администратор проекта');
         openThread.setAttribute('aria-label',tr('Переписка')+' '+session.name);
         row.append(avatar(row,session.id,session.name),info);
         if(unreadCount(session))row.append(unreadBadge(session.unread));
@@ -1363,7 +1370,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   }
   function render(){
     const selected=current();
-    const configRoom=selected?.parent&&!selected.session&&!selected.workerRoom?selected.parent:'';
+    const configRoom=selected?.parent&&!selected.session?selected.parent:'';
     if(configRoom!==mcpCard.dataset.room){mcpStatus.textContent='';mcpCard.dataset.room=configRoom;}
     mcpCard.hidden=!configRoom;
     showMembers(!roster.hidden&&view.state==='active',false);
@@ -1545,7 +1552,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
         if(!view.local)channel(r,tr('Администраторы'),name);
         channel({...r.board,unread:(r.board.unread||0)+sessionUnread},tr('Координаторы'),name);
         const workers=view.rooms.find(item=>item.workerRoom&&item.parent===r.id);
-        if(workers)channel(workers,tr('Воркеры'),name);
+        if(workers)channel({...workers,unread:(workers.unread||0)+(workers.sessions||[]).reduce((n,s)=>n+s.unread,0)},tr('Воркеры'),name);
         continue;
       }
       const row=button('',()=>{

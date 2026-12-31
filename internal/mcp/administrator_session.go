@@ -71,7 +71,7 @@ func AdministratorSessionMain(root string, args []string) error {
 		var data json.RawMessage
 		switch *action {
 		case "wait":
-			data, err = session.wait(ctx)
+			data, err = session.wait(ctx, "inbox")
 		case "join", "leave", "send", "inbox", "history", "read":
 			data, err = session.call(ctx, core.CoordinationRequest{Action: *action, Text: *message, Op: *operation, Reply: *reply, Read: *read, Before: *before})
 		default:
@@ -228,10 +228,11 @@ func (a *administratorClient) serve(in io.Reader, out io.Writer) error {
 }
 
 func administratorSessionTool() map[string]any {
-	return map[string]any{"name": administratorTool, "description": "Independent session or observer: advise the current project coordinator without taking over. Only this session, the project coordinator and its human administrator see this thread. Receive replies in inbox or with a wait of up to 20 seconds.",
+	return map[string]any{"name": administratorTool, "description": "Independent session or observer: advise the current project coordinator without taking over. Default audience coordinator: only this session, its coordinator and the human administrator see the thread. Explicit audience all shares the message in the project Workers room with all participants. Never use all for private advice. Use the same audience for inbox, history, read and wait. Receive replies in inbox or with a wait of up to 20 seconds.",
 		"inputSchema": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"action"},
 			"properties": map[string]any{
 				"action":   map[string]any{"type": "string", "enum": []string{"send", "inbox", "history", "read", "wait"}},
+				"audience": map[string]any{"type": "string", "enum": []string{"coordinator", "all"}, "description": "Default coordinator for private advice. Choose all only for the shared Workers room."},
 				"text":     map[string]any{"type": "string", "description": "Message text. Required for send."},
 				"op_id":    map[string]any{"type": "string", "description": "Unique ID for send. Reuse only with the identical message."},
 				"reply_to": map[string]any{"type": "integer", "minimum": 1, "description": "Optional seq of a coordinator reply in this thread."},
@@ -262,23 +263,33 @@ func (a *administratorClient) tool(ctx context.Context, payload json.RawMessage,
 
 func (a *administratorClient) invoke(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 	var params struct {
-		Action string `json:"action"`
-		Text   string `json:"text"`
-		Op     string `json:"op_id"`
-		Reply  int64  `json:"reply_to"`
-		Read   int64  `json:"through"`
-		Before int64  `json:"before"`
+		Action   string `json:"action"`
+		Audience string `json:"audience"`
+		Text     string `json:"text"`
+		Op       string `json:"op_id"`
+		Reply    int64  `json:"reply_to"`
+		Read     int64  `json:"through"`
+		Before   int64  `json:"before"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(string(args)))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&params); err != nil {
 		return nil, err
 	}
+	prefix := ""
+	switch params.Audience {
+	case "", "coordinator":
+	case "all":
+		// Older supervisors must reject this request, not send it privately.
+		prefix = "workers_"
+	default:
+		return nil, errors.New("choose audience coordinator or all")
+	}
 	switch params.Action {
 	case "wait":
-		return a.wait(ctx)
+		return a.wait(ctx, prefix+"inbox")
 	case "inbox", "history", "read", "send":
-		return a.call(ctx, core.CoordinationRequest{Action: params.Action, Text: params.Text, Op: params.Op, Reply: params.Reply, Read: params.Read, Before: params.Before})
+		return a.call(ctx, core.CoordinationRequest{Action: prefix + params.Action, Text: params.Text, Op: params.Op, Reply: params.Reply, Read: params.Read, Before: params.Before})
 	default:
 		return nil, fmt.Errorf("unknown administrator_chat action %q", params.Action)
 	}
@@ -328,14 +339,14 @@ func (c *coordinator) advice(ctx context.Context, args json.RawMessage) (json.Ra
 	return body, err
 }
 
-func (a *administratorClient) wait(ctx context.Context) (json.RawMessage, error) {
+func (a *administratorClient) wait(ctx context.Context, action string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	var last json.RawMessage
 	for {
-		body, err := a.call(ctx, core.CoordinationRequest{Action: "inbox"})
+		body, err := a.call(ctx, core.CoordinationRequest{Action: action})
 		if err != nil {
 			if last != nil && ctx.Err() != nil {
 				return last, nil

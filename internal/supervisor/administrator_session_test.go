@@ -99,6 +99,25 @@ func TestAdministratorSessionThread(t *testing.T) {
 	if len(call(two, second, core.CoordinationRequest{Action: "inbox"}, true).Messages) != 0 {
 		t.Fatal("one session received another session's reply")
 	}
+	broadcast := core.CoordinationRequest{Action: "workers_send", Text: "Shared note", Op: "team-note"}
+	if !call(one, first, broadcast, true).Recorded || !call(one, first, broadcast, true).Recorded {
+		t.Fatal("missing shared receipt")
+	}
+	group := call(two, second, core.CoordinationRequest{Action: "workers_inbox"}, true).Messages
+	if len(group) != 1 || group[0].Text != broadcast.Text || group[0].Author != broker.WorkerChatAuthor(thread) {
+		t.Fatal("shared messages should only include the explicit broadcast", group)
+	}
+	call(strings.Repeat("3", 32), first, broadcast, false)
+	forged := first
+	forged.Room = strings.Repeat("a", 32)
+	call(one, forged, broadcast, false)
+	broadcast.Reply = in[0].Seq
+	broadcast.Op = "quote-private"
+	call(one, first, broadcast, false)
+	if len(call(two, second, core.CoordinationRequest{Action: "history"}, true).Messages) != 0 {
+		t.Fatal("broadcast leaked into a private thread")
+	}
+	agent(core.CoordinationRequest{Action: "read", Room: "workers", Read: group[0].Seq}, true)
 	agent(core.CoordinationRequest{Action: "read", Thread: thread, Read: in[0].Seq}, true)
 	if state := agent(core.CoordinationRequest{Action: "status"}, true); state["unread"] != 0 {
 		t.Fatal("thread read did not clear the watch", state)
