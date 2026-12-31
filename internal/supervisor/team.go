@@ -64,6 +64,22 @@ func (s *Supervisor) teamView() (v teamView, err error) {
 	return v, err
 }
 
+func (s *Supervisor) pairedTeamRoster(route string) *broker.NetworkTeamRoster {
+	s.teamState.RLock()
+	reachable := s.teamState.route == route && s.teamState.ok
+	s.teamState.RUnlock()
+	out := &broker.NetworkTeamRoster{Reachable: reachable}
+	roster, err := s.store.TeamRoster()
+	if err != nil || roster.Route != route {
+		out.Reachable = false
+		return out
+	}
+	for _, p := range roster.Peers {
+		out.Peers = append(out.Peers, broker.NetworkTeamPeer{Network: p.Network, Name: p.Name, Version: p.Version, Seen: p.Seen})
+	}
+	return out
+}
+
 // teamNetworkName is the label offered to the team by the network host.
 func (s *Supervisor) teamNetworkName() string {
 	g, err := s.store.TeamGrant()

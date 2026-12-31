@@ -143,6 +143,7 @@ func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string
 			status, err = s.chatExchange(attempt, q)
 		}
 		cancel()
+		delay := 40 * time.Second
 		if err == nil && status != nil && status.State == "active" && status.EventCursor != "" {
 			if live != nil && len(status.Rooms) == 1 && status.Rooms[0].Latest != nil {
 				seq := status.Rooms[0].Latest.Seq
@@ -157,14 +158,19 @@ func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string
 			wait, stop := context.WithTimeout(ctx, 19*time.Second)
 			changed, err := s.chatExchange(wait, q)
 			stop()
-			if err == nil && changed != nil && (changed.State == "changed" || changed.State == "timeout") {
-				continue
+			if err == nil && changed != nil {
+				switch changed.State {
+				case "changed", "timeout":
+					continue
+				case "busy":
+					delay = 3 * time.Second
+				}
 			}
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(40 * time.Second):
+		case <-time.After(delay):
 		}
 	}
 }

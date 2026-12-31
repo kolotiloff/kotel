@@ -159,6 +159,7 @@ type Service struct {
 	batchSkipUntil   time.Time
 	// former are this computer's own devices from earlier connections.
 	former     []formerDevice
+	lastInbox  time.Time
 	checkedAt  string
 	reachable  bool
 	memberErr  string
@@ -172,6 +173,7 @@ type Service struct {
 	teamNetworkName func() string
 	teamRename      func(string, string) error
 	teamLeave       func(context.Context, string) error
+	teamRoster      func(string) *NetworkTeamRoster
 	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 	hostRename      func(string) error
 	assignedName    func(string) error
@@ -304,6 +306,7 @@ func (s *Service) startLocked() error {
 		}
 		return err
 	}
+	b.teamRoster = s.teamRoster
 	b.teamPolicy = s.teamPolicy
 	b.teamLeave = s.teamLeave
 	b.teamNetworkName = s.teamNetworkName
@@ -885,7 +888,17 @@ func (s *Service) Inbox(ctx context.Context, n Network, after int64) ([]Message,
 	s.mu.Unlock()
 	call, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return ReadInbox(call, c, after)
+	messages, err := ReadInbox(call, c, after)
+	if err == nil {
+		// ReadInbox verified both identities. This is evidence of contact only,
+		// never a fresh roster, capability report or delivery acknowledgment.
+		s.mu.Lock()
+		if s.member != nil && *s.member == c {
+			s.lastInbox = time.Now()
+		}
+		s.mu.Unlock()
+	}
+	return messages, err
 }
 
 // shortCodeOf returns the 6 digits of a short invitation code, which the

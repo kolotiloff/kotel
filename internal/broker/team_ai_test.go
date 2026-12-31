@@ -91,9 +91,13 @@ func TestTeamInferenceIsolation(t *testing.T) {
 		t.Fatal("queue refused test job")
 	}
 	expect(call("caller", caller, "reply", nil), 410)
-	if popped, ok := b.teamAI.hub.dequeue(ctx, source); !ok || popped != pending {
-		t.Fatal("unauthorized reply consumed the job")
+	polled := call("source", source, "poll-now", nil)
+	expect(polled, 200)
+	var received ModelProxyJob
+	if json.Unmarshal(polled.Body.Bytes(), &received) != nil || received.RequestID != pending.job.RequestID || pending.dispatchedAt.IsZero() {
+		t.Fatal("unauthorized reply consumed the job or busy forwarder lost it")
 	}
+	expect(call("source", source, "poll-now", nil), 503)
 	expect(call("source", source, "sync", TeamSource{ID: source, Name: "Off"}), 200)
 	select {
 	case _, open := <-pending.streamReady:

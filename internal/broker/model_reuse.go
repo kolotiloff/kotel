@@ -44,6 +44,7 @@ func (s *Service) closeModelClientLocked() {
 func (s *Service) setMemberLocked(next *Connection) {
 	s.closeModelClientLocked()
 	s.contextCache = CodexContextSettings{}
+	s.lastInbox = time.Time{}
 	s.member = next
 	s.transferStatus = nil
 	s.transferAttempt = ""

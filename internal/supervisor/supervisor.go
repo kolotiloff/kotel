@@ -262,6 +262,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer sup.codex.closeAll()
 	server := broker.NewService(ctx, root)
 	sup.server = server
+	server.SetTeamRosterHandler(sup.pairedTeamRoster)
 	server.SetTeamPolicyHandler(sup.pairedTeamPolicy)
 	server.SetTeamLeaveHandler(sup.leaveTeam)
 	server.SetTeamNetworkName(sup.teamNetworkName, sup.renameTeamNetwork)

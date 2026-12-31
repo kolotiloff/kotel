@@ -35,8 +35,27 @@ type TeamPolicySelection struct {
 	Revision string `json:"revision"`
 }
 
+// Only display data crosses to paired computers. Assignment offers and
+// permissions remain on the host. A nil roster denotes an older host.
+type NetworkTeamRoster struct {
+	Reachable bool              `json:"reachable"`
+	Peers     []NetworkTeamPeer `json:"peers"`
+}
+
+type NetworkTeamPeer struct {
+	Network string `json:"network"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Seen    int64  `json:"seen"`
+}
+
+func (s *Service) SetTeamRosterHandler(fn func(string) *NetworkTeamRoster) {
+	s.teamRoster = fn
+}
+
 // NetworkTeam contains only the membership details shown to a paired device.
 type NetworkTeam struct {
+	Roster     *NetworkTeamRoster   `json:"roster,omitempty"`
 	CanRename  bool                 `json:"can_rename,omitempty"`
 	Membership string               `json:"membership,omitempty"`
 	Grant      *TeamPolicySelection `json:"grant,omitempty"`
@@ -150,6 +169,9 @@ func (b *Broker) networkTeamHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			reply.Team.Problem = err.Error()
 		}
+	}
+	if b.teamRoster != nil && c.Key != "" && !c.Leaving && reply.Team.Problem == "" {
+		reply.Team.Roster = b.teamRoster(c.Route())
 	}
 	if active, err := b.member(device.ID); err != nil || !active {
 		w.WriteHeader(http.StatusUnauthorized)

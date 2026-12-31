@@ -46,6 +46,7 @@ type netState struct {
 	presenceNetwork  broker.Network
 	presenceOffline  bool
 	presenceFollowUp time.Time
+	lastRecovery     time.Time
 }
 
 func firstProblem(parts ...string) string {
@@ -784,6 +785,7 @@ func (s *Supervisor) receiveInbox(ctx context.Context, n broker.Network, allowSe
 func (s *Supervisor) noteInboxContact(n broker.Network, offline bool) {
 	if s.net.presenceNetwork != n {
 		s.net.presenceNetwork = n
+		s.net.lastRecovery = time.Time{}
 		s.net.presenceOffline = false
 		s.net.presenceFollowUp = time.Time{}
 	}
@@ -794,7 +796,13 @@ func (s *Supervisor) noteInboxContact(n broker.Network, offline bool) {
 	}
 	if s.net.presenceOffline {
 		s.net.presenceOffline = false
-		s.net.presenceFollowUp = time.Now().Add(networkInterval)
+		// One dropped inbox response must not start a storm of presence,
+		// storage and chat requests on an already busy connection.
+		if time.Since(s.net.lastRecovery) < broker.PresenceInterval {
+			return
+		}
+		s.net.lastRecovery = time.Now()
+		s.net.presenceFollowUp = s.net.lastRecovery.Add(networkInterval)
 		s.resumeChatDelivery()
 		s.wakeStorage()
 		s.server.NotifyPresence()

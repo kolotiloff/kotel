@@ -90,6 +90,8 @@ type administratorClient struct {
 	mu                   sync.Mutex
 	root, project, token string
 	connect              core.AdministratorSessionRequest
+	stopHeartbeat        context.CancelFunc
+	background           sync.WaitGroup
 }
 
 func (a *administratorClient) exchange(ctx context.Context, req core.AdministratorSessionRequest) (json.RawMessage, error) {
@@ -133,16 +135,41 @@ func (a *administratorClient) call(ctx context.Context, req core.CoordinationReq
 	return a.exchange(ctx, bound)
 }
 
-func (a *administratorClient) serve(in io.Reader, out io.Writer) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	var heartbeat sync.WaitGroup
-	defer func() {
-		cancel()
-		heartbeat.Wait()
-		if a.connect.Scope != "" {
-			_, _ = a.call(context.Background(), core.CoordinationRequest{Action: "leave"})
+func (a *administratorClient) heartbeat(ctx context.Context) {
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			_, _ = a.call(ctx, core.CoordinationRequest{Action: "heartbeat"})
 		}
-	}()
+	}
+}
+
+func (a *administratorClient) startHeartbeat() {
+	if a.stopHeartbeat != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.stopHeartbeat = cancel
+	a.background.Go(func() { a.heartbeat(ctx) })
+}
+
+func (a *administratorClient) close() {
+	if a.stopHeartbeat != nil {
+		a.stopHeartbeat()
+		a.background.Wait()
+	}
+	if a.connect.Scope != "" {
+		_, _ = a.call(context.Background(), core.CoordinationRequest{Action: "leave"})
+	}
+}
+
+func (a *administratorClient) serve(in io.Reader, out io.Writer) error {
+	ctx := context.Background()
+	defer a.close()
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(nil, 1<<20)
 	started := false
@@ -177,18 +204,7 @@ func (a *administratorClient) serve(in io.Reader, out io.Writer) error {
 					}
 				}
 				_, _ = a.call(ctx, core.CoordinationRequest{Action: "join"})
-				heartbeat.Go(func() {
-					tick := time.NewTicker(30 * time.Second)
-					defer tick.Stop()
-					for {
-						select {
-						case <-ctx.Done():
-							return
-						case <-tick.C:
-							_, _ = a.call(ctx, core.CoordinationRequest{Action: "heartbeat"})
-						}
-					}
-				})
+				a.startHeartbeat()
 			}
 			response["result"] = map[string]any{
 				"protocolVersion": params.Protocol, "capabilities": map[string]any{"tools": map[string]any{}},
@@ -212,7 +228,7 @@ func (a *administratorClient) serve(in io.Reader, out io.Writer) error {
 }
 
 func administratorSessionTool() map[string]any {
-	return map[string]any{"name": administratorTool, "description": "Message your coordinator in this project's private thread. Receive replies in inbox or with a wait of up to 20 seconds.",
+	return map[string]any{"name": administratorTool, "description": "Independent session or observer: advise the current project coordinator without taking over. Only this session, the project coordinator and its human administrator see this thread. Receive replies in inbox or with a wait of up to 20 seconds.",
 		"inputSchema": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"action"},
 			"properties": map[string]any{
 				"action":   map[string]any{"type": "string", "enum": []string{"send", "inbox", "history", "read", "wait"}},
@@ -231,6 +247,20 @@ func (a *administratorClient) tool(ctx context.Context, payload json.RawMessage,
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
 	}
+	var body json.RawMessage
+	var err error
+	if !initialized || json.Unmarshal(payload, &p) != nil || p.Name != administratorTool {
+		err = errors.New("initialize the administrator session and use administrator_chat")
+	} else {
+		body, err = a.invoke(ctx, p.Arguments)
+	}
+	if err != nil {
+		return map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": err.Error()}}}
+	}
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(body)}}}
+}
+
+func (a *administratorClient) invoke(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 	var params struct {
 		Action string `json:"action"`
 		Text   string `json:"text"`
@@ -239,29 +269,63 @@ func (a *administratorClient) tool(ctx context.Context, payload json.RawMessage,
 		Read   int64  `json:"through"`
 		Before int64  `json:"before"`
 	}
-	var body json.RawMessage
-	var err error
-	if !initialized || json.Unmarshal(payload, &p) != nil || p.Name != administratorTool {
-		err = errors.New("initialize the administrator session and use administrator_chat")
-	} else {
-		decoder := json.NewDecoder(strings.NewReader(string(p.Arguments)))
-		decoder.DisallowUnknownFields()
-		if err = decoder.Decode(&params); err == nil {
-			req := core.CoordinationRequest{Action: params.Action, Text: params.Text, Op: params.Op, Reply: params.Reply, Read: params.Read, Before: params.Before}
-			switch params.Action {
-			case "wait":
-				body, err = a.wait(ctx)
-			case "inbox", "history", "read", "send":
-				body, err = a.call(ctx, req)
-			default:
-				err = fmt.Errorf("unknown administrator_chat action %q", params.Action)
-			}
-		}
+	decoder := json.NewDecoder(strings.NewReader(string(args)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&params); err != nil {
+		return nil, err
 	}
+	switch params.Action {
+	case "wait":
+		return a.wait(ctx)
+	case "inbox", "history", "read", "send":
+		return a.call(ctx, core.CoordinationRequest{Action: params.Action, Text: params.Text, Op: params.Op, Reply: params.Reply, Read: params.Read, Before: params.Before})
+	default:
+		return nil, fmt.Errorf("unknown administrator_chat action %q", params.Action)
+	}
+}
+
+// An independent MCP connection can advise this project's coordinator without
+// claiming its role. Keep the token and all routing fields out of tool inputs.
+func (c *coordinator) advice(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+	owner, err := c.store.CoordinatorChat(c.project)
 	if err != nil {
-		return map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": err.Error()}}}
+		return nil, err
 	}
-	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(body)}}}
+	if owner == "" {
+		return nil, errors.New("No current coordinator for this project.")
+	}
+	if owner == c.chat {
+		return nil, errors.New("You are the current coordinator. Use coordinator_chat and the thread from inbox.")
+	}
+	c.mu.Lock()
+	if c.observer == nil {
+		var token [16]byte
+		if _, err := rand.Read(token[:]); err != nil {
+			c.mu.Unlock()
+			return nil, err
+		}
+		client := sessionLabel(c.clientName)
+		if strings.Contains(strings.ToLower(client), "codex") {
+			client = "Codex"
+		}
+		if client == "" {
+			client = "MCP"
+		}
+		name := client
+		if computer, e := c.store.ComputerName(); e == nil && computer != "" && len([]rune(computer+", "+client)) <= 64 {
+			name = computer + ", " + client
+		}
+		c.observer = &administratorClient{root: c.dataRoot, project: c.project, token: hex.EncodeToString(token[:]), connect: core.AdministratorSessionRequest{Client: client, Name: name}}
+	}
+	a := c.observer
+	c.mu.Unlock()
+	body, err := a.invoke(ctx, args)
+	a.mu.Lock()
+	if a.connect.Scope != "" {
+		a.startHeartbeat()
+	}
+	a.mu.Unlock()
+	return body, err
 }
 
 func (a *administratorClient) wait(ctx context.Context) (json.RawMessage, error) {

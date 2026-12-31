@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -129,6 +130,18 @@ func TestBusyWatchesStillDeliverReadyWork(t *testing.T) {
 	expect("GET", inbox, 503, nil)
 	expect("GET", update, 503, nil)
 	expect("POST", modelHostPollPath, 503, nil)
+	for _, action := range []string{"watch", "worker_watch", "agent_watch"} {
+		body, _ := json.Marshal(ChatRequest{Action: action})
+		req := httptest.NewRequest("POST", networkChatPath, bytes.NewReader(body))
+		req.RemoteAddr = source
+		req.Header.Set("Authorization", "Bearer "+device.DeviceKey)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		var result ChatView
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.State != "busy" {
+			t.Fatalf("unbudgeted %s at capacity: %d", action, w.Code)
+		}
+	}
 	var status UpdateSnapshot
 	expect("GET", "/v1/update-watch", 200, &status)
 	if status.Cursor != snap.Cursor {

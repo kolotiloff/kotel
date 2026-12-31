@@ -171,6 +171,7 @@ type chatGroup struct {
 	Seats              map[string]chatSeat
 }
 type chatBook struct {
+	Unbound    map[string]string `json:",omitempty"` // network -> administrator before the first device attaches
 	Devices    map[string]ChatDevice
 	People     map[string]string
 	Groups     []chatGroup
@@ -203,6 +204,10 @@ func (b *chatBook) remove(device string) {
 			return
 		}
 	}
+	b.removePerson(id)
+}
+
+func (b *chatBook) removePerson(id string) {
 	delete(b.People, id)
 	delete(b.AdminNames, id)
 	for _, g := range b.Groups {
@@ -230,6 +235,10 @@ func loadChat(tx *sql.Tx) (chatBook, error) {
 }
 func (b *chatBook) withoutNetwork(network string) {
 	delete(b.AdminNames, "network:"+network)
+	if id := b.Unbound[network]; id != "" {
+		delete(b.Unbound, network)
+		b.removePerson(id)
+	}
 	for key, d := range b.Devices {
 		if d.Network == network {
 			b.remove(key)
@@ -241,9 +250,9 @@ func chatLeave(tx *sql.Tx, network string) error {
 	if e != nil {
 		return e
 	}
-	count := len(b.Devices) + len(b.AdminNames)
+	count := len(b.Devices) + len(b.AdminNames) + len(b.Unbound)
 	b.withoutNetwork(network)
-	if count == len(b.Devices)+len(b.AdminNames) {
+	if count == len(b.Devices)+len(b.AdminNames)+len(b.Unbound) {
 		return nil
 	}
 	return saveTeamValue(tx, "chat_book", b)
@@ -330,6 +339,57 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	return chatDirectory(tx, conn.Name, network, hash(network+"/"+device), "", q, now)
 }
 
+// Team membership starts at the first authenticated offer, independently of
+// which desktop will read the chat. A later attachment keeps the same audience,
+// unread cursor and invitation history. Existing linked profiles stay intact.
+func syncChatAdmin(tx *sql.Tx, network, name string) ([]string, error) {
+	book, err := loadChat(tx)
+	if err != nil {
+		return nil, err
+	}
+	id := book.Unbound[network]
+	if id == "" {
+		for _, d := range book.Devices {
+			if d.Network == network && d.Person != "" {
+				return nil, nil
+			}
+		}
+		var last int64
+		if err = tx.QueryRow("SELECT coalesce(max(seq),0) FROM chat_posts").Scan(&last); err != nil {
+			return nil, err
+		}
+		id, err = book.addPerson(name, last)
+		if err != nil {
+			return nil, err
+		}
+		if book.Unbound == nil {
+			book.Unbound = make(map[string]string)
+		}
+		book.Unbound[network] = id
+		if profile := "network:" + network; book.AdminNames[profile] != "" {
+			book.AdminNames[id] = book.AdminNames[profile]
+			delete(book.AdminNames, profile)
+		}
+	} else if book.People[id] == name {
+		return nil, nil
+	} else {
+		book.People[id] = name
+	}
+	var v ChatView
+	v.notifyRoom(book.Groups[0], id)
+	return v.notify, saveTeamValue(tx, "chat_book", book)
+}
+
+func (book *chatBook) addPerson(name string, last int64) (string, error) {
+	id, err := randomHex(16)
+	if err != nil {
+		return "", err
+	}
+	book.People[id] = name
+	book.Groups[0].Seats[id] = chatSeat{Since: last, Read: last}
+	return id, nil
+}
+
 func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest, now int64) (*ChatView, error) {
 	v := &ChatView{Scope: key, Team: team, State: "join"}
 	reject := func(reason string) (*ChatView, error) { return &ChatView{State: "rejected", Problem: reason}, nil }
@@ -367,6 +427,9 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	d := book.Devices[key]
 	profile := d.Person
 	if profile == "" {
+		profile = book.Unbound[network]
+	}
+	if profile == "" {
 		profile = "network:" + network
 		for _, other := range book.Devices {
 			if other.Network == network && other.Person != "" {
@@ -402,7 +465,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 			book.AdminNames[profile] = name
 		}
-		if d.Person != "" {
+		if book.People[profile] != "" {
 			v.notifyRoom(book.Groups[0], "")
 		}
 		return v, saveTeamValue(tx, "chat_book", book)
@@ -450,15 +513,6 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 	if err = tx.QueryRow("SELECT coalesce(max(seq),0) FROM chat_posts").Scan(&last); err != nil {
 		return nil, err
 	}
-	newPerson := func(name string) (string, error) {
-		id, e := randomHex(16)
-		if e != nil {
-			return "", e
-		}
-		book.People[id] = name
-		book.Groups[0].Seats[id] = chatSeat{Since: last, Read: last}
-		return id, nil
-	}
 	// The authenticated team route supplies membership. A new display name
 	// never inherits an existing identity, even within the same network.
 	if q.Action == "enroll" || q.Action == "request_link" {
@@ -470,15 +524,24 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			return nil, err
 		}
 		if q.Action == "enroll" {
-			if d.Person, err = newPerson(d.Name); err != nil {
-				return nil, err
-			}
-			if name := book.AdminNames[profile]; name != "" {
-				book.AdminNames[d.Person] = name
-				delete(book.AdminNames, profile)
+			if id := book.Unbound[network]; id != "" {
+				d.Person = id
+				book.People[id] = d.Name
+				delete(book.Unbound, network)
+			} else {
+				if d.Person, err = book.addPerson(d.Name, last); err != nil {
+					return nil, err
+				}
+				if name := book.AdminNames[profile]; name != "" {
+					book.AdminNames[d.Person] = name
+					delete(book.AdminNames, profile)
+				}
 			}
 		}
 		book.Devices[key] = d
+		if d.Person != "" {
+			v.notifyRoom(book.Groups[0], d.Person)
+		}
 		v.Device = d.ID
 		v.State = "pending"
 		if err = saveTeamValue(tx, "chat_book", book); err != nil {

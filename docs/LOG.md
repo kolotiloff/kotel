@@ -1,5 +1,7 @@
 # Work log
 
+**T-604.** Traced a missing team list to the paired status response and a missing administrator to device-driven enrollment. Tested two isolated network hosts and three paired desktops. Verified cross-network lists, rename propagation and delivery of a post sent before the receiving administrator first opened chat. Two independent MCP clients on the joining network exchanged advice and a linked answer with the original coordinator still in charge. Checked the older host prompt, roster invalidation, chat labels, replies, shared history, task chat and Storage in Chromium and WebKit. Checked polling, remote task metadata, the message queue and switching computers in both engines. Checked settings geometry and narrow layouts in Chromium. The full macOS `scripts/check.sh` run passed with split race suites. Added tests for saturated waits, queued inference work, resets with fresh and expired inbox contact, refusals and repeated recovery notifications. No live messages, model calls or production changes.
+
 **T-603.** Restored the original sending clock, sent check and read double check below outgoing messages. Removed visible status words while retaining tooltips and accessible labels. Checked both themes in Chromium and WebKit.
 
 **T-603.** Moved the time and outgoing read status below the message bubble. Dropped the inline space reserved for the time and checks. Kept the reader count on hover and the separate pending and failure states. Checked the worker and coordinator examples in light and dark themes in Chromium and WebKit.

@@ -84,7 +84,36 @@ async function freePort() {
       await cli('server','enable','--port',String(port));
       await notice.waitFor({state:'hidden'});
     }
-    return {page,port,home,cli};
+    async function mcp(){
+      const child=spawn(program,[...args,'coordinator','--project','Game'],{env,stdio:['pipe','pipe','ignore']});
+      children.push(child);
+      const lines=require('node:readline').createInterface({input:child.stdout})[Symbol.asyncIterator]();
+      let id=0;
+      const rpc=async(method,params)=>{
+        const signal=AbortSignal.timeout(15000);
+        const timeout=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('MCP timeout '+method)),{once:true}));
+        child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method,params})+'\n');
+        for(;;){
+          const line=await Promise.race([lines.next(),timeout]);
+          assert(!line.done,'MCP closed');
+          const msg=JSON.parse(line.value);
+          if(msg.id!==id)continue;
+          assert(!msg.error,msg.error?.message);
+          return msg.result;
+        }
+      };
+      await rpc('initialize',{protocolVersion:'2025-06-18',clientInfo:{name:'codex_cli_rs',version:'1'}});
+      child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
+      assert((await rpc('tools/list',{})).tools.some(t=>t.name==='administrator_chat'));
+      return async(name,args,denied=false)=>{
+        const result=await rpc('tools/call',{name,arguments:args});
+        const text=result.content[0].text;
+        if(denied){assert(result.isError);return text;}
+        assert(!result.isError,text);
+        return JSON.parse(text);
+      };
+    }
+    return {page,port,home,cli,mcp};
   }
   async function choose(page,id,name){
     await page.locator('[aria-controls="'+id+'-menu"]').click();
@@ -195,7 +224,9 @@ async function freePort() {
     console.log('Verified team creation and joining from paired computers, including the reusable host invitation.');
     await b.page.locator('#team-joined').waitFor();
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
+    await joiner.page.locator('#team-roster').getByText('Design',{exact:true}).waitFor();
     await nameNetwork(joiner.page,'Art');
+    await creator.page.locator('#team-roster').getByText('Art',{exact:true}).waitFor();
     await joiner.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Art');
     const current=await (await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1')&&r.ok())).json();
     if(!current.team_assignments_enabled){
@@ -209,6 +240,50 @@ async function freePort() {
         assert.equal(await client.page.locator('[data-team-connected-name]').textContent(),'Fixture team');
       }
       console.log('Team membership and naming work without cloud assignment controls.');
+      // A network participates immediately, before its first desktop opens Chat.
+      const openAdmins=async page=>{
+        await page.locator('#settings-close').click();
+        await page.locator('#team-chat-open').click();
+        await page.locator('#team-chat textarea').waitFor();
+        await page.locator('#team-chat-members').click();
+        return page.locator('#team-chat-roster');
+      };
+      const design=await openAdmins(creator.page);
+      await design.getByText('Администратор сети «Design»',{exact:true}).waitFor();
+      await design.getByText('Администратор сети «Art»',{exact:true}).waitFor();
+      assert.equal(await design.locator('.am-team-person').count(),2);
+      await creator.page.locator('#team-chat').getByRole('button',{name:'Назад',exact:true}).click();
+      const text='Before the first chat open';
+      await creator.page.locator('#team-chat textarea').fill(text);
+      await creator.page.locator('#team-chat textarea').press('Enter');
+      await creator.page.locator('.am-team-feed').getByText(text,{exact:true}).waitFor();
+      const art=await openAdmins(joiner.page);
+      await creator.page.locator('#team-chat-members').click();
+      for(const roster of [art,design]){
+        for(const name of ['Design','Art']){
+          await roster.getByText('Администратор сети «'+name+'»',{exact:true}).waitFor();
+        }
+        assert.equal(await roster.locator('.am-team-person').count(),2);
+      }
+      await joiner.page.locator('#team-chat').getByRole('button',{name:'Назад',exact:true}).click();
+      await joiner.page.locator('.am-team-feed').getByText(text,{exact:true}).waitFor();
+      console.log('The administrator participated and received a message before opening chat.');
+      const owner=await joiner.mcp(),observer=await joiner.mcp();
+      await owner('wait',{after:0,timeout_seconds:1});
+      assert.match(await observer('coordinator_chat',{action:'inbox'},true),/administrator_chat/);
+      const advice={action:'send',op_id:'suggestion',text:'Check the import settings.'};
+      assert((await observer('administrator_chat',advice)).recorded);
+      const inbox=await owner('coordinator_chat',{action:'inbox'});
+      assert.equal(inbox.sessions.length,1);
+      const thread=inbox.sessions[0].id;
+      const [post]= (await owner('coordinator_chat',{action:'inbox',thread})).messages;
+      assert.equal(post.text,advice.text);
+      assert.equal(post.role,'administrator_session');
+      assert.equal(post.is_my_owner,false);
+      assert((await owner('coordinator_chat',{action:'send',thread,op_id:'answer',reply_to:post.seq,text:'Checked.'})).recorded);
+      assert.equal((await observer('administrator_chat',{action:'inbox'})).messages[0].text,'Checked.');
+      assert(!(await owner('wait',{if_owner:true,after:0,timeout_seconds:1})).superseded);
+      console.log('Independent MCP advice and reply preserved the project coordinator.');
       return;
     }
     const savePaired=async(mode)=>{

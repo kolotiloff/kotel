@@ -2723,6 +2723,15 @@ window.kotelWindowReady=(async () => {
   function compactModelName(model){
     return modelName(model).replace(/ Medium$/,' Med');
   }
+  // Keep the model separate so narrow chat rows can shorten it first.
+  function chatAgentLabel(computer,provider,model){
+    const base=[computer,provider].filter(Boolean).join(', ');
+    const label=model?compactModelName(model):'';
+    if(!label||label===provider)return [base];
+    if(!provider)return [[computer,label].filter(Boolean).join(', ')];
+    const suffix=label.toLowerCase().startsWith(provider.toLowerCase()+' ')?label.slice(provider.length+1):label;
+    return [base,suffix];
+  }
   function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
     const model=task.openai_api?effectiveTaskModel(task):task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
@@ -5848,7 +5857,7 @@ window.kotelWindowReady=(async () => {
   }
   function sharedTaskHeader(t,p){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
-    title.append(el('p',taskProviderLabel(t)+(t.model?' ('+modelName(t.model)+')':'')+tr(' на «')+sharedComputer(t,p)+tr('», задачу дал компьютер «')+p.name+'»','am-small am-muted'));
+    title.append(el('p',chatAgentLabel(sharedComputer(t,p),taskProviderLabel(t),t.model).join(' ')+tr(', по заданию компьютера «')+p.name+'»','am-small am-muted'));
     const [statusText,statusCls,statusTip,timing]=sharedStatus(t,p);
     const when=t.pending_launch||waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
     const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,timing),el('span',when,'am-muted'));
@@ -5884,7 +5893,10 @@ window.kotelWindowReady=(async () => {
         const peerOnline=p.age>=0&&p.age<45;
         const reconnected=peerOnline&&!sharedChat.peerOnline;
         const resumed=finishedStates.includes(sharedChat.task.state)&&!finishedStates.includes(t.state);
+        const authorChanged=sharedComputer(t,p)!==sharedComputer(sharedChat.task,sharedChat.peerInfo)||
+          p.name!==sharedChat.peerInfo.name||t.agent!==sharedChat.task.agent||t.model!==sharedChat.task.model;
         sharedChat.task=t;sharedChat.peerInfo=p;sharedChat.peerOnline=peerOnline;
+        if(authorChanged&&sharedChat.parts.length)renderSharedChatMessages(sharedChat);
         if(resumed)sharedChat.metrics=null;
         if(reconnected||resumed)resumeSharedChatRead();
       }
@@ -5920,9 +5932,7 @@ window.kotelWindowReady=(async () => {
     showComposerRoute($('shared-project'),closedProjectFolder,projectTitle(projName),projectTitle(projName));
     showComposerRoute($('shared-computer'),serverIconPaths,compName);
     const modelEl=$('shared-model');
-    const agentLabel=taskProviderLabel(t)||'';
-    const modelLabel=t.model?modelName(t.model):'';
-    const textLabel=[agentLabel,modelLabel].filter(Boolean).join(' ');
+    const textLabel=chatAgentLabel('',taskProviderLabel(t),t.model).join(' ');
     modelEl.replaceChildren();
     if(textLabel){
       if(t.agent&&shortNames[t.agent])modelEl.append(providerIcon(t.agent));
@@ -6131,6 +6141,7 @@ window.kotelWindowReady=(async () => {
   };
   function renderSharedChatMessages(chat){
     const date=(chat.prefixes?.[0]?.start??chat.start)===0&&chat.parts.length?conversationDate(chat.task):null;
+    const computer=sharedComputer(chat.task,chat.peerInfo);
     const messages=[],seen=new Set();
     for(const segment of [...(chat.prefixes||[]),chat]){
       if(messages.length)messages.push({gap:true});
@@ -6154,7 +6165,8 @@ window.kotelWindowReady=(async () => {
         sharedChatStatus(status,tr('Загрузить пропущенные сообщения'),()=>loadSharedChat(chat,true));
         ordered.push(status);continue;
       }
-      const {item,id,key,text}=message;
+      const {item,id,text}=message;
+      const key=JSON.stringify([message.key,computer,chat.peerInfo.name,chat.task.agent,chat.task.model]);
       let node=chat.nodes.get(id);
       if(node?.dataset.chatKey!==key){
         node=el('article',undefined,'am-message-group');
@@ -6169,10 +6181,13 @@ window.kotelWindowReady=(async () => {
         const body=el('div',undefined,'am-message-body');
         const meta=el('div',undefined,'am-meta');
         const provider=worker?chat.task.agent:item.sender_agent;
-        const name=worker?(names[provider]||provider):item.sender_computer||(item.author==='owner'?tr('Владелец'):(shortNames[provider]||tr('Координатор')));
+        const coordinator=item.author==='coordinator';
+        const authorComputer=worker?computer:item.sender_computer||(coordinator?chat.peerInfo.name:'');
+        const agent=worker?taskProviderLabel(chat.task):names[provider]||provider;
         const model=worker?chat.task.model:item.sender_model;
+        const [name,suffix]=chatAgentLabel(authorComputer,agent,model);
         if(provider&&shortNames[provider])meta.append(messageAvatar(provider));
-        meta.append(messageAuthor(name,model?modelName(model):''));
+        meta.append(messageAuthor(name||tr('Владелец'),suffix,coordinator?tr('координатор'):'',model));
         const time=el('time',clock(item.at),'am-small am-muted');
         if(item.at)time.dateTime=item.at;
         meta.append(time);
@@ -7101,8 +7116,9 @@ window.kotelWindowReady=(async () => {
   }
   function taskFeedHeader(t,displayModel,quiet){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
-    const where=t.remote&&!t.remote.from?tr(' на компьютере «')+t.remote.name+'»':tr(' на ')+(view.computer_name||tr('этом компьютере'))+(t.remote?.from?tr(', по заданию компьютера «')+t.remote.name+'»':'');
-    title.append(el('p',taskProviderLabel(t)+(displayModel?' ('+displayModel+')':'')+where+tr(', папка ')+(t.folder||tr('ещё не известна'))+(t.remote&&!t.remote.from?'':t.full_access?tr(', любые команды разрешены'):tr(', без «Любых команд»')),'am-small am-muted'));
+    const computer=t.remote&&!t.remote.from?t.remote.name:view.computer_name;
+    const source=t.remote?.from?tr(', по заданию компьютера «')+t.remote.name+'»':'';
+    title.append(el('p',chatAgentLabel(computer,taskProviderLabel(t),displayModel).join(' ')+source+tr(', папка ')+(t.folder||tr('ещё не известна'))+(t.remote&&!t.remote.from?'':t.full_access?tr(', любые команды разрешены'):tr(', без «Любых команд»')),'am-small am-muted'));
     const [statusText,statusCls,statusTip,timing]=taskStatus(t);
     const when=t.pending_launch||waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
     const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,timing),el('span',when,'am-muted'));
@@ -7943,16 +7959,13 @@ window.kotelWindowReady=(async () => {
       group=lastWorkerContent=null;const g=el('article',undefined,'am-message-group');const row=el('div',undefined,'am-message am-outgoing');
       const body=el('div',undefined,'am-message-body');
       const coordinator=it.author==='coordinator';
-      const sender=coordinator?shortNames[it.sender_agent]:'';
+      const sender=coordinator?names[it.sender_agent]:'';
       let meta;
       if(sender||it.sender_computer||coordinator&&!taskSidebarPreview){
         meta=el('div',undefined,'am-meta');
         if(sender){
-          const role=coordinatorComputer
-            ?tr('координатор с {computer}').replace('{computer}',()=>coordinatorComputer)
-            :tr('координатор');
-          const model=it.sender_model?modelName(it.sender_model):'';
-          meta.append(messageAvatar(it.sender_agent),messageAuthor(sender,model,role,it.sender_model));
+          const [name,model]=chatAgentLabel(it.sender_computer||coordinatorComputer,sender,it.sender_model);
+          meta.append(messageAvatar(it.sender_agent),messageAuthor(name,model,tr('координатор'),it.sender_model));
         }else{
           meta.append(el('span',it.sender_computer||tr('Координатор'),'am-meta-author'));
         }
@@ -9824,10 +9837,6 @@ window.kotelWindowReady=(async () => {
     }catch(_){}
   }
   const loadStorage=window.createStoragePage?.({el,tr,postAPI,askConfirm,enhanceSelect,syncSelects});
-  let storageTarget='';
-  for(const [id,target] of [['network-storage-open','network'],['computer-storage-open','local']]){
-    $(id).onclick=()=>{storageTarget=target;show('storage');};
-  }
   let syncSettingsNavigation;
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
@@ -9854,7 +9863,7 @@ window.kotelWindowReady=(async () => {
       }
     }
     renderNotices();
-    if(tab==='storage'){loadStorage?.(storageTarget);storageTarget='';}
+    if(tab==='storage')loadStorage?.();
     if(tab==='server')renderNetworkRoster();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
     if(tab==='models'&&!$('api-models-section').hidden)window.refreshAPIKeys?.();
@@ -10275,10 +10284,10 @@ window.kotelWindowReady=(async () => {
   // connection to a broker. Messages stay next to the section they belong to.
   let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0;
   const notes={host:null,member:null,accept:null},noteTimers={};
-  function teamPeers(){
-    return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
+  function teamPeers(source=server?.team){
+    return [...(source?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
   }
-  function teamOnline(p){return server?.team?.reachable&&Date.now()/1000-p.seen<=60;}
+  function teamOnline(p,source=server?.team){return source?.reachable&&Date.now()/1000-p.seen<=60;}
   let networkNameEdit=null;
   let editingGrant=false,grantRevision='',grantOwner='',requestedTeamTask=null;
   function installedVersionLabel(version){
@@ -10303,7 +10312,7 @@ window.kotelWindowReady=(async () => {
     versionGroup.append(action,el('span',installedVersionLabel(version)));
     versionCell.append(versionGroup);
     row.append(cell,versionCell,el('td',checking?tr('Проверяем…'):available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
-    row.dataset.device=device;
+    if(device)row.dataset.device=device;
     return row;
   }
   function networkCheckAvailable(){
@@ -10339,7 +10348,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastTeamSummary=null;
   function renderTeamSettings(){
-    const team=server.team||{},peers=teamPeers(),paired=server.member.connected;
+    const team=server.team||{},paired=server.member.connected;
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
     // Ordinary network polls omit team data. Keep only display fields, never an
     // invitation, permission, or revision from a previous status response.
@@ -10350,7 +10359,7 @@ window.kotelWindowReady=(async () => {
       const snapshot=server.paired_team;
       lastTeamSummary=paired&&server.member.broker_id&&server.member.device_id&&server.member.reachable!==false&&
         snapshot?.name&&!snapshot.problem&&!snapshot.leaving
-        ?{owner,time:Date.now(),data:{name:snapshot.name,network:snapshot.network,gateway:snapshot.gateway,since:snapshot.since}}:null;
+        ?{owner,time:Date.now(),data:{name:snapshot.name,network:snapshot.network,gateway:snapshot.gateway,since:snapshot.since,roster:snapshot.roster}}:null;
     }
     const setup=paired?(server.paired_team||lastTeamSummary?.data||{}):team,grant=setup.grant;
     $('team-connection').hidden=pending&&!lastTeamSummary;
@@ -10400,11 +10409,12 @@ window.kotelWindowReady=(async () => {
     if(requirement.textContent!==requirementText)requirement.textContent=requirementText;
     $('team-join-form').hidden=connected;$('team-create-form').hidden=connected;
     $('team-joined').hidden=!connected;$('team-gateway-ready').hidden=!connected;
-    $('team-connected-settings').hidden=!connected||setup.leaving||paired;
+    $('team-connected-settings').hidden=!connected||!!setup.leaving;
+    const directory=paired?setup.roster:team,peers=teamPeers(directory||{});
     shared.querySelector('[data-team-connected-name]').textContent=setup.name||'';
     shared.querySelector('[data-team-gateway]').textContent=setup.gateway||'';
     shared.querySelector('[data-team-member-gateway]').textContent=setup.gateway||'';
-    const teamConnected=paired?connected&&!setup.problem&&!setup.leaving:!!team.reachable;
+    const teamConnected=connected&&!setup.problem&&!setup.leaving&&(directory?.reachable??paired);
     const teamStatus=$('team-link-status');
     teamStatus.textContent=pending?tr('Проверяем…'):teamConnected?tr('Подключено'):tr('Нет связи');
     teamStatus.classList.toggle('am-good',teamConnected&&!pending);
@@ -10431,10 +10441,13 @@ window.kotelWindowReady=(async () => {
         heading.append(name);group.append(heading);
         groups.set(peer.network,group);
       }
-      group.append(networkComputerRow(peer.id,peer.name,teamOnline(peer),false,peer.version));
+      group.append(networkComputerRow(peer.id,peer.name,teamOnline(peer,directory),false,peer.version));
     }
     roster.replaceChildren(roster.tHead,...groups.values());
-    roster.hidden=!groups.size;$('team-roster-empty').hidden=!!groups.size;
+    const empty=$('team-roster-empty');
+    roster.hidden=!groups.size;empty.hidden=!!groups.size;
+    empty.textContent=pending?tr('Проверяем…'):!directory?tr('Обновите Котёл на сервере своей сети, чтобы увидеть компьютеры команды.'):
+      !teamConnected?tr('Список компьютеров команды пока недоступен.'):tr('Компьютеры других сетей появятся здесь, когда эти сети присоединятся к команде.');
     const pendingProject=server.team_project_request;
     const r=pendingProject?{projectRequest:true,from:pendingProject.source,frame:{project:pendingProject.project,task:pendingProject.id,text:pendingProject.text}}:teamAssignments&&team.requests?.[0],dialog=$('team-request');
     if(dialog.open&&requestedTeamTask?.frame.task!==r?.frame.task){
@@ -12443,7 +12456,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)teamChat=window.initTeamChat?.({compactModelName,
+    if(!paneHost)teamChat=window.initTeamChat?.({chatAgentLabel,
       taskSidebarPreview,narrowSidebar,openTaskNotification,
       syncDictation:input=>composerDictation?.sync(input),
       finishDictation:input=>composerDictation?.finishFor(input),

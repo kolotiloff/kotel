@@ -11,6 +11,10 @@ In Antigravity, project tools may be loaded on demand. Use `call_mcp_tool` with 
 
 Check the connected server's tools and instructions first. The external project MCP has the full workflow. An owner-enabled conversation inside Kotel offers a smaller set. In that conversation follow its active wait instructions and use only listed tools. Missing tools never justify cancelling and restarting an assignment.
 
+## Advising the current coordinator
+
+An independent session working on the same project can use `administrator_chat` on the project MCP connection. Send a finding with `action=send`, a unique `op_id` and `text`. Read the reply with `action=inbox` or `action=wait` on that same tool. Use `action=read` with the last handled sequence in `through`. Check history after an uncertain result. The human administrator can also read this thread. Stay in the observer role by avoiding the top-level `wait` and task dispatch tools, which can take over coordination.
+
 ## Project conversations
 
 When the default `coordinator_chat` inbox returns `local: true`, the conversation is between the owner and this project's coordinator. The owner can read and reply from any paired computer on the same personal network. Reply directly using the current audience and the original message sequence. Keep messages and attachments in this conversation. Do not copy them into a team room if the computer joins a team. The same limits on authorization, waiting and stale requests apply.

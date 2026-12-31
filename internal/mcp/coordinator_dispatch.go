@@ -105,6 +105,9 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 	if err := c.projectExists(); err != nil {
 		return nil, err
 	}
+	if p.Name == administratorTool && c.task == nil {
+		return c.advice(ctx, p.Arguments)
+	}
 	var note struct {
 		TaskID      string `json:"task_id"`
 		OpID        string `json:"op_id"`

@@ -110,6 +110,7 @@ type Broker struct {
 	teamNetworkName func() string
 	teamRename      func(string, string) error
 	teamLeave       func(context.Context, string) error
+	teamRoster      func(string) *NetworkTeamRoster
 	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 
 	hostRename       func(string) error

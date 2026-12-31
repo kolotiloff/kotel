@@ -927,6 +927,17 @@ func TestPresenceWakesAfterInboxReconnect(t *testing.T) {
 	if !s.net.presenceFollowUp.IsZero() {
 		t.Fatal("follow-up was not cleared")
 	}
+	s.noteInboxContact(n, true)
+	s.noteInboxContact(n, false)
+	if !s.net.presenceFollowUp.IsZero() {
+		t.Fatal("a second quick reset scheduled another refresh cycle")
+	}
+	s.net.lastRecovery = time.Now().Add(-broker.PresenceInterval)
+	s.noteInboxContact(n, true)
+	s.noteInboxContact(n, false)
+	if s.net.presenceFollowUp.IsZero() {
+		t.Fatal("a later recovery must refresh presence")
+	}
 }
 
 func TestInitialRosterContact(t *testing.T) {

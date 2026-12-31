@@ -52,6 +52,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.click('.am-settings-nav [data-tab=server]');
     await page.locator('#member-joined').waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Название компьютера',exact:true}).inputValue(),'Laptop');
+    assert.equal(await page.locator('#team-local').getByRole('button',{name:'Хранилище'}).count(),0);
     const poll=async()=>{
       const request=page.waitForRequest(req=>req.url().endsWith('/api/server'));
       // The startup poll may still be sending its response. Wait until a
@@ -72,6 +73,8 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     release();
     await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor({timeout:2000});
     assert.equal(teamReads,1);
+    await page.locator('#team-roster-empty').getByText(/Обновите Котёл/).waitFor();
+    status.roster={reachable:true,peers:[{network:'Design',name:'Studio Mac',version:'1.0.62',seen:Date.now()/1000}]};
     assert.equal(await page.getByRole('textbox',{name:'Название сети',exact:true}).inputValue(),'Fixture');
     await page.click('#team-tab-local');
     await poll();
@@ -86,6 +89,9 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     pending=null;
     release();
     await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor();
+    await page.locator('#team-roster').getByText('Studio Mac').waitFor();
+    assert.equal(await page.locator('#team-roster tbody th').innerText(),'Design');
+    assert.match(await page.locator('#team-roster tbody').innerText(),/В сети/);
     await page.click('#team-tab-local');
     broker='second';
     await poll();
@@ -93,6 +99,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.click('#team-tab-shared');
     await page.locator('#team-join-form').waitFor();
     assert.equal(await page.isVisible('#team-joined'),false);
+    assert.equal(await page.locator('#team-roster tbody').count(),0);
     assert.deepEqual(errors,[]);
     console.log(engine+': team status follows the in-flight poll and clears data on network change');
   }finally{await browser.close();}
