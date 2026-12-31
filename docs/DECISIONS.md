@@ -3246,3 +3246,7 @@ Extend D-734 with two destinations. Omitted audience and `coordinator` retain th
 ## D-736 · 2026-12-31 · Public-source headroom and status reads (T-606)
 
 Refine D-733. Limit idle subscriptions per public source to two of eight sockets. Reserve the rest for concurrent ordinary requests. Stagger the independent read-only probe after a reset. After two interrupted responses, retain an already reachable status only within one presence interval of authenticated contact. Never extend that interval on failure, accept a refusal or refresh roster ages. Only team-status can re-read the same directory once after interruption. Never repeat a team mutation. Background diagnostics belong in the log. Keep the top connectivity notice and action-specific validation. Use decimal MB and GB for display and retain the units of editable limits.
+
+## D-737 · 2026-12-31 · Allow short requests to overlap behind one NAT (T-606)
+
+A complete TLS reply can reach the client before the server releases the old connection's slot. The hosted Linux check reproduced a presence interruption even with only two idle subscriptions. Allow up to 16 sockets per public source so two waves of six ordinary requests can overlap with two idle waits. Keep the public aggregate ceiling at 32 and the listener ceiling at 64. Keep the idle public budget fixed at two per source. Exercise the overlap by holding the first wave's release until the second completes.

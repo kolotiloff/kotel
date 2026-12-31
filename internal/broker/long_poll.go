@@ -8,9 +8,9 @@ import (
 
 var errPollCapacity = errors.New("watch capacity")
 
-// Six members behind one NAT can each send an ordinary request at the
-// same time. Leave those slots free even when both chat and inbox are idle.
-const publicPollLimit = maxConnectionsPerPublicSource / 4
+// Keep the idle public budget independent of listener headroom for short
+// requests, so increasing that headroom cannot admit more idle waits.
+const publicPollLimit = 2
 
 // Inbox, update, chat and model polls share the listener. Several devices behind
 // one public address can otherwise consume every connection just waiting for

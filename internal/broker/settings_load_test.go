@@ -15,20 +15,39 @@ import (
 	"time"
 )
 
-// These are real loopback TLS connections. Only the address used for counting
-// them is replaced, to exercise the listener and poll limits behind one NAT.
-type sharedAddressListener struct{ net.Listener }
-type sharedAddressConn struct{ net.Conn }
+// These are real loopback TLS connections counted under one public address.
+// The barrier can hold slot accounting after a socket has already closed.
+type sharedAddressListener struct {
+	net.Listener
+	releaseBarrier *atomic.Pointer[chan struct{}]
+}
+
+type sharedAddressConn struct {
+	net.Conn
+	releaseBarrier <-chan struct{}
+}
 
 func (c sharedAddressConn) RemoteAddr() net.Addr {
 	return &net.TCPAddr{IP: net.IPv4(203, 0, 113, 7), Port: c.Conn.RemoteAddr().(*net.TCPAddr).Port}
 }
+func (c sharedAddressConn) Close() error {
+	err := c.Conn.Close()
+	if c.releaseBarrier != nil {
+		<-c.releaseBarrier
+	}
+	return err
+}
+
 func (l sharedAddressListener) Accept() (net.Conn, error) {
 	c, err := l.Listener.Accept()
 	if err != nil {
 		return nil, err
 	}
-	return sharedAddressConn{c}, nil
+	var barrier <-chan struct{}
+	if pending := l.releaseBarrier.Load(); pending != nil {
+		barrier = *pending
+	}
+	return sharedAddressConn{c, barrier}, nil
 }
 
 func TestSettingsBehindOnePublicAddress(t *testing.T) {
@@ -39,6 +58,7 @@ func TestSettingsBehindOnePublicAddress(t *testing.T) {
 	b := host.broker
 	var loseNext atomic.Bool
 	var teamCalls atomic.Int32
+	var releaseBarrier atomic.Pointer[chan struct{}]
 	handler := b.Handler()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == networkTeamPath {
@@ -49,7 +69,7 @@ func TestSettingsBehindOnePublicAddress(t *testing.T) {
 		}
 		handler.ServeHTTP(w, r)
 	}))
-	listener := newGuardedListener(sharedAddressListener{srv.Listener})
+	listener := newGuardedListener(sharedAddressListener{srv.Listener, &releaseBarrier})
 	listener.public = true
 	srv.Listener = listener
 	srv.StartTLS()
@@ -106,6 +126,14 @@ func TestSettingsBehindOnePublicAddress(t *testing.T) {
 		case <-time.After(time.Millisecond):
 		}
 	}
+	// A full reply can reach the client before the server releases the
+	// closed connection's slot. Hold accounting for one wave while the
+	// same clients send the next one.
+	previousWave := make(chan struct{})
+	var releasePrevious sync.Once
+	release := func() { releasePrevious.Do(func() { close(previousWave) }) }
+	defer release()
+	releaseBarrier.Store(&previousWave)
 	for round := 0; round < 12; round++ {
 		var reads sync.WaitGroup
 		for i, m := range clients {
@@ -130,6 +158,12 @@ func TestSettingsBehindOnePublicAddress(t *testing.T) {
 			})
 		}
 		reads.Wait()
+		if round == 0 {
+			releaseBarrier.Store(nil)
+		}
+		if round == 1 {
+			release()
+		}
 		if t.Failed() {
 			return
 		}
