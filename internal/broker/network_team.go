@@ -55,18 +55,19 @@ func (s *Service) SetTeamRosterHandler(fn func(string) *NetworkTeamRoster) {
 
 // NetworkTeam contains only the membership details shown to a paired device.
 type NetworkTeam struct {
-	Roster     *NetworkTeamRoster   `json:"roster,omitempty"`
-	CanRename  bool                 `json:"can_rename,omitempty"`
-	Membership string               `json:"membership,omitempty"`
-	Grant      *TeamPolicySelection `json:"grant,omitempty"`
-	Name       string               `json:"name,omitempty"`
-	Network    string               `json:"network,omitempty"`
-	Gateway    string               `json:"gateway,omitempty"`
-	Since      string               `json:"since,omitempty"`
-	Invitation string               `json:"invitation,omitempty"`
-	CanCreate  bool                 `json:"can_create"`
-	Leaving    bool                 `json:"leaving,omitempty"`
-	Problem    string               `json:"problem,omitempty"`
+	Interrupted bool                 `json:"interrupted,omitempty"`
+	Roster      *NetworkTeamRoster   `json:"roster,omitempty"`
+	CanRename   bool                 `json:"can_rename,omitempty"`
+	Membership  string               `json:"membership,omitempty"`
+	Grant       *TeamPolicySelection `json:"grant,omitempty"`
+	Name        string               `json:"name,omitempty"`
+	Network     string               `json:"network,omitempty"`
+	Gateway     string               `json:"gateway,omitempty"`
+	Since       string               `json:"since,omitempty"`
+	Invitation  string               `json:"invitation,omitempty"`
+	CanCreate   bool                 `json:"can_create"`
+	Leaving     bool                 `json:"leaving,omitempty"`
+	Problem     string               `json:"problem,omitempty"`
 }
 
 type networkTeamReply struct {
@@ -202,7 +203,9 @@ func (s *Service) PairedTeam(ctx context.Context, n Network, in NetworkTeamReque
 	}
 	status, err := call(ctx, client, http.MethodPost, c.Address, networkTeamPath, c.DeviceKey, in, &reply)
 	if err != nil {
-		return NetworkTeam{}, err
+		// A lost status read does not mean the network left its team. Only
+		// preserve display data until the next regular poll, never retry writes.
+		return NetworkTeam{Interrupted: in.Action == "team-status" && lostPresenceReply(err)}, err
 	}
 	switch status {
 	case http.StatusOK:
@@ -211,6 +214,9 @@ func (s *Service) PairedTeam(ctx context.Context, n Network, in NetworkTeamReque
 		}
 		if reply.Team.Problem != "" {
 			return NetworkTeam{}, errors.New(reply.Team.Problem)
+		}
+		if in.Action == "team-status" {
+			s.noteMemberRead(c)
 		}
 		return reply.Team, nil
 	case http.StatusNotFound:

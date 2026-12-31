@@ -12,7 +12,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     page.setDefaultTimeout(4500);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    let pending,teamReads=0,broker='first';
+    let pending,teamReads=0,broker='first',interrupted=false;
     const status={network:'Fixture',name:'Studio',gateway:'Gateway',membership:'m',grant:{policy:'ask',revision:'r'}};
     await page.route('**/*',async route=>{
       const {pathname:p,searchParams:query}=new URL(route.request().url());
@@ -24,7 +24,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
         const json={host:{addresses:[],devices:[]},peers:[],member:{connected:true,reachable:true,broker_id:broker,device_id:'paired'}};
         if(query.has('team')){
           teamReads++;
-          json.paired_team=broker==='first'?status:{};
+          json.paired_team=broker==='first'?(interrupted?{problem:'EOF',interrupted:true}:status):{};
         }
         if(pending)await pending;
         return route.fulfill({json});
@@ -92,6 +92,16 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.locator('#team-roster').getByText('Studio Mac').waitFor();
     assert.equal(await page.locator('#team-roster tbody th').innerText(),'Design');
     assert.match(await page.locator('#team-roster tbody').innerText(),/В сети/);
+    interrupted=true;
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(()=>document.querySelector('#team-link-status').textContent==='Проверяем…');
+    assert(await page.locator('#team-roster').getByText('Studio Mac').isVisible());
+    assert.equal(await page.isVisible('#team-join-form'),false);
+    assert(await page.isDisabled('[data-team-open=leave]'));
+    assert.equal(await page.locator('#team-share').textContent(),'');
+    interrupted=false;
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor();
     await page.click('#team-tab-local');
     broker='second';
     await poll();

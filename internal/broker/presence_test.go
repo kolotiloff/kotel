@@ -748,7 +748,7 @@ func TestPresenceLostReplyChecksContactWithoutPublishingAgain(t *testing.T) {
 		t.Fatal("lost reply hid a working inbox or refreshed the roster")
 	}
 	s.mu.Lock()
-	s.lastInbox = time.Now().Add(-PresenceInterval)
+	s.lastMemberRead = time.Now().Add(-PresenceInterval)
 	s.mu.Unlock()
 	s.ReportPresence(ctx(t))
 	if s.Status().Member.Reachable {

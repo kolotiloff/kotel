@@ -3233,7 +3233,7 @@ Return a display-only list of other network hosts to a paired desktop, scoped to
 
 ## D-733 · 2026-12-31 · Reachability during overlapping waits (T-604)
 
-Account for idle chat and inference waits at each forwarding hop within the existing shared poll budget. When full, defer a watch and allow queued inference work to leave immediately. Following transport resets, a successful inbox exchange with the same verified membership within six seconds can preserve an already reachable status. It cannot establish a new connection, confirm an uncertain write, refresh peer data or override a refusal. Limit extra recovery wakeups to one cycle per presence interval for that membership.
+Account for idle chat and inference waits at each forwarding hop within the existing shared poll budget. When full, defer a watch and allow queued inference work to leave immediately. Following transport resets, a successful inbox or team status exchange with the same verified membership within six seconds can preserve an already reachable status. It cannot establish a new connection, confirm an uncertain write, refresh peer data or override a refusal. Limit extra recovery wakeups to one cycle per presence interval for that membership.
 
 ## D-734 · 2026-12-31 · Independent project advice (T-604)
 

@@ -158,13 +158,13 @@ type Service struct {
 	batchSkipNetwork Network
 	batchSkipUntil   time.Time
 	// former are this computer's own devices from earlier connections.
-	former     []formerDevice
-	lastInbox  time.Time
-	checkedAt  string
-	reachable  bool
-	memberErr  string
-	damaged    bool // the connection file exists but cannot be read
-	connecting bool
+	former         []formerDevice
+	lastMemberRead time.Time
+	checkedAt      string
+	reachable      bool
+	memberErr      string
+	damaged        bool // the connection file exists but cannot be read
+	connecting     bool
 
 	// presence reports this computer's agents; peers is the member's last
 	// list of computers from its broker.
@@ -892,13 +892,18 @@ func (s *Service) Inbox(ctx context.Context, n Network, after int64) ([]Message,
 	if err == nil {
 		// ReadInbox verified both identities. This is evidence of contact only,
 		// never a fresh roster, capability report or delivery acknowledgment.
-		s.mu.Lock()
-		if s.member != nil && *s.member == c {
-			s.lastInbox = time.Now()
-		}
-		s.mu.Unlock()
+		s.noteMemberRead(c)
 	}
 	return messages, err
+}
+
+// Only validated reads for this exact membership can corroborate presence.
+func (s *Service) noteMemberRead(c Connection) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.member != nil && *s.member == c {
+		s.lastMemberRead = time.Now()
+	}
 }
 
 // shortCodeOf returns the 6 digits of a short invitation code, which the

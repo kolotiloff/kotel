@@ -145,10 +145,16 @@ func TestPairedTeamEnrollment(t *testing.T) {
 	if err != nil || view.Invitation != c.Link() || view.Gateway != host.Status().Host.Addresses[0] {
 		t.Fatal("incorrect invitation on member", err)
 	}
+	first.mu.Lock()
+	verified := !first.lastMemberRead.IsZero()
+	first.mu.Unlock()
+	if !verified {
+		t.Fatal("verified team status did not corroborate contact")
+	}
 	if err := host.Revoke(n.Self); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := first.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"}); !errors.Is(err, ErrRevoked) {
+	if denied, err := first.PairedTeam(ctx(t), n, NetworkTeamRequest{Action: "team-status"}); !errors.Is(err, ErrRevoked) || denied.Interrupted {
 		t.Fatalf("revoked device: %v", err)
 	}
 }

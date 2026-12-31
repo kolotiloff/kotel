@@ -392,9 +392,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		return
 	}
 	// Both the report and its independent probe can be reset under load.
-	// Keep a live membership only while authenticated inbox traffic confirms
+	// Keep a live membership only while authenticated inbox or team reads confirm
 	// it within two ordinary inbox intervals. Never mask a refusal or revocation.
-	if lostPresenceReply(err) && s.reachable && time.Since(s.lastInbox) < 6*time.Second {
+	if lostPresenceReply(err) && s.reachable && time.Since(s.lastMemberRead) < 6*time.Second {
 		contact = true
 	}
 	s.checkedAt, s.reachable, s.memberErr = time.Now().UTC().Format(time.RFC3339), err == nil, ""

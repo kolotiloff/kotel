@@ -10352,7 +10352,7 @@ window.kotelWindowReady=(async () => {
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
     // Ordinary network polls omit team data. Keep only display fields, never an
     // invitation, permission, or revision from a previous status response.
-    const pending=paired&&!server.paired_team;
+    const pending=paired&&(!server.paired_team||server.paired_team.interrupted===true);
     if(!paired||!server.member.broker_id||!server.member.device_id||server.member.reachable===false||
       lastTeamSummary?.owner!==owner||Date.now()-lastTeamSummary?.time>60000)lastTeamSummary=null;
     if(!pending){
@@ -10361,7 +10361,7 @@ window.kotelWindowReady=(async () => {
         snapshot?.name&&!snapshot.problem&&!snapshot.leaving
         ?{owner,time:Date.now(),data:{name:snapshot.name,network:snapshot.network,gateway:snapshot.gateway,since:snapshot.since,roster:snapshot.roster}}:null;
     }
-    const setup=paired?(server.paired_team||lastTeamSummary?.data||{}):team,grant=setup.grant;
+    const setup=paired?(pending?lastTeamSummary?.data||{}:server.paired_team):team,grant=setup.grant;
     $('team-connection').hidden=pending&&!lastTeamSummary;
     $('team-grant-card').hidden=pending&&!lastTeamSummary;
     if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
@@ -10418,7 +10418,7 @@ window.kotelWindowReady=(async () => {
     const teamStatus=$('team-link-status');
     teamStatus.textContent=pending?tr('Проверяем…'):teamConnected?tr('Подключено'):tr('Нет связи');
     teamStatus.classList.toggle('am-good',teamConnected&&!pending);
-    teamStatus.title=setup.problem||'';
+    teamStatus.title=server.paired_team?.problem||setup.problem||'';
     const leave=shared.querySelector('[data-team-open=leave]');
     leave.hidden=!!setup.leaving;
     $('team-transfer-status').hidden=!setup.leaving;
