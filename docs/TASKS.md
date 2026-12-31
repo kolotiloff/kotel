@@ -1,6 +1,6 @@
 # Tasks
 
-**T-606 · Stop settings churn.** Stabilize My Network, Team, Storage and Permissions during short connection losses. Keep background errors out of cards, retain the top connectivity notification and verify six clients sharing a public address, including a new round arriving before the previous round releases its slots.
+**T-606 · Stop settings churn.** Stabilize My Network, Team, Storage and Permissions during short connection losses. Keep background errors out of cards, retain the top connectivity notification and verify six clients sharing a public address, including a new round arriving before the previous round releases its slots. Released in 1.0.63 (364). The upgraded VPS passed the live Team poll; desktop installation and second-network confirmation remain open.
 
 **T-605 · Independent session recipients.** Allow an independent session to choose between private advice and the shared Workers feed. Surface private threads under Workers, retain separate histories and read cursors, and test with concurrent observers.
 
