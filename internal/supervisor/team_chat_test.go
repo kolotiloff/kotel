@@ -372,6 +372,12 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		if v := human(b, general); len(v.Rooms[1].Board.Sessions) != 0 {
 			t.Fatal("another network saw the session in its roster")
 		}
+		archived := human(a, broker.ChatRequest{Action: "history", Room: thread, Target: "session-archive-v1:0::"})
+		sessionBoard := archived.Rooms[1].Board
+		if sessionBoard.HiddenOfflineSessions == nil || *sessionBoard.HiddenOfflineSessions != 0 ||
+			len(sessionBoard.Sessions) != 1 || sessionBoard.Sessions[0].ID != thread || len(archived.Posts) != 1 {
+			t.Fatal("the paged directory lost the open private thread")
+		}
 		if out := agent(b, inbox, true); out["sessions"] != nil || len(out["messages"].([]broker.ChatPost)) != 0 {
 			t.Fatal("another network saw the session's message", out)
 		}

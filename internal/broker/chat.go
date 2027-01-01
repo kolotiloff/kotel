@@ -95,19 +95,20 @@ type ChatPresence struct {
 }
 
 type ChatRoom struct {
-	Presence         map[string]ChatPresence `json:"presence,omitempty"`
-	TeamCoordinators *ChatRoom               `json:"teamCoordinators,omitempty"`
-	Workers          *ChatRoom               `json:"workers,omitempty"`
-	WorkerKey        string                  `json:"workerKey,omitempty"`
-	Sessions         []ChatSession           `json:"sessions,omitempty"`
-	Online           int                     `json:"online,omitempty"`
-	ChangedAt        map[string]int64        `json:"changedAt,omitempty"`
-	Origin           bool                    `json:"origin,omitempty"`
-	Offline          []string                `json:"offline,omitempty"`
-	Mapped           bool                    `json:"mapped,omitempty"`
-	Board            *ChatRoom               `json:"board,omitempty"`
-	Bound            bool                    `json:"bound,omitempty"`
-	ProjectKey       string                  `json:"projectKey,omitempty"`
+	HiddenOfflineSessions *int                    `json:"hiddenOfflineSessions,omitempty"`
+	Presence              map[string]ChatPresence `json:"presence,omitempty"`
+	TeamCoordinators      *ChatRoom               `json:"teamCoordinators,omitempty"`
+	Workers               *ChatRoom               `json:"workers,omitempty"`
+	WorkerKey             string                  `json:"workerKey,omitempty"`
+	Sessions              []ChatSession           `json:"sessions,omitempty"`
+	Online                int                     `json:"online,omitempty"`
+	ChangedAt             map[string]int64        `json:"changedAt,omitempty"`
+	Origin                bool                    `json:"origin,omitempty"`
+	Offline               []string                `json:"offline,omitempty"`
+	Mapped                bool                    `json:"mapped,omitempty"`
+	Board                 *ChatRoom               `json:"board,omitempty"`
+	Bound                 bool                    `json:"bound,omitempty"`
+	ProjectKey            string                  `json:"projectKey,omitempty"`
 
 	InvitedByMe []string  `json:"invitedByMe,omitempty"`
 	ID          string    `json:"id"`
@@ -1138,7 +1139,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 		if board {
-			if v.Rooms[0].Sessions, e = sessionDirectory(tx, parent, d.Person, who, now); e != nil {
+			if e = v.Rooms[0].loadSessions(tx, parent, d.Person, who, now, nil); e != nil {
 				return nil, e
 			}
 			workerSummary, e := roomSummary(tx, workerGroup(parent, now), who)
@@ -1172,6 +1173,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 			}
 		}
 	} else {
+		archive := sessionArchive(q.Target, team)
 		for k, item := range book.Devices {
 			if k == key || item.Network != network || (item.Person != d.Person && !(item.Person == "" && item.Name == book.People[d.Person])) {
 				continue
@@ -1224,7 +1226,7 @@ func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest,
 						return nil, e
 					}
 					board.Bound = s.Agent != nil && s.Agent.Device == d.ID
-					if board.Sessions, e = sessionDirectory(tx, g, d.Person, d.Person, now); e != nil {
+					if e = board.loadSessions(tx, g, d.Person, d.Person, now, archive); e != nil {
 						return nil, e
 					}
 					for _, id := range board.People {

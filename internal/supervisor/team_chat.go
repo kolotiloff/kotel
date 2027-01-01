@@ -23,8 +23,9 @@ type chatWindow struct {
 
 // Only an explicit drawer open can enroll the first device. State polling
 // for badges must not create a participant or an extra link request.
-func (s *Supervisor) openChat(ctx context.Context) (*broker.ChatView, error) {
-	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+func (s *Supervisor) openChat(ctx context.Context, target string) (*broker.ChatView, error) {
+	state := broker.ChatRequest{Action: "state", Target: target}
+	v, err := s.chatExchange(ctx, state)
 	if err != nil {
 		return nil, err
 	}
@@ -37,18 +38,18 @@ func (s *Supervisor) openChat(ctx context.Context) (*broker.ChatView, error) {
 	default:
 		return v, nil
 	}
-	q := broker.ChatRequest{Action: "enter", Scope: v.Scope}
+	q := broker.ChatRequest{Action: "enter", Scope: v.Scope, Target: target}
 	entered, err := s.chatExchange(ctx, q)
 	if err != nil || entered.State != "rejected" || entered.Problem != "membership" {
 		return entered, err
 	}
 	// A 1.0.54 gateway rejects unknown operations before membership.
 	// Recheck the scope before using its existing fresh-enrollment path.
-	current, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	current, err := s.chatExchange(ctx, state)
 	if err != nil || current.Scope != v.Scope || current.State != "join" {
 		return current, err
 	}
-	return s.chatExchange(ctx, broker.ChatRequest{Action: "enroll", Scope: v.Scope})
+	return s.chatExchange(ctx, broker.ChatRequest{Action: "enroll", Scope: v.Scope, Target: target})
 }
 
 func (s *Supervisor) chatExchange(ctx context.Context, q broker.ChatRequest) (*broker.ChatView, error) {
@@ -164,7 +165,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	var v *broker.ChatView
 	var err error
 	if q.Action == "open" {
-		v, err = s.openChat(ctx)
+		v, err = s.openChat(ctx, q.Target)
 	} else {
 		v, err = s.chatExchange(ctx, q)
 	}
@@ -185,6 +186,9 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		if changed {
 			// Only refresh the read model. Never repeat an invitation or mutation.
 			read := broker.ChatRequest{Action: "state"}
+			if q.Action == "state" || q.Action == "open" {
+				read.Target = q.Target
+			}
 			if q.Action == "history" {
 				read = q
 			}

@@ -1,5 +1,7 @@
 # Tasks
 
+**T-608 · Group chat participants by presence.** Implemented online and offline sections and a History action for disconnected independent sessions. Verified in Chromium and WebKit. Ready for review. Limit the initial offline session directory to 20 recent threads plus all unread threads. Expand in batches of 20 without losing the open thread or affecting unread navigation.
+
 **T-607 · Team chat spacing and unread navigation.** Open at the first unread post in the selected room or private session, retain the unread count for offscreen messages, and increase the gap between adjacent message groups.
 
 **T-606 · Stop settings churn.** Stabilize My Network, Team, Storage and Permissions during short connection losses. Keep background errors out of cards, retain the top connectivity notification and verify six clients sharing a public address, including a new round arriving before the previous round releases its slots.

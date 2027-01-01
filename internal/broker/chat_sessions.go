@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"slices"
@@ -17,6 +18,8 @@ type chatSession struct {
 }
 
 type ChatSession struct {
+	activity   int64
+	lastPost   int64
 	Worker     string    `json:"worker,omitempty"`
 	Audience   string    `json:"audience"`
 	ID         string    `json:"id"`
@@ -27,6 +30,45 @@ type ChatSession struct {
 	Unread     int       `json:"unread"`
 	Latest     int64     `json:"latestSeq"`
 	LatestPost *ChatPost `json:"latest,omitempty"`
+}
+
+const (
+	offlineSessionPageSize        = 20
+	sessionArchivePrefix          = "session-archive-v1:"
+	forwardedSessionArchivePrefix = "forwarded-" + sessionArchivePrefix
+)
+
+// chatSessionArchive opts a desktop into a bounded offline directory.
+// Extra expands only the named project. Keep preserves an open private thread.
+type chatSessionArchive struct {
+	project string
+	extra   int
+	keep    string
+}
+
+// Read requests can use their existing Target field so an older host can
+// still forward them through its strict JSON decoder.
+func sessionArchive(target, team string) *chatSessionArchive {
+	payload, ok := strings.CutPrefix(target, sessionArchiveTargetPrefix(team))
+	if !ok {
+		return nil
+	}
+	fields := strings.SplitN(payload, ":", 3)
+	if len(fields) != 3 {
+		return nil
+	}
+	extra, err := strconv.Atoi(fields[0])
+	if err != nil {
+		return nil
+	}
+	return &chatSessionArchive{project: fields[1], extra: extra, keep: fields[2]}
+}
+
+func sessionArchiveTargetPrefix(team string) string {
+	if team != "" {
+		return forwardedSessionArchivePrefix
+	}
+	return sessionArchivePrefix
 }
 
 func SessionRoom(project, person, token string) string {
@@ -42,7 +84,13 @@ func IsProjectSessionRoom(project, id string) bool {
 	return sessionRoom(id) && id[2:34] == project
 }
 
-func sessionDirectory(tx *sql.Tx, group chatGroup, person, viewer string, now int64) ([]ChatSession, error) {
+func (room *ChatRoom) loadSessions(tx *sql.Tx, group chatGroup, person, viewer string, now int64, archive *chatSessionArchive) error {
+	const unread = "SELECT count(*),coalesce(max(seq),0) FROM chat_posts WHERE room=? AND seq>? AND author<>?"
+	const unreadAndActivity = `
+		SELECT unread.count, unread.latest, coalesce(last.seq,0), coalesce(last.at,0)
+		FROM (SELECT count(*) AS count, coalesce(max(seq),0) AS latest
+		      FROM chat_posts WHERE room=? AND seq>? AND author<>?) AS unread
+		LEFT JOIN (SELECT seq,at FROM chat_posts WHERE room=? AND seq>? ORDER BY seq DESC LIMIT 1) AS last ON 1`
 	member := group.Seats[person]
 	out := make([]ChatSession, 0, len(member.Sessions))
 	for id, session := range member.Sessions {
@@ -51,15 +99,17 @@ func sessionDirectory(tx *sql.Tx, group chatGroup, person, viewer string, now in
 		if viewer != person {
 			through = session.AgentRead
 		}
-		if err := tx.QueryRow("SELECT count(*),coalesce(max(seq),0) FROM chat_posts WHERE room=? AND seq>? AND author<>?", id, max(through, member.Since), viewer).Scan(&rc.Unread, &rc.Latest); err != nil {
-			return nil, err
+		var err error
+		if archive != nil && !rc.Online {
+			var lastAt int64
+			err = tx.QueryRow(unreadAndActivity, id, max(through, member.Since), viewer, id, member.Since).
+				Scan(&rc.Unread, &rc.Latest, &rc.lastPost, &lastAt)
+			rc.activity = max(session.Seen, lastAt)
+		} else {
+			err = tx.QueryRow(unread, id, max(through, member.Since), viewer).Scan(&rc.Unread, &rc.Latest)
 		}
-		if viewer == person && rc.Latest > 0 {
-			p := &ChatPost{Seq: rc.Latest, Room: id}
-			if err := tx.QueryRow("SELECT author,name,text,at FROM chat_posts WHERE room=? AND seq=?", id, rc.Latest).Scan(&p.Author, &p.Name, &p.Text, &p.At); err != nil {
-				return nil, err
-			}
-			rc.LatestPost = p
+		if err != nil {
+			return err
 		}
 		out = append(out, rc)
 	}
@@ -70,12 +120,58 @@ func sessionDirectory(tx *sql.Tx, group chatGroup, person, viewer string, now in
 			}
 			return 1
 		}
-		if a.Name == b.Name {
-			return strings.Compare(a.ID, b.ID)
+		if archive != nil && !a.Online {
+			if order := cmp.Compare(b.activity, a.activity); order != 0 {
+				return order
+			}
+			if order := cmp.Compare(b.lastPost, a.lastPost); order != 0 {
+				return order
+			}
 		}
-		return strings.Compare(a.Name, b.Name)
+		if order := strings.Compare(a.Name, b.Name); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
 	})
-	return out, nil
+	if archive != nil {
+		extra := 0
+		if archive.project == group.ID {
+			extra = min(max(archive.extra, 0), len(out))
+		}
+		offline := 0
+		hidden := 0
+		out = slices.DeleteFunc(out, func(session ChatSession) bool {
+			if session.Online {
+				return false
+			}
+			if offline < offlineSessionPageSize {
+				offline++
+				return false
+			}
+			if session.Unread > 0 || session.ID == archive.keep {
+				return false
+			}
+			if extra > 0 {
+				extra--
+				return false
+			}
+			hidden++
+			return true
+		})
+		room.HiddenOfflineSessions = &hidden
+	}
+	for i := range out {
+		session := &out[i]
+		if viewer == person && session.Latest > 0 {
+			p := &ChatPost{Seq: session.Latest, Room: session.ID}
+			if err := tx.QueryRow("SELECT author,name,text,at FROM chat_posts WHERE room=? AND seq=?", session.ID, session.Latest).Scan(&p.Author, &p.Name, &p.Text, &p.At); err != nil {
+				return err
+			}
+			session.LatestPost = p
+		}
+	}
+	room.Sessions = out
+	return nil
 }
 
 func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string, q ChatRequest, view *ChatView, now int64) (*ChatView, error) {
@@ -342,7 +438,13 @@ func exchangeSession(tx *sql.Tx, book chatBook, device ChatDevice, source string
 		return view, nil
 	}
 	// The desktop still needs the ordinary project directory while viewing a thread.
-	current, err := chatDirectory(tx, view.Team, device.Network, view.Scope, source, ChatRequest{Action: "state", Scope: view.Scope, NetworkName: view.NetworkName}, now)
+	target := q.Target
+	if archive := sessionArchive(target, view.Team); archive != nil {
+		target = sessionArchiveTargetPrefix(view.Team) + strconv.Itoa(archive.extra) + ":" + archive.project + ":" + q.Room
+	}
+	current, err := chatDirectory(tx, view.Team, device.Network, view.Scope, source, ChatRequest{
+		Action: "state", Scope: view.Scope, NetworkName: view.NetworkName, Target: target,
+	}, now)
 	if err != nil {
 		return nil, err
 	}

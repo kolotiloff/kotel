@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-608 · Chat participants.** The roster groups online participants first, offline participants second, and entries without a known status last. An offline independent session opens its existing private thread through History. The roster initially includes the 20 most recent offline sessions and every unread session. Show more requests the next 20 older read sessions. Compatible hosts bound the directory on the server, and earlier hosts use the same visible limit on the desktop.
+
 **T-607 · Team chat.** Reopening from the sidebar unread badge seeks the first unread post even when the room has a saved scrollback page. Project chat rows can open the unread private thread behind their badge. The timestamp still belongs to its message, with a 24 px gap before the next bubble.
 
 **T-606 · Network settings and storage.** Include T-604 through T-606 in 1.0.63 (364). Cancelled the queued release after hosted Linux found a presence interruption under simultaneous settings traffic. Give each public source headroom for two overlapping rounds of short requests while keeping two idle polls per source and the shared public cap. Keep the independent read-only presence probe and team status recovery. Only the top notice reports background outages. Keep storage measurements visible and format decimal MB and GB. Verify live team and network settings after updating all members and the gateway.
