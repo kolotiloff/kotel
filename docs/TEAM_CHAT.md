@@ -143,7 +143,7 @@ The examples below also describe planned group targeting, acknowledgment and del
 
 ### Administrator sessions
 
-Open the project's Coordinators chat and use **Copy MCP configuration** in Program Settings → Chat. Add that server to the external client using its MCP configuration format. The template supplies the local Kotel executable and the exact project room. The first MCP connection adds the session to Participants automatically. The name defaults to the MCP client and a number. Add `--name` to identify a specific activity or `--agent` to override the client label. Each MCP process starts its own thread. To reopen a specific thread after reconnect, set a private `--id` of 32 hexadecimal characters in the session's launch arguments. Give each independent session its own ID.
+An independent agent with the project's Kotel MCP connection can use `administrator_chat` to contact its current coordinator. On first use, Kotel adds a thread for that connection to Participants. The agent can return to the same conversation while the connection is active.
 
 The session uses `administrator_chat` for sending, waiting, reading and history. The local administrator opens the thread in Participants. The current coordinator sees the thread in `coordinator_chat` inbox and can use its `thread` field to reply. Each reader has an independent read position. The session, the local administrator and their current coordinator have access to the thread. The gateway derives session identity from the project, the authenticated network member and the session ID. Session messages carry the `administrator_session` role and no owner authority. Chat accepts text and quoted replies in this thread.
 

@@ -51,7 +51,6 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             return send({ok:true,result:{scope,self:'a',room:'w:work',target:'w:editor'}});
           }
           if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
-          if(data.action==='session_config')return send({ok:true,result:{mcpServers:{kotel_project:{command:'kotel',args:['administrator-session','--room','work']}}}});
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
             board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal',
@@ -1223,6 +1222,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#team-chat-open').click();
     await feed.locator('.am-archive-loading').waitFor();
     assert.equal(await feed.locator('article').count(),0);
+    assert.ok(await feed.evaluate(n=>{
+      const area=n.getBoundingClientRect(),mark=n.querySelector('.am-activity-mark').getBoundingClientRect();
+      return Math.abs(mark.left+mark.width/2-area.left-area.width/2)<2 &&
+        Math.abs(mark.top+mark.height/2-area.top-area.height/2)<2;
+    }),'initial loading is centered in the empty message viewport');
     releaseChanged();
     await feed.locator('[data-seq="10001"]').waitFor();
     // A reload can interrupt a pending chat poll in WebKit. Close the old
@@ -1419,11 +1423,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             assert.equal(await chat.getByRole('button',{name:'Скопировать настройки MCP'}).count(),0);
             await chat.locator('header').getByRole('button',{name:'Настройки чата'}).click();
             const settings=page.locator('#settings-dialog');
-            await Promise.all([
-              page.waitForResponse(r=>r.url().endsWith('/api/team-chat')&&r.request().postDataJSON().action==='session_config'),
-              settings.getByRole('button',{name:'Скопировать настройки MCP'}).click(),
-            ]);
-            assert(actions.includes('session_config'));
+            assert.equal(await settings.getByRole('button',{name:'Скопировать настройки MCP',includeHidden:true}).count(),0);
             await settings.locator('#settings-close').click();
             await chat.getByRole('button',{name:'Переписка Импорт ассетов'}).click();
             await chat.getByText('Кто сегодня меняет импорт?').waitFor();
