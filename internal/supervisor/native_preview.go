@@ -27,7 +27,7 @@ func previewTool() map[string]any {
 	size := map[string]any{"type": "integer", "minimum": 1, "maximum": 2048}
 	return map[string]any{
 		"name":        "inspect_image",
-		"description": "Zoom into the latest image preview. Pass its image_id and a rectangle in original pixels. Use a smaller region for fine details.",
+		"description": "Open the project picture with read_file first, or fetch a chat attachment with project_chat(action=images) when available. If the preview returns an image_id, pass that ID and an in-bounds rectangle in original pixels to zoom.",
 		"inputSchema": map[string]any{"type": "object", "additionalProperties": false,
 			"required":   []string{"image_id", "x", "y", "width", "height"},
 			"properties": map[string]any{"image_id": map[string]string{"type": "string"}, "x": coordinate, "y": coordinate, "width": size, "height": size}},
@@ -35,7 +35,7 @@ func previewTool() map[string]any {
 }
 
 func previewError() ([]map[string]any, bool) {
-	return []map[string]any{{"type": "text", "text": "Image unavailable or invalid region. Fetch the original picture again and check its dimensions."}}, true
+	return []map[string]any{{"type": "text", "text": "Image unavailable or invalid region. Reopen the picture with read_file(path) or its chat message with project_chat(action=images, seq, index). Use the latest returned image_id and a rectangle inside the displayed dimensions."}}, true
 }
 
 func (p *nativeImagePreview) open(data []byte) ([]map[string]any, bool) {

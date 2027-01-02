@@ -17,7 +17,7 @@ const NativeTaskPrompt = "Before answering, call kotel_task.read_task with {} to
 const NativeQuestionMarker = "KOTEL_ASK"
 
 // Only the project worker that can record a native blocking question adds this to the brief.
-const NativeQuestionInstruction = `If you need a decision from your coordinator to continue, send your entire final reply as ` + NativeQuestionMarker + ` "Your question?" with the question as one JSON string. The task will wait. On resumption, read the question and answer in read_task and continue the same task. Otherwise return your final report directly.`
+const NativeQuestionInstruction = `If a decision or missing reference picture blocks all further work, ask your coordinator. Send your entire final reply as ` + NativeQuestionMarker + ` "Your question?" with the question as one JSON string. The task will wait. On resumption, read the question and answer in read_task and continue the same task. Otherwise return your final report directly.`
 
 // The agent owns the full interaction. Its only project is on the paired
 // worker. Never inherit the project computer's CLI flags or local permissions.

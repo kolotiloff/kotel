@@ -227,7 +227,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(endpointSaves.at(-1).clear_api_key,true);
     assert.equal(endpointSaves.at(-1).api_key,'');
     assert(endpointSaves.slice(0,-1).every(payload=>!payload.clear_api_key&&!payload.api_key));
-    assert.equal(await endpointField.getAttribute('placeholder'),'Если сервис требует ключ');
+    await page.locator('#local-ep-key[placeholder="Если сервис требует ключ"]').waitFor();
     await page.click('#local-endpoint-close');
     await page.click('.am-settings-nav [data-tab=agents]');
     const card=page.locator('#agents article[data-provider=codex]');
