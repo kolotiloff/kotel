@@ -1,5 +1,7 @@
 # Tasks
 
+**T-609 · Implemented on the development branch.** Audited desktop settings and removed Save and Cancel from preference editors. Switches and selections apply on change, text commits on blur or Enter, and creation, credential handling and destructive operations have explicit actions.
+
 **T-607 · Team chat spacing and unread navigation.** Open at the first unread post in the selected room or private session, retain the unread count for offscreen messages, and increase the gap between adjacent message groups.
 
 **T-606 · Stop settings churn.** Stabilize My Network, Team, Storage and Permissions during short connection losses. Keep background errors out of cards, retain the top connectivity notification and verify six clients sharing a public address, including a new round arriving before the previous round releases its slots.

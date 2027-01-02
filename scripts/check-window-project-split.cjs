@@ -1578,7 +1578,7 @@ if (require.main === module) (async()=>{
     }finally{await pendingUpdate.close();}
     let toolArchiveState='',toolArchiveVersion=0,pendingPick,pendingStart,pendingFirstFeed,toolsAntigravity=false;
     const archiveChanges=[];
-    let draftHostsNetwork=false;
+    let draftHostsNetwork=false,linuxName=linux.name;
     const editableProjects=projects.map(project=>({...project}));
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
@@ -1612,8 +1612,15 @@ if (require.main === module) (async()=>{
       }
       if(p==='game'&&url.pathname==='/api/task-history')return {json:{tasks:[]}};
       if(p==='tools'&&url.pathname==='/api/task-history')return {json:{tasks:[toolOlder]}};
-      if(url.pathname==='/api/server'){
-        const result=reply(url,p,projects);
+      if(url.pathname==='/api/server'||url.pathname==='/api/server-action'&&JSON.parse(seen.at(-1).body).action==='rename-device'){
+        const rename=url.pathname==='/api/server-action';
+        const result=reply(new URL('/api/server',url),p,projects);
+        if(rename){
+          const change=JSON.parse(seen.at(-1).body);
+          assert.equal(change.device,linux.id);
+          linuxName=change.name;
+        }
+        result.peers.find(peer=>peer.id===linux.id).name=linuxName;
         const cursor=result.peers.find(peer=>peer.id==='pc1').agents.find(agent=>agent.agent==='cursor');
         cursor.models.push(...Array.from({length:12},(_,index)=>'test-model-'+index));
         if(draftHostsNetwork){
@@ -1622,7 +1629,7 @@ if (require.main === module) (async()=>{
           delete result.peers.find(peer=>peer.id==='pc2').version;
           result.peers.find(peer=>peer.id==='linux').age=100;
         }
-        return {json:result};
+        return {json:rename?{ok:true,result}:result};
       }
       if(url.pathname==='/api/self-update')return {json:{installed_version:'1.0.9',version:'1.0.10',state:'available'}};
       if(url.pathname==='/api/task-start'){
@@ -2089,7 +2096,16 @@ if (require.main === module) (async()=>{
           await computer('Ноут-Linux').click({button:'right'});
           assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Переименовать компьютер','Удалить из сети']);
           assert.deepEqual(await menu.evaluate(deviceMenuInsets),[17,17,17,17]);
-          await draftPage.keyboard.press('Escape');
+          await menu.getByRole('menuitem',{name:'Переименовать компьютер'}).click();
+          const renameDialog=draftPage.locator('#peer-name-dialog');
+          const renameField=renameDialog.getByRole('textbox',{name:'Название компьютера'});
+          await renameField.fill('Ноутбук');
+          await renameField.press('Enter');
+          await computer('Ноутбук').waitFor();
+          await renameField.fill(linux.name);
+          await renameDialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+          await renameDialog.waitFor({state:'hidden'});
+          await computer(linux.name).waitFor();
           await peer.press('Shift+F10');
           assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),
             ['Переименовать компьютер','Перенести сервер сюда','Удалить из сети','Обновить версию']);
@@ -2310,11 +2326,7 @@ if (require.main === module) (async()=>{
       assert.equal(await modelPicker.getByRole('button',{name:'Добавить свой вариант',exact:true}).count(),0);
       await search.clear();
       await draftPage.mouse.move(0,0);
-      await modelPicker.locator('#agent-model-save').evaluate(async button=>{
-        await Promise.all(button.getAnimations().map(animation=>animation.finished));
-      });
-      assert.deepEqual(await controlStyle(modelPicker.locator('#agent-model-save')),settingsControl);
-      await modelPicker.getByRole('button',{name:'Отмена',exact:true}).click();
+      await modelPicker.getByRole('button',{name:'Закрыть',exact:true}).click();
       await agentSettings.getByRole('button',{name:'Закрыть',exact:true}).click();
       const selectedChat=await draftPage.locator('#thread').textContent();
       await settingsDialog.locator('#settings-close').click();

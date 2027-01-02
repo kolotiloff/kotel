@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -348,6 +349,37 @@ func TestOpenAIModelDiscoveryAndKeyValidation(t *testing.T) {
 	ids, err := api.models(t.Context(), "sk-dummy")
 	if err != nil || strings.Join(ids, ",") != "gpt-4o,gpt-5-mini" {
 		t.Fatal(ids, err)
+	}
+}
+
+func TestOpenAIHarnessPreservesCredential(t *testing.T) {
+	store, err := core.Open(filepath.Join(t.TempDir(), dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s := &Supervisor{store: store}
+	s.openAI.transport = openAITransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("changing the default harness contacted the provider")
+		return nil, nil
+	})
+	want := core.OpenAISettings{
+		Revision: "old", Harness: "pi", Broker: "network", Owner: "desktop",
+		KeyRef: "key-reference", Route: strings.Repeat("a", 32), Devices: []string{"local"}, Models: []string{"gpt-5-test"},
+	}
+	if err := store.SetOpenAISettings("", want); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfigureOpenAI(t.Context(), json.RawMessage(`{"action":"harness","harness":"kotel","revision":"old"}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.OpenAISettings()
+	if err != nil || got.Revision == want.Revision {
+		t.Fatal("harness change did not advance the revision", err)
+	}
+	want.Revision, want.Harness = got.Revision, "kotel"
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("harness change modified another setting")
 	}
 }
 

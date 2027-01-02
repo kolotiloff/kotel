@@ -575,7 +575,7 @@
 <label class="am-field" for="fb-text">Что не так или чего не хватает<textarea id="fb-text" class="am-fb-text" rows="5" maxlength="5000" placeholder="Например: после ответа исполнителю окно уехало вниз"></textarea></label>
 <div id="fb-shot" class="am-fb-shot"><div id="fb-shot-empty" class="am-fb-shot-empty"><span class="am-small am-muted">Снимок окна: вставьте его (⌘V или Ctrl+V) или перетащите сюда</span><button id="fb-pick" type="button">Выбрать файл</button><input id="fb-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><div id="fb-shot-full" class="am-fb-shot-full" hidden><img id="fb-thumb" alt="Снимок"><span id="fb-shot-info" class="am-small"></span><button id="fb-shot-remove" class="am-icon-btn am-close-x" type="button" aria-label="Убрать снимок" title="Убрать снимок"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
 <p class="am-small am-muted">Отзыв сохраняется на этом компьютере вместе с версией программы. Все отзывы можно выгрузить одним файлом здесь или попросить об этом координатора.</p>
-<div class="am-fb-actions"><button id="fb-export" type="button"></button><button id="fb-save" class="am-primary" type="button">Сохранить</button></div><div id="fb-saved" class="am-fb-saved" hidden><p id="fb-dir" class="am-small am-muted"></p><div class="am-code-wrap"><code id="fb-path" class="am-code-block"></code><button id="fb-copy" class="am-icon-btn am-copy-btn" type="button" aria-label="Скопировать путь к файлу" title="Скопировать путь к файлу"><svg class="am-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><svg class="am-done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div><div class="am-fb-clear-row"><p class="am-small am-muted">Передали файл? Выгруженные отзывы можно удалить.</p><button id="fb-clear" type="button">Очистить журнал</button></div></div><p id="fb-status" class="am-small" role="status" aria-live="polite"></p></div></dialog><dialog id="project-dialog" class="am-session-dialog" aria-labelledby="project-dialog-title"><div class="am-dialog-header"><h3 id="project-dialog-title">Новый проект</h3><button id="project-dialog-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="am-dialog-body am-setup-body">
+<div class="am-fb-actions"><button id="fb-export" type="button"></button><button id="fb-save" class="am-primary" type="button">Сохранить отзыв</button></div><div id="fb-saved" class="am-fb-saved" hidden><p id="fb-dir" class="am-small am-muted"></p><div class="am-code-wrap"><code id="fb-path" class="am-code-block"></code><button id="fb-copy" class="am-icon-btn am-copy-btn" type="button" aria-label="Скопировать путь к файлу" title="Скопировать путь к файлу"><svg class="am-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><svg class="am-done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div><div class="am-fb-clear-row"><p class="am-small am-muted">Передали файл? Выгруженные отзывы можно удалить.</p><button id="fb-clear" type="button">Очистить журнал</button></div></div><p id="fb-status" class="am-small" role="status" aria-live="polite"></p></div></dialog><dialog id="project-dialog" class="am-session-dialog" aria-labelledby="project-dialog-title"><div class="am-dialog-header"><h3 id="project-dialog-title">Новый проект</h3><button id="project-dialog-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="am-dialog-body am-setup-body">
 <label class="am-field" for="project-name" id="project-name-field">Название<input id="project-name" autofocus type="text" maxlength="64" autocomplete="off" placeholder="Например, Гонки"></label><p class="am-small am-muted">На других компьютерах сети проект должен называться точно так же: задачу принимает проект с тем же названием.</p>
 <div class="am-field"><span>Папка проекта</span><div class="am-folder-pick"><input id="project-folder" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к папке"><button id="project-pick" type="button">Выбрать</button></div></div>
 <label class="am-field" for="project-rules">Общие указания исполнителям<textarea id="project-rules" rows="4" maxlength="2000" spellcheck="false" placeholder="Например: отчёт до 8 строк, подробности — в Docs/Audits/, в отчёте только путь."></textarea></label>
@@ -593,7 +593,7 @@
 <p id="agent-cli-status" class="am-small am-form-status am-muted" role="status"></p>
 <p id="agent-save-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p>
 </div></dialog><dialog id="agent-model-picker" class="am-session-dialog" aria-labelledby="agent-model-picker-title">
-<div class="am-dialog-header"><h3 id="agent-model-picker-title">Модели</h3></div>
+<div class="am-dialog-header"><h3 id="agent-model-picker-title">Модели</h3><button id="agent-model-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div class="am-dialog-body am-setup-body am-model-picker-body">
 <div class="am-field am-model-search">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>
@@ -603,10 +603,9 @@
 <p id="agent-model-empty" class="am-small am-muted" role="status" hidden>Модели не найдены</p>
 <button id="agent-model-add" type="button" hidden></button>
 <p id="agent-model-status" class="am-small am-muted" role="status"></p>
-<div class="am-actions am-model-picker-actions"><button id="agent-model-cancel" type="button">Отмена</button><button id="agent-model-save" class="am-primary" type="button">Сохранить</button></div>
 </div></dialog>
 <dialog id="agent-context-dialog" class="am-session-dialog" aria-labelledby="agent-context-title">
-  <div class="am-dialog-header"><h3 id="agent-context-title" tabindex="-1" autofocus>Контекст моделей</h3></div>
+  <div class="am-dialog-header"><h3 id="agent-context-title" tabindex="-1" autofocus>Контекст моделей</h3><button id="agent-context-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="am-dialog-body am-setup-body">
     <p id="agent-context-scope" class="am-small am-muted"></p>
     <div id="agent-context-fields" class="am-agent-settings-rows am-local-settings-rows" hidden>
@@ -615,7 +614,16 @@
       <div class="am-setting-row" hidden><label class="am-access-text" for="agent-context-tokens">Токены</label><input id="agent-context-tokens" type="number" inputmode="numeric" min="1" step="1" required></div>
     </div>
     <p id="agent-context-status" class="am-small am-form-status am-bad" role="status"></p>
-    <div class="am-actions am-model-picker-actions"><button id="agent-context-cancel" type="button">Отмена</button><button id="agent-context-save" class="am-primary" type="button" disabled>Сохранить</button></div>
+  </div>
+</dialog>
+<dialog id="peer-name-dialog" class="am-session-dialog" aria-labelledby="peer-name-title">
+  <div class="am-dialog-header">
+    <h3 id="peer-name-title">Переименовать компьютер</h3>
+    <button id="peer-name-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="am-dialog-body am-setup-body">
+    <div class="am-setting-row"><label class="am-access-text" for="peer-name">Название компьютера</label><input id="peer-name" type="text" maxlength="64" autofocus></div>
+    <p id="peer-name-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p>
   </div>
 </dialog>
 <dialog id="local-endpoint-dialog" class="am-session-dialog" aria-labelledby="local-endpoint-title">
@@ -637,7 +645,7 @@
         </div>
         <div class="am-setting-row">
           <label class="am-access-text" for="local-ep-key">API-ключ</label>
-          <input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Если сервис требует ключ">
+          <div class="am-folder-pick"><input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Если сервис требует ключ"><button id="local-ep-key-action" type="button" hidden></button></div>
         </div>
         <div class="am-setting-row">
           <label class="am-access-text" for="local-ep-model">Модель</label>
@@ -726,9 +734,10 @@
         </div>
       </div>
     </div>
+    <p id="local-ep-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p>
   </div>
   <div class="am-actions am-end-actions">
-    <button id="local-ep-save" class="am-primary" type="button">Сохранить</button>
+    <button id="local-ep-save" class="am-primary" type="button">Добавить</button>
   </div>
 </dialog>
 <dialog id="dataset-dialog" class="am-session-dialog" aria-labelledby="dataset-name">
@@ -793,9 +802,7 @@
         <button type="button" id="local-ag-enabled" class="am-switch" role="switch" aria-checked="true"></button>
       </div>
     </div>
+    <p id="local-ag-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p>
   </div>
-  <div class="am-actions am-end-actions">
-    <button id="local-ag-cancel" type="button">Отмена</button>
-    <button id="local-ag-save" class="am-primary" type="button">Сохранить</button>
-  </div>
+
 </dialog><dialog id="picture-dialog" class="am-viewer" aria-labelledby="picture-name"><div class="am-viewer-head"><h3 id="picture-name" tabindex="-1" autofocus></h3><span id="picture-count" class="am-muted"></span><button id="picture-zoom-out" class="am-icon-btn am-close-x" type="button" aria-label="Уменьшить" title="Уменьшить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><button id="picture-zoom-reset" class="am-viewer-scale" type="button" title="Вписать в окно">100%</button><button id="picture-zoom-in" class="am-icon-btn am-close-x" type="button" aria-label="Увеличить" title="Увеличить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><button id="picture-copy" class="am-inline-action" type="button" title="Копировать картинку" disabled>Копировать</button><button id="picture-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="picture-stage" class="am-viewer-stage"><img id="picture-image" alt="" draggable="false"><button id="picture-prev" class="am-viewer-nav am-close-x" type="button" aria-label="Предыдущая картинка" title="Предыдущая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="picture-next" class="am-viewer-nav am-close-x" type="button" aria-label="Следующая картинка" title="Следующая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><span id="picture-copy-status" class="am-viewer-copy-status" role="status"></span></div></dialog></main></div></div></div></body></html>

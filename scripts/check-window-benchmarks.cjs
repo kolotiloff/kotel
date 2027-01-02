@@ -170,13 +170,9 @@ const errors = [];
       if(p==='/api/local-endpoint-save'){
         const payload=req.postDataJSON();
         assert.equal(payload.context_window,0);
-        assert.equal(payload.load_policy,'on_demand_idle');
-        assert.equal(payload.idle_minutes,15);
         assert.equal(payload.base_url,'');
-        assert.equal(payload.name,'Updated');
-        assert.equal(payload.reasoning_levels,'low, medium, high, xhigh');
         assert.equal(Object.hasOwn(payload,'effort_presets'),false);
-        savedModel={...savedModel,...payload,reasoning_levels:'low,medium,high,xhigh'};
+        savedModel={...savedModel,...payload,reasoning_levels:payload.reasoning_levels.replace(/\s/g,'')};
         return route.fulfill({json:{ok:true,result:{endpoints:[savedModel],network_models}}});
       }
       if(p==='/api/local-model-remote-unload'||p==='/api/local-model-remote-load'){
@@ -455,7 +451,7 @@ const errors = [];
     assert.equal(await agentForm.locator('select').count(),1);
     assert.equal(await agentForm.locator('textarea,input[type=number]').count(),0);
     assert.equal(await agentForm.locator('label[for=local-ag-harness]').innerText(),'Harness по умолчанию');
-    await page.click('#local-ag-cancel');
+    await page.click('#local-agent-close');
     assert(await page.locator('#local-endpoint-dialog').isVisible());
     await page.locator('#local-ep-ctx-note').getByText(/Максимум модели/).waitFor();
     assert.equal(await page.innerText('#local-ep-ctx-note'),'Максимум модели: 131072');
@@ -483,17 +479,8 @@ const errors = [];
     assert.equal(await page.locator('#local-ep-remote-fields').isVisible(),false);
     assert.equal(await idleTrigger.innerText(),'15 минут простоя');
     await page.setViewportSize({width:900,height:550});
-    const anchored=await page.locator('#local-endpoint-dialog').evaluate(dialog=>{
-      const body=dialog.querySelector('.am-dialog-body');
-      const save=dialog.querySelector('#local-ep-save');
-      const top=save.getBoundingClientRect().top;
-      body.scrollTop=body.scrollHeight;
-      const result=[body.scrollTop>0,top===save.getBoundingClientRect().top,
-        Math.round(dialog.getBoundingClientRect().bottom-save.getBoundingClientRect().bottom-dialog.clientTop)];
-      body.scrollTop=0;
-      return result;
-    });
-    assert.deepEqual(anchored,[true,true,16]);
+    assert.equal(await page.locator('#local-ep-save').isVisible(),false);
+    assert(await page.locator('#local-endpoint-dialog .am-dialog-body').evaluate(body=>body.scrollHeight>body.clientHeight));
     await page.setViewportSize({width:1080,height:820});
     for(const id of ['local-ep-ctx','local-ep-levels']){
       const metrics=await page.locator('#'+id).evaluate(input=>{
@@ -507,17 +494,23 @@ const errors = [];
     await page.fill('#local-ep-name','Updated');
     await page.fill('#local-ep-levels','low, medium, high, xhigh');
     if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reasoning.png')});
-    await page.click('#local-ep-save');
+    await page.click('#local-endpoint-close');
     await page.locator('#local-endpoint-dialog').waitFor({state:'hidden'});
+    assert.equal(savedModel.load_policy,'on_demand_idle');
+    assert.equal(savedModel.idle_minutes,15);
+    assert.equal(savedModel.name,'Updated');
+    assert.equal(savedModel.reasoning_levels,'low,medium,high,xhigh');
     await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
     assert.equal(await policyTrigger.innerText(),'По запросу с выгрузкой');
     assert.equal(await idleTrigger.innerText(),'15 минут простоя');
     await page.click('#local-endpoint-close');
     await editAgent();
+    const harnessReady=()=>page.waitForFunction(()=>!document.getElementById('local-ag-harness').disabled);
     await page.selectOption('#local-ag-harness','qwen-code',{force:true});
+    await harnessReady();
     assert.equal(await page.locator('#local-harness-note').isVisible(),true);
     if(process.env.SCREENSHOT_DIR)await agentForm.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-agent.png')});
-    await page.click('#local-ag-save');
+    await page.click('#local-agent-close');
     await agentForm.waitFor({state:'hidden'});
     assert.equal(savedAgent.harness,'qwen-code');
     assert.equal(savedAgent.default_harness,true);
@@ -526,20 +519,25 @@ const errors = [];
     await page.click('#local-launch-settings');
     assert.equal(await page.inputValue('#local-ag-harness'),'qwen-code');
     await page.selectOption('#local-ag-harness','kotel',{force:true});
+    await harnessReady();
     assert.equal(await page.locator('#local-harness-note').isVisible(),false);
     const size=page.viewportSize();
     await page.setViewportSize({width:610,height:510});
     assert.equal(await agentForm.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
       [...el.querySelectorAll('.am-setting-row')].every(row=>row.scrollWidth<=row.clientWidth+1)),true);
     await page.setViewportSize(size);
-    await page.click('#local-ag-cancel');
+    await page.click('#local-agent-close');
     await page.click('#local-endpoint-close');
     const networkGear=()=>page.locator('#local-endpoints-roster button[data-launch-endpoint="net:pc:e"]');
     await networkGear().click();
     assert.equal(await page.inputValue('#local-ag-harness'),'kotel');
     assert.equal(await agentForm.locator('textarea,input[type=number]').count(),0);
     assert.equal(await page.locator('#local-endpoints-roster button[data-launch-endpoint="net:pc:private"]').count(),0);
-    await page.click('#local-ag-save');
+    await page.selectOption('#local-ag-harness','qwen-code',{force:true});
+    await harnessReady();
+    await page.selectOption('#local-ag-harness','kotel',{force:true});
+    await harnessReady();
+    await page.click('#local-agent-close');
     await agentForm.waitFor({state:'hidden'});
     assert.equal(savedAgent.endpoint_id,'net:pc:e');
     assert.equal(savedAgent.default_harness,true);
@@ -586,7 +584,7 @@ const errors = [];
     assert.equal(await agentForm.getAttribute('data-endpoint'),'net:pc:e');
     assert.match(await page.locator('#local-ag-model-name').innerText(),/Server.*Не в сети/);
     savedAgent.disabled=true; // Older profile, preserved until explicitly re-enabled.
-    await page.click('#local-ag-cancel');
+    await page.click('#local-agent-close');
     downloading=true;
     // Keep the existing notice check, then replace the WebView as on restart.
     // Navigating the old page cross-origin can interrupt an unrelated server poll.
@@ -606,7 +604,8 @@ const errors = [];
     await networkGear().click();
     assert.equal(await page.getAttribute('#local-ag-enabled','aria-checked'),'false');
     await page.click('#local-ag-enabled');
-    await page.click('#local-ag-save');
+    await harnessReady();
+    await page.click('#local-agent-close');
     await page.locator('#local-agent-dialog').waitFor({state:'hidden'});
     assert.equal(savedAgent.disabled,false);
     await page.click('.am-settings-nav [data-tab=harness]');
