@@ -180,7 +180,7 @@ func coordinatorTools() []map[string]any {
 				"request_id":  str("poll one update"),
 				"request_ids": map[string]any{"type": "array", "items": str("update request id"), "minItems": 1, "maxItems": 64},
 			})},
-		{"name": "install_agent_cli", "description": "Install a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network using its official installer and register it in Kotel. If waiting or running, pass only request_id to poll status without starting another install. For install and remote login set sign_in=true. The owner completes sign-in in the Kotel desktop and browser on this computer. Poll only request_id until ready or a terminal failure. Never request codes or sign-in links in chat.",
+		{"name": "install_agent_cli", "description": "Install a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network using its official installer and register it in Kotel. The stage field shows queued (on this computer), sent (accepted by the network server), delivered (saved on the target), or running (installation started). On unknown/no_reply, stage retains the last confirmed step. Pass only request_id to poll, without starting another install. For install and remote login set sign_in=true. The owner completes sign-in in the Kotel desktop and browser on this computer. Poll only request_id until ready or a terminal failure. Never request codes or sign-in links in chat.",
 			"inputSchema": obj(map[string]any{
 				"agent":      agent,
 				"computer":   str("computer id from list_agents in your own network; omit for this computer"),

@@ -44,6 +44,7 @@ type AgentInstall struct {
 	Computer        string   `json:"computer"`
 	Agent           string   `json:"agent"`
 	State           string   `json:"state"`
+	Stage           string   `json:"stage,omitempty"`
 	Version         string   `json:"version,omitempty"`
 	CLIRegistered   bool     `json:"cli_registered,omitempty"`
 	Reason          string   `json:"reason,omitempty"`
@@ -100,6 +101,13 @@ func IsAgentCLI(agent string) bool {
 	return false
 }
 
+func installQueueStage(update bool) string {
+	if update {
+		return ""
+	}
+	return "queued"
+}
+
 func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, error) {
 	if !IsAgentCLI(agent) {
 		return "", fmt.Errorf("%w: unsupported agent", ErrRejected)
@@ -144,7 +152,7 @@ func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, er
 		}
 		ts := now()
 		if local {
-			if _, err := tx.Exec(`INSERT INTO net_agent_installs(id,broker,peer,agent,state,created_at,is_update) VALUES (?,'','local',?,'waiting',?,?)`, id, agent, ts, update); err != nil {
+			if _, err := tx.Exec(`INSERT INTO net_agent_installs(id,broker,peer,agent,state,created_at,is_update,stage) VALUES (?,'','local',?,'waiting',?,?,?)`, id, agent, ts, update, installQueueStage(update)); err != nil {
 				return err
 			}
 			_, err = tx.Exec(`INSERT INTO net_agent_install_requests(broker,peer,id,agent,created_at,is_update) VALUES ('','local',?,?,?,?)`, id, agent, ts, update)
@@ -167,7 +175,7 @@ func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, er
 		if update && buildinfo.Older(peer.Version, "1.0.38") {
 			return fmt.Errorf("%w: update Kotel on this computer first", ErrRejected)
 		}
-		if _, err := tx.Exec(`INSERT INTO net_agent_installs(id,broker,peer,agent,state,created_at,is_update) VALUES (?,?,?,?,'waiting',?,?)`, id, broker, computer, agent, ts, update); err != nil {
+		if _, err := tx.Exec(`INSERT INTO net_agent_installs(id,broker,peer,agent,state,created_at,is_update,stage) VALUES (?,?,?,?,'waiting',?,?,?)`, id, broker, computer, agent, ts, update, installQueueStage(update)); err != nil {
 			return err
 		}
 		body := netBody{Kind: kind, Task: id, Agent: agent, CheckedAt: ts}
@@ -180,8 +188,8 @@ func (s *Store) AgentInstallStatus(id string) (AgentInstall, error) {
 	var out AgentInstall
 	var peer, created string
 	err := s.tx(func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT id,peer,agent,state,version,reason,checked_at,is_update,previous_version,created_at FROM net_agent_installs WHERE id=?`, id).
-			Scan(&out.ID, &peer, &out.Agent, &out.State, &out.Version, &out.Reason, &out.CheckedAt, &out.Update, &out.PreviousVersion, &created)
+		err := tx.QueryRow(`SELECT id,peer,agent,state,version,reason,checked_at,is_update,previous_version,created_at,stage FROM net_agent_installs WHERE id=?`, id).
+			Scan(&out.ID, &peer, &out.Agent, &out.State, &out.Version, &out.Reason, &out.CheckedAt, &out.Update, &out.PreviousVersion, &created, &out.Stage)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: unknown install request", ErrRejected)
 		}
@@ -198,6 +206,9 @@ func (s *Store) AgentInstallStatus(id string) (AgentInstall, error) {
 	})
 	if err != nil {
 		return AgentInstall{}, err
+	}
+	if !out.Update && out.State == "running" {
+		out.Stage = "running"
 	}
 	if (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
 		out.State, out.Reason = "unknown", "no_reply"
@@ -241,8 +252,9 @@ func (s *Store) ReplyAgentInstall(r AgentInstallRequest, state, version, reason 
 	ts := now()
 	return s.tx(func(tx *sql.Tx) error {
 		if r.Broker == "" && r.Peer == "local" {
-			_, err := tx.Exec(`UPDATE net_agent_installs SET state=?,version=?,reason=?,checked_at=?,previous_version=? WHERE id=? AND state IN ('waiting','running')`,
-				state, version, reason, ts, r.PreviousVersion, r.ID)
+			_, err := tx.Exec(`UPDATE net_agent_installs SET state=?,version=?,reason=?,checked_at=?,previous_version=?,
+ stage=CASE WHEN NOT is_update AND ?='running' THEN 'running' WHEN stage='queued' THEN '' ELSE stage END
+ WHERE id=? AND state IN ('waiting','running')`, state, version, reason, ts, r.PreviousVersion, state, r.ID)
 			return err
 		}
 		if !r.Update && (state == "installed" || state == "already_installed") {
@@ -254,8 +266,7 @@ func (s *Store) ReplyAgentInstall(r AgentInstallRequest, state, version, reason 
 		if r.Update {
 			kind = "agent_update"
 		}
-		opID := "reply." + r.ID + "." + state
-		return enqueueNet(tx, r.Broker, r.Peer, opID, r.ID,
+		return enqueueAgentCLIReply(tx, r.Broker, r.Peer,
 			netBody{Kind: kind, PreviousVersion: r.PreviousVersion, Task: r.ID, Agent: r.Agent, State: state, Text: version, Reason: reason, CheckedAt: ts})
 	})
 }
@@ -270,6 +281,10 @@ func (s *Store) ClaimInstallLogin(broker, peer, id, agent string) bool {
 	}
 	n, err := r.RowsAffected()
 	return err == nil && n == 1
+}
+
+func enqueueAgentCLIReply(tx *sql.Tx, broker, peer string, body netBody) error {
+	return enqueueNet(tx, broker, peer, "reply."+body.Task+"."+body.State, body.Task, body)
 }
 
 func applyAgentInstallRequest(tx *sql.Tx, from netLink, b netBody) error {
@@ -289,9 +304,17 @@ func applyAgentInstallRequest(tx *sql.Tx, from netLink, b netBody) error {
 	if _, err := tx.Exec(`DELETE FROM net_agent_install_requests WHERE created_at<?`, versionRequestCutoff(24*time.Hour)); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`INSERT INTO net_agent_install_requests(broker,peer,id,agent,created_at,is_update) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
+	res, err := tx.Exec(`INSERT INTO net_agent_install_requests(broker,peer,id,agent,created_at,is_update) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
 		from.broker, from.peer, from.task, b.Agent, created, update)
-	return err
+	if err != nil || update {
+		return err
+	}
+	inserted, err := res.RowsAffected()
+	if err != nil || inserted == 0 {
+		return err
+	}
+	return enqueueAgentCLIReply(tx, from.broker, from.peer,
+		netBody{Kind: "agent_install", Task: from.task, Agent: b.Agent, State: "delivered", CheckedAt: now()})
 }
 
 // Apply the same evidence rules to new replies and records from older peers.
@@ -311,6 +334,15 @@ func verifiedCLIResult(state, before, after string) bool {
 
 func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
 	state := b.State
+	if state == "delivered" {
+		if b.Kind != "agent_install" {
+			return nil
+		}
+		_, err := tx.Exec(`UPDATE net_agent_installs SET stage='delivered'
+ WHERE NOT is_update AND broker=? AND peer=? AND id=? AND agent=? AND state='waiting' AND stage IN ('','queued','sent')`,
+			from.broker, from.peer, from.task, b.Agent)
+		return err
+	}
 	switch state {
 	case "running", "failed", "unknown":
 	case "updated", "unchanged", "busy", "not_installed":
@@ -350,12 +382,14 @@ func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
 	}
 	// Do not overwrite a terminal state with a late 'running' message.
 	if state == "running" {
-		_, err = tx.Exec(`UPDATE net_agent_installs SET state='running',checked_at=?,previous_version=?
+		_, err = tx.Exec(`UPDATE net_agent_installs SET state='running',checked_at=?,previous_version=?,
+ stage=CASE WHEN is_update THEN stage ELSE 'running' END
  WHERE is_update=? AND broker=? AND peer=? AND id=? AND agent=? AND state='waiting'`,
 			b.CheckedAt, b.PreviousVersion, b.Kind == "agent_update", from.broker, from.peer, from.task, b.Agent)
 		return err
 	}
-	_, err = tx.Exec(`UPDATE net_agent_installs SET state=?,version=?,reason=?,checked_at=?,previous_version=?
+	_, err = tx.Exec(`UPDATE net_agent_installs SET state=?,version=?,reason=?,checked_at=?,previous_version=?,
+ stage=CASE WHEN NOT is_update AND stage IN ('','queued','sent') THEN 'delivered' ELSE stage END
  WHERE is_update=? AND broker=? AND peer=? AND id=? AND agent=? AND state IN ('waiting','running')`,
 		state, version, reason, b.CheckedAt, b.PreviousVersion, b.Kind == "agent_update", from.broker, from.peer, from.task, b.Agent)
 	return err

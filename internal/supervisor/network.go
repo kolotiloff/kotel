@@ -880,6 +880,7 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		}
 		if wake.CLI {
 			s.wakeCLI()
+			s.wakeTaskOutbox()
 		}
 		if wake.Storage {
 			s.wakeStorage()

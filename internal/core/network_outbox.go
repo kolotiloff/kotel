@@ -93,7 +93,7 @@ func (s *Store) NetDeliverySent(message NetOutgoing) error {
 
 func acknowledgeNetDelivery(ctx context.Context, db *sql.DB, message NetOutgoing) error {
 	const remove = `DELETE FROM net_outbox WHERE seq=? AND op_id=?`
-	if message.kind != "cancel" {
+	if message.kind != "cancel" && message.kind != "agent_install_request" {
 		_, err := db.ExecContext(ctx, remove, message.Seq, message.OpID)
 		return err
 	}
@@ -109,6 +109,13 @@ func acknowledgeNetDelivery(ctx context.Context, db *sql.DB, message NetOutgoing
 	n, err := res.RowsAffected()
 	if err != nil || n == 0 {
 		return err
+	}
+	if message.kind == "agent_install_request" {
+		if _, err := tx.ExecContext(ctx, `UPDATE net_agent_installs SET stage='sent'
+ WHERE id=? AND peer=? AND NOT is_update AND state='waiting' AND stage IN ('','queued')`, message.task, message.To); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	// Wake the task list when the broker accepts a stop request, before the
 	// executing computer sends any task event of its own.
