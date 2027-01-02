@@ -753,14 +753,17 @@ const iconSize = icon => icon.evaluate(node => {
         ['gemini-4-neon-low','gemini-4-neon-medium','gemini-4-neon-high','gemini-4-neon-xhigh']);
       assert.equal(await agyPicker.locator('[data-model="gemini-4-neon-xhigh"]').getAttribute('aria-checked'),'false');
       assert.equal(await agyPicker.locator('#agent-model-status').textContent(),'Включено моделей: 3 (лимит 12)');
+      const agyWrite=page.waitForResponse(r=>r.url().endsWith('/api/agent-models'));
       await agyPicker.locator('[data-model="legacy-custom-id"]').click();
-      await agyPicker.locator('#agent-model-save').click();
+      await agyWrite;
+      await agyPicker.locator('[data-model="gemini-4-neon-xhigh"]:enabled').waitFor();
+      await agyPicker.locator('#agent-model-close').click();
       await agyPicker.waitFor({state:'hidden'});
       assert.deepEqual(agyModels,['gemini-4-neon-high','gemini-4-hydrogen-medium']);
       await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
       await agyPicker.locator('[data-model="gemini-4-carbon-medium"]').waitFor();
       assert.equal(await agyPicker.locator('[data-model="legacy-custom-id"]').count(),0);
-      await agyPicker.locator('#agent-model-cancel').click();
+      await agyPicker.locator('#agent-model-close').click();
       await page.locator('#agent-setup-close').click();
       assert.deepEqual(await rosterStyle(page.locator('[data-agent-group=local]')),coordinatorStyle);
       assert.equal(await codex.getByText('Требуется вход',{exact:true}).count(),0);
@@ -836,9 +839,11 @@ const iconSize = icon => icon.evaluate(node => {
       await switchModel.waitFor();
       assert.equal(await switchModel.getAttribute('aria-checked'),'false');
       await page.locator('#agent-model-search').fill('6.2 Sol');
+      const codexWrite=page.waitForResponse(r=>r.url().endsWith('/api/agent-models'));
       await switchModel.click();
-      assert.equal(await switchModel.getAttribute('aria-checked'),'true');
-      await page.locator('#agent-model-save').click();
+      await codexWrite;
+      await page.locator('#agent-model-options [data-model="gpt-6.2-sol[effort=medium]"][aria-checked=true]:enabled').waitFor();
+      await page.locator('#agent-model-close').click();
       await page.locator('#agent-model-picker').waitFor({state:'hidden'});
       assert.deepEqual(writes.filter(w=>w.path==='/api/agent-models'&&w.body.provider==='codex').map(w=>w.body),
         [{provider:'codex',models:['gpt-6.2-sol[effort=medium]']}]);

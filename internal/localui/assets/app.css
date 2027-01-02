@@ -1325,7 +1325,6 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 #am-concept .am-model-options { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding-inline-end:var(--am-gap-control); }
 #am-concept .am-model-option { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-content); padding:var(--am-space-2) 0; }
 #am-concept .am-model-option > span { overflow-wrap:anywhere; }
-#am-concept .am-model-picker-actions { justify-content:flex-end; }
 #am-concept :is(.am-settings-dialog.am-settings-wide,.am-stats-dialog) {
   width:min(900px, 84vw);
   height:min(640px, 80dvh);

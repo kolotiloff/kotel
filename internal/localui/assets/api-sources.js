@@ -78,7 +78,8 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   dialog.setAttribute('aria-labelledby',title.id);
   const close=$('local-agent-close').cloneNode(true);
   close.removeAttribute('id');
-  close.onclick=()=>dialog.close();
+  close.onclick=()=>{if(dialog.contains(document.activeElement))document.activeElement.blur();dialog.close();};
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close.onclick();});
   header.append(title,close);
   const body=el('div',undefined,'am-dialog-body am-setup-body');
   const fields=el('div',undefined,'am-agent-settings-rows am-local-settings-rows');
@@ -102,7 +103,9 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     return field;
   }
   const label=input('text',tr('Например, OpenRouter')),url=input('url','https://example.com/v1'),key=input('password','');
-  const keyState=savedKeyField(key);
+  let keyChanged=()=>{};
+  const keyState=savedKeyField(key,()=>keyChanged());
+  key.addEventListener('input',()=>keyChanged());
   label.maxLength=64;
   const customFields=[row(tr('Название'),label),row(tr('Адрес API'),url)];
   row(tr('API-ключ'),key);
@@ -132,33 +135,44 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     harness.value=source.harness;
     syncSelects();
     let selected=selection(source);
-    editModels.onclick=()=>{
-      editSourceModels(source.provider,selected,chosen=>{selected=chosen;},source.accept);
-    };
     error.hidden=true;
-    const invalid=(field,message)=>{
-      error.textContent=message;
-      error.hidden=false;
-      field.focus();
-    };
-    const save=button(tr('Сохранить'),()=>{
+    function apply(explicit=false){
+      error.hidden=true;
+      if(fresh&&!explicit)return false;
+      const invalid=message=>{error.textContent=message;error.hidden=false;return false;};
       if(source.custom){
-        if(!label.value.trim())return invalid(label,tr('Введите название'));
-        if(!url.checkValidity()||!/^https?:\/\//i.test(url.value))return invalid(url,tr('Проверьте адрес API'));
+        if(!label.value.trim())return invalid(tr('Введите название'));
+        if(!url.checkValidity()||!/^https?:\/\//i.test(url.value))return invalid(tr('Проверьте адрес API'));
+      }else if(explicit&&!source.configured&&!key.value.trim())return invalid(tr('Введите API-ключ'));
+      if(!harness.value)return invalid(tr('Выберите установленный Harness.'));
+      if(source.custom){
         source.name=label.value.trim();
         source.url=url.value;
         source.note=new URL(url.value).host;
-      }else if(!source.configured&&!key.value.trim())return invalid(key,tr('Введите API-ключ'));
-      const hasKey=!keyState.removing&&(!!key.value.trim()||!!source.hasKey);
-      const configured=!!source.custom||hasKey;
-      if(configured&&!harness.value)return invalid(harness,tr('Выберите установленный Harness.'));
-      if(!configured)source.enabled=false;
-      key.value='';
-      Object.assign(source,{selected,configured,hasKey,harness:harness.value||'kotel'});
+        title.textContent=group(source);
+      }
+      if(explicit){
+        source.hasKey=!keyState.removing&&(!!key.value.trim()||!!source.hasKey);
+        source.configured=!!source.custom||source.hasKey;
+        if(!source.configured)source.enabled=false;
+        keyState.reset(source.hasKey,source.custom?tr('Если сервис требует ключ'):tr('Введите API-ключ'));
+      }
+      Object.assign(source,{selected,harness:harness.value});
       sources.set(source.id,source);
-      dialog.close();
-      render();
-      redraw();
+      render();redraw();
+      return true;
+    }
+    label.onchange=url.onchange=harness.onchange=()=>apply();
+    editModels.onclick=()=>{
+      editSourceModels(source.provider,selected,chosen=>{selected=chosen;apply();},source.accept);
+    };
+    const applyKey=button('',()=>{
+      if(keyState.removing){
+        askConfirm(tr('Удалить ключ?'),'',tr('Удалить'),()=>{if(apply(true))keyChanged();});
+      }else if(apply(true)){
+        if(fresh)dialog.close();
+        else keyChanged();
+      }
     },'am-primary');
     actions.replaceChildren();
     if(source.custom&&source.configured){
@@ -170,7 +184,14 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
         redraw();
       }),'am-danger'));
     }
-    actions.append(button(tr('Отмена'),()=>dialog.close()),save);
+    actions.append(applyKey);
+    keyChanged=()=>{
+      applyKey.hidden=!fresh&&!keyState.removing&&!key.value.trim();
+      applyKey.textContent=fresh?tr('Добавить'):keyState.removing?tr('Удалить ключ'):
+        source.hasKey?tr('Заменить ключ'):tr('Подключить');
+      actions.hidden=[...actions.children].every(control=>control.hidden);
+    };
+    keyChanged();
     dialog.showModal();
     body.scrollTop=0;
   }

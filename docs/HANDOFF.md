@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-609 · Settings autosave.** Agent model switches, Codex context, existing model connections, launch harnesses, the OpenAI default harness and peer display names apply their own changes. Close these editors from the header. Add new entries explicitly, validate credential changes on request and continue to confirm deletion and key copying.
+
 **T-607 · Team chat.** Reopening from the sidebar unread badge seeks the first unread post even when the room has a saved scrollback page. Project chat rows can open the unread private thread behind their badge. The timestamp still belongs to its message, with a 24 px gap before the next bubble.
 
 **T-606 · Network settings and storage.** Include T-604 through T-606 in 1.0.63 (364). Cancelled the queued release after hosted Linux found a presence interruption under simultaneous settings traffic. Give each public source headroom for two overlapping rounds of short requests while keeping two idle polls per source and the shared public cap. Keep the independent read-only presence probe and team status recovery. Only the top notice reports background outages. Keep storage measurements visible and format decimal MB and GB. Verify live team and network settings after updating all members and the gateway.

@@ -953,11 +953,20 @@
     input.value = suggestedName;
   }
 
-  let endpointKey;
+  let endpointKey, endpointEdit, launchEdit;
   function syncKeyMask() {
     const saved = state.endpoints.find(ep => ep.id === $('local-ep-id').value);
     const same = saved?.has_api_key && saved.base_url === $('local-ep-url').value.trim().replace(/\/+$/, '');
     endpointKey.setAvailable(same);
+    syncEndpointKeyAction();
+  }
+
+  function syncEndpointKeyAction() {
+    const control = $('local-ep-key-action');
+    const key = $('local-ep-key');
+    control.hidden = !$('local-ep-id').value || !key.value.trim() && !endpointKey.removing;
+    control.disabled = Boolean(endpointEdit?.keyWriting);
+    control.textContent = endpointKey.removing ? tr('Удалить ключ') : key.classList.contains('am-key-saved') ? tr('Заменить ключ') : tr('Добавить ключ');
   }
 
   function openEndpointDialog(ep, mode = 'managed') {
@@ -969,6 +978,8 @@
       (ep ? tr('Настроить модель') : tr('Добавить модель'));
     $('local-ep-name').placeholder = api ? tr('Например, OpenRouter') : tr('Например, Qwen3 4B');
     $('local-ep-id').value = ep ? ep.id : '';
+    $('local-ep-save').parentElement.hidden = Boolean(ep);
+    $('local-ep-status').textContent = '';
     $('local-ep-launch-row').hidden = !ep?.id;
     suggestedName = fileBaseName(ep?.model_path) || ep?.model || '';
     $('local-ep-name').value = ep?.name || suggestedName;
@@ -996,6 +1007,8 @@
     }
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(api ? 'remote' : 'managed');
+    endpointEdit = {id:ep?.id, last:ep ? JSON.stringify(readEndpointForm()) : ''};
+    syncEndpointKeyAction();
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
     dlg.showModal();
@@ -1045,7 +1058,7 @@
       if (res && res.ok && res.path) {
         input.value = res.path;
         input.classList.remove('am-field-invalid');
-        inspectModelFile(res.path, true);
+        changeModelFile(res.path);
       } else if (res && res.detail) {
         b.showError(Error(res.detail));
       }
@@ -1083,33 +1096,100 @@
     }
   }
 
-  async function saveEndpoint() {
+  function changeModelFile(path) {
+    const edit = endpointEdit;
+    const inspection = inspectModelFile(path, true);
+    edit.inspection = inspection;
+    void inspection.then(() => {
+      if (edit !== endpointEdit || edit.inspection !== inspection) return;
+      edit.inspection = null;
+      void saveEndpoint();
+    });
+  }
+
+  async function saveEndpoint(create = false, credential = false) {
+    const edit = endpointEdit;
+    if (!edit || !edit.id && !create) return;
+    if (edit.inspection) await edit.inspection;
+    if (edit !== endpointEdit || !$('local-endpoint-dialog').open) return;
     const b = bridge();
-    if (!b) return;
     const ep = readEndpointForm();
+    if (!credential && !create) {
+      ep.api_key = '';
+      ep.clear_api_key = false;
+    }
+    const status = $('local-ep-status');
+    const invalid = (id, message) => {
+      status.textContent = tr(message);
+      if (create) markInvalid($(id));
+    };
     if (ep.mode === 'managed') {
-      if (!ep.model_path) {
-        markInvalid($('local-ep-model-path'));
-        return;
-      }
+      if (!ep.model_path) return invalid('local-ep-model-path', 'Выберите файл модели.');
       if (!ep.name) ep.name = fileBaseName(ep.model_path);
     } else {
       if (!ep.base_url || !$('local-ep-url').checkValidity() || !/^https?:\/\//i.test(ep.base_url)) {
-        markInvalid($('local-ep-url'));
-        return;
+        return invalid('local-ep-url', 'Проверьте адрес API');
       }
       if (!ep.name) ep.name = ep.model || ep.base_url;
     }
-    const btn = $('local-ep-save');
-    if (btn) btn.disabled = true;
+    const fingerprint = JSON.stringify({...ep, api_key:'', clear_api_key:false});
+    if (!edit.writing && fingerprint === edit.last && !credential) return;
+    edit.queued = {ep, fingerprint, credential, create};
+    status.textContent = '';
+    if (edit.writing) return edit.writing;
+    const add = $('local-ep-save');
+    edit.writing = Promise.resolve().then(async () => {
+      add.disabled = true;
+      syncEndpointKeyAction();
+      try {
+        while (edit.queued) {
+          const change = edit.queued;
+          edit.queued = null;
+          if (change.fingerprint === edit.last && !change.credential) continue;
+          const {result} = await b.postAPI('/api/local-endpoint-save', change.ep, 6000);
+          applyState(result);
+          edit.last = change.fingerprint;
+          if (change.credential && $('local-ep-key').value.trim() === change.ep.api_key) {
+            endpointKey.reset(false, tr('Если сервис требует ключ'));
+          }
+          syncKeyMask();
+          if (change.create) $('local-endpoint-dialog').close();
+        }
+      } catch (error) {
+        edit.queued = null;
+        status.textContent = error.message;
+      } finally {
+        edit.writing = null;
+        add.disabled = false;
+        syncEndpointKeyAction();
+      }
+    });
+    return edit.writing;
+  }
+
+  async function closeEndpoint() {
+    const edit = endpointEdit;
+    if (!edit || edit.closing) return;
+    edit.closing = true;
+    const dlg = $('local-endpoint-dialog');
+    if (dlg.contains(document.activeElement)) document.activeElement.blur();
+    await edit.inspection;
+    const writing = edit.writing;
+    await writing;
+    edit.closing = false;
+    if (endpointEdit === edit && (!writing || !$('local-ep-status').textContent)) dlg.close();
+  }
+
+  async function saveEndpointKey(edit) {
+    if (edit !== endpointEdit || edit.keyWriting) return;
+    edit.keyWriting = true;
+    syncEndpointKeyAction();
     try {
-      const res = await b.postAPI('/api/local-endpoint-save', ep, 6000);
-      if (res && res.result) applyState(res.result);
-      $('local-endpoint-dialog').close();
-    } catch (err) {
-      if (b.showError) b.showError(err);
+      await edit.writing;
+      if (edit === endpointEdit) await saveEndpoint(false, true);
     } finally {
-      if (btn) btn.disabled = false;
+      edit.keyWriting = false;
+      syncEndpointKeyAction();
     }
   }
 
@@ -1146,7 +1226,8 @@
     const saved = state.agents.find(a => a.endpoint_id === endpointID && a.default_harness && !a.disabled);
     const preferred = reviewDefaults.get(endpointID) || saved?.harness || 'kotel';
     harness.value = choices.some(h => h.id === preferred) ? preferred : 'kotel';
-    harness.onchange = populateLaunchSettings;
+    launchEdit = {harness:harness.value};
+    $('local-ag-status').textContent = '';
     populateLaunchSettings();
     dlg.showModal();
   }
@@ -1184,22 +1265,29 @@
     };
     if (payload.disabled) return markInvalid($('local-ag-enabled'));
     if (window.apiSources) {
+      launchEdit.harness = payload.harness;
       reviewDefaults.set(endpointID, payload.harness);
       window.apiSources.localDefaults = reviewDefaults;
-      $('local-agent-dialog').close();
+      populateLaunchSettings();
       b.setLocalAgentNames(state.agents,state.endpoints,state.network_models,harnesses);
       return;
     }
-    const btn = $('local-ag-save');
-    if (btn) btn.disabled = true;
+    const edit = launchEdit;
+    if (!edit || edit.busy) return;
+    const harness = $('local-ag-harness'), enabled = $('local-ag-enabled'), status = $('local-ag-status');
+    edit.busy = harness.disabled = enabled.disabled = true;
+    status.textContent = '';
+    b.syncSelects();
     try {
-      const res = await b.postAPI('/api/local-agent-save', payload, 6000);
-      if (res && res.result) applyState(res.result);
-      $('local-agent-dialog').close();
-    } catch (err) {
-      if (b.showError) b.showError(err);
+      const {result} = await b.postAPI('/api/local-agent-save', payload, 6000);
+      applyState(result);
+      edit.harness = payload.harness;
+    } catch (error) {
+      harness.value = edit.harness;
+      status.textContent = error.message;
     } finally {
-      if (btn) btn.disabled = false;
+      edit.busy = harness.disabled = enabled.disabled = false;
+      populateLaunchSettings();
     }
   }
 
@@ -1209,36 +1297,61 @@
     $('local-harness-check-updates')?.addEventListener('click', checkHarnessUpdates);
     $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
     $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
-    $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());
+    const endpointDialog = $('local-endpoint-dialog');
+    $('local-endpoint-close')?.addEventListener('click', closeEndpoint);
+    endpointDialog.addEventListener('cancel', event => { event.preventDefault(); void closeEndpoint(); });
     $('api-endpoint-add').addEventListener('click', () => window.apiSources ? window.apiSources.add() : openEndpointDialog(null, 'remote'));
     $('api-advanced').addEventListener('click', event => setAdvanced(event.currentTarget.getAttribute('aria-expanded') !== 'true'));
     $('local-endpoint-dialog').addEventListener('close', () => { $('local-ep-key').value = ''; });
-    endpointKey = bridge().savedKeyField($('local-ep-key'));
+    endpointKey = bridge().savedKeyField($('local-ep-key'), syncEndpointKeyAction);
+    $('local-ep-key').addEventListener('input', syncEndpointKeyAction);
+    $('local-ep-key-action').addEventListener('click', () => {
+      const edit = endpointEdit;
+      if (endpointKey.removing) bridge().askConfirm(tr('Удалить ключ?'), '', tr('Удалить'), () => saveEndpointKey(edit));
+      else void saveEndpointKey(edit);
+    });
+    endpointDialog.addEventListener('change', ({target}) => {
+      if (!target.matches('input:not([type=hidden]):not(#local-ep-key):not(#local-ep-model-path),select')) return;
+      void saveEndpoint();
+    });
+    endpointDialog.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.id !== 'local-ep-key') event.target.blur();
+    });
     $('local-ep-url').addEventListener('input', syncKeyMask);
     document.querySelector('[data-tab="harness"]').addEventListener('click', () => refresh());
     $('local-ep-load')?.addEventListener('change', syncLoadPolicy);
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
     $('local-ep-model')?.addEventListener('input', (ev) => suggestName(ev.target.value.trim()));
-    $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
+    $('local-ep-model-path')?.addEventListener('change', (ev) => changeModelFile(ev.target.value));
     $('local-ep-shared')?.addEventListener('click', () => {
       const btn = $('local-ep-shared');
       if (!btn) return;
       btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
+      void saveEndpoint();
     });
     $('local-ep-text-tools')?.addEventListener('click', () => {
       const btn = $('local-ep-text-tools');
       if (!btn) return;
       btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
+      void saveEndpoint();
     });
-    $('local-ep-save')?.addEventListener('click', saveEndpoint);
+    $('local-ep-save').addEventListener('click', async ({currentTarget: button}) => {
+      button.disabled = true;
+      try { await saveEndpoint(true); }
+      finally { button.disabled = false; }
+    });
 
     $('local-launch-settings')?.addEventListener('click', () => openLaunchSettings($('local-ep-id').value));
-    $('local-ag-enabled')?.addEventListener('click', ({currentTarget: button}) => {
-      button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'));
+    $('local-ag-harness').addEventListener('change', () => {
+      populateLaunchSettings();
+      if ($('local-ag-enabled').getAttribute('aria-checked') === 'true' && $('local-ag-harness').value !== launchEdit.harness) void saveAgent();
     });
-    $('local-agent-close')?.addEventListener('click', () => $('local-agent-dialog')?.close());
-    $('local-ag-cancel')?.addEventListener('click', () => $('local-agent-dialog')?.close());
-    $('local-ag-save')?.addEventListener('click', saveAgent);
+    $('local-ag-enabled').addEventListener('click', ({currentTarget: button}) => {
+      button.setAttribute('aria-checked', 'true');
+      void saveAgent();
+    });
+    $('local-agent-close').addEventListener('click', () => { if (!launchEdit.busy) $('local-agent-dialog').close(); });
+    $('local-agent-dialog').addEventListener('cancel', event => { if (launchEdit.busy) event.preventDefault(); });
 
     bridge()?.setLocalModelsVersionHandler?.(() => {
       // Draft availability also follows runtime changes while Settings is closed.

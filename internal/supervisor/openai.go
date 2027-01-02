@@ -113,6 +113,14 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 			return nil, core.ErrRejected
 		}
 		next.Enabled = in.Enabled
+	case "harness":
+		if old.KeyRef == "" {
+			return nil, core.ErrRejected
+		}
+		if !slices.Contains(s.apiHarnesses(), in.Harness) {
+			return nil, errors.New("Выберите установленный Harness")
+		}
+		next.Harness = in.Harness
 	case "save":
 		if len(in.Devices) > 0 && !slices.Equal(in.Devices, []string{"local"}) {
 			return nil, core.ErrRejected

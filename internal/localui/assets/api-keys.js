@@ -140,7 +140,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   body.append(fields,warning,failure);
   if(preview)body.append(el('p',tr('Предпросмотр. Ключ тестовый, настройки сети не изменятся.'),'am-small am-muted'));
   const actions=el('div',undefined,'am-actions am-end-actions');
-  const save=button(tr('Сохранить'),()=>{
+  const keyAction=button('',()=>{
     if(keyState.removing){
       askConfirm(tr('Удалить ключ OpenAI?'),tr('Задачи, запущенные с этим ключом, потеряют доступ к API.'),tr('Удалить'),()=>update({action:'delete'}));
       return;
@@ -153,12 +153,17 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     dialog.close();
     render();
   },'am-primary');
-  actions.append(button(tr('Отмена'),()=>dialog.close()),save);
+  actions.append(keyAction);
   dialog.append(header,body,actions);
   root.append(dialog);
 
   enhanceSelect(harness);
-  harness.addEventListener('change',()=>{draft.harness=harness.value;sync();});
+  harness.addEventListener('change',()=>{
+    draft.harness=harness.value;
+    if(preview&&saved){saved.harness=draft.harness;render();}
+    else if(!preview&&saved&&draft.harness!==saved.harness){void update({action:'harness',harness:draft.harness});}
+    sync();
+  });
   let saved=null,enabled=false,draft,revision='',pending=false,info={};
   function apply(result){
     info=result;
@@ -170,26 +175,25 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   async function update(data){
     if(pending)return;
     pending=true;
-    power.disabled=gear.disabled=save.disabled=true;
+    power.disabled=gear.disabled=keyAction.disabled=harness.disabled=true;
+    syncSelects();
     failure.hidden=true;
     try{
-      if(data.action==='save')save.textContent=tr('Проверка ключа…');
+      if(data.action==='save')keyAction.textContent=tr('Проверка ключа…');
       const {result}=await postAPI('/api/openai-settings',{...data,revision},122000);
-      if(dialog.open)dialog.close();
+      if(dialog.open&&(data.action==='save'||data.action==='delete'))dialog.close();
       apply(result);
       if(data.action!=='read')void refresh();
     }catch(error){
       const target=dialog.open?failure:status;
       target.hidden=false;
       target.textContent=error.message;
+      if(data.action==='harness')draft.harness=saved?.harness||'kotel';
     }finally{
-      pending=false;
+      pending=false;harness.disabled=false;
       gear.disabled=!preview&&info.revision===undefined;
       power.disabled=gear.disabled;
-      if(dialog.open){
-        save.textContent=tr('Сохранить');
-        sync();
-      }
+      if(dialog.open)sync();
     }
   }
   function render(){
@@ -210,13 +214,17 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     warning.hidden=!missing&&harness.value==='kotel';
     warning.textContent=missing?tr('Выберите установленный Harness.'):
       tr('Стороннему Harness нужен полный доступ к проекту.');
-    save.disabled=pending||(!keyState.removing&&(missing||(preview?!draft.example:!saved&&!mask.value.trim())));
+    const removing=keyState.removing;
+    keyAction.textContent=pending&&mask.value.trim()?tr('Проверка ключа…'):
+      removing?tr('Удалить ключ'):saved?tr('Заменить ключ'):tr('Подключить');
+    keyAction.hidden=!removing&&!(preview?draft.example:mask.value.trim());
+    actions.hidden=keyAction.hidden;
+    keyAction.disabled=pending||(!removing&&missing);
   }
   function edit(){
     failure.hidden=true;
     if(!preview)keyState.reset(saved,'sk-…');
     draft={harness:saved?.harness||'kotel',example:saved?.example||0};
-    save.textContent=tr('Сохранить');
     sync();
     dialog.showModal();
     body.scrollTop=0;

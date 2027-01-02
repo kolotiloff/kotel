@@ -1,5 +1,7 @@
 # Work log
 
+**T-609.** Replaced the remaining Save and Cancel preference editors. Verified repeated commits, reopening with persisted values, invalid context, launch harness selection, and masked credential handling with fictional data. Checked that changing the OpenAI harness updates the revision without reading the key, probing the provider or changing its route.
+
 **T-607.** Chromium and WebKit team chat fixtures verified a 24 px gap below the timestamp, a three-message private thread opened from the sidebar, receipt progress as the messages came into view, and reopening at the unread boundary from cached scrollback. The targeted broker, supervisor and local UI chat tests passed.
 
 **T-606 follow-up.** The hosted Linux race test caught a dropped presence report while six computers shared a public source, so release build 364 was cancelled before packaging. The strengthened TLS regression reproduces the interruption with eight slots by holding the preceding wave's connection accounting. The follow-up raises the per-source listener headroom and retains the existing shared public ceiling and idle limits.

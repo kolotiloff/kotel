@@ -1040,7 +1040,7 @@ window.kotelWindowReady=(async () => {
     let saved=false,cleared=false,hint='';
     function render(){
       const masked=saved&&!cleared;
-      input.placeholder=masked?'••••••••••••':saved&&cleared?tr('Ключ будет удалён при сохранении'):hint;
+      input.placeholder=masked?'••••••••••••':saved&&cleared?tr('Ключ помечен для удаления'):hint;
       input.classList.toggle('am-key-saved',masked);
     }
     function erase(event){
@@ -2391,18 +2391,29 @@ window.kotelWindowReady=(async () => {
   }
   function networkActionSection(){return server?.host?.running?'host':'member';}
   function renamePeerComputer(peer){
-    const field=el('input');
-    field.type='text';field.value=peer.name||'';field.maxLength=64;
-    field.setAttribute('aria-label',tr('Название компьютера'));
-    askConfirm(tr('Переименовать компьютер'),tr('Идентификатор компьютера и его задачи сохранятся.'),tr('Сохранить'),async()=>{
+    const dialog=$('peer-name-dialog'),field=$('peer-name'),status=$('peer-name-status');
+    let name=peer.name||'',writing;
+    field.value=name;status.textContent='';
+    const apply=()=>{
       const next=field.value.trim();
-      if(!next||next===peer.name)return;
-      await serverAction({action:'rename-device',device:peer.id,name:next},networkActionSection(),tr('Название компьютера обновлено.'));
-    },true);
-    $('confirm-text').append(field);field.select();
-    field.addEventListener('keydown',event=>{
-      if(event.key==='Enter'&&!event.isComposing&&field.value.trim())$('confirm-go').click();
-    });
+      if(writing||!next||next===name)return;
+      status.textContent='';
+      field.disabled=true;
+      writing=serverAction({action:'rename-device',device:peer.id,name:next},networkActionSection(),'').then(result=>{
+        if(result)name=next;
+        else{field.value=name;status.textContent=tr('Не удалось изменить имя компьютера.');}
+      }).finally(()=>{writing=null;field.disabled=false;});
+    };
+    field.onchange=apply;
+    field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();apply();}};
+    const close=async()=>{
+      apply();
+      if(writing){await writing;if(status.textContent)return;}
+      dialog.close();
+    };
+    $('peer-name-close').onclick=close;
+    dialog.oncancel=e=>{e.preventDefault();void close();};
+    dialog.showModal();field.select();
   }
   function confirmRemovePeer(peer){
     const label=peer.name||peer.id;
@@ -11518,7 +11529,7 @@ window.kotelWindowReady=(async () => {
     catch(error){setStatus('agent-save-status',error.message);}
   }
   const contextDialog=$('agent-context-dialog'),contextModel=$('agent-context-model'),contextMode=$('agent-context-mode');
-  const contextTokens=$('agent-context-tokens'),contextSave=$('agent-context-save'),contextCancel=$('agent-context-cancel');
+  const contextTokens=$('agent-context-tokens');
   let contextEdit;
   function showContextChoice(){
     const id=contextModel.value,limit=contextEdit.limits[id],value=contextEdit.draft[id];
@@ -11530,8 +11541,8 @@ window.kotelWindowReady=(async () => {
     syncSelects();
   }
   async function openContextSettings(){
-    const edit=contextEdit={};
-    contextSave.disabled=true;
+    if(contextEdit?.busy)return;
+    const edit=contextEdit={pending:{}};
     $('agent-context-fields').hidden=true;
     setStatus('agent-context-scope','');
     setStatus('agent-context-status','');
@@ -11546,54 +11557,61 @@ window.kotelWindowReady=(async () => {
       setStatus('agent-context-scope',edit.network?tr('Настройка действует на всех компьютерах сети со следующего запуска Codex.'):tr('Настройка действует на этом компьютере со следующего запуска Codex.'));
       $('agent-context-fields').hidden=false;
       showContextChoice();
-      contextSave.disabled=false;
     }catch(error){
       if(contextEdit!==edit)return;
       setStatus('agent-context-scope','');
       if(!settingsFailure(error.message))setStatus('agent-context-status',tr(error.message));
     }
   }
-  async function saveContextSettings(){
+  async function saveContextChoice(id,value){
     const edit=contextEdit;
-    if(!edit||contextSave.disabled)return;
-    const choices={};
-    for(const [id,value] of Object.entries(edit.draft)){
-      if(!Number.isInteger(value)||value < -1||value>edit.limits[id]){
-        contextModel.value=id;showContextChoice();contextTokens.focus();
-        setStatus('agent-context-status',tr('Проверьте размер контекста.'));
-        return;
-      }
-      if(value!==edit.choices[id])choices[id]=value;
-    }
-    if(!Object.keys(choices).length){contextDialog.close();return;}
-    contextCancel.disabled=contextSave.disabled=contextModel.disabled=contextMode.disabled=contextTokens.disabled=true;
-    syncSelects();
+    if(!edit?.choices||edit.draft[id]===value)return;
+    edit.draft[id]=value;
+    edit.pending[id]=value;
+    setStatus('agent-context-status','');
+    if(edit.busy)return;
+    edit.busy=true;
     try{
-      await postAPI('/api/server-action',{action:'codex-context',revision:edit.revision,choices},28000);
-      contextDialog.close();
-    }catch(error){if(!settingsFailure(error.message))setStatus('agent-context-status',tr(error.message));}
-    finally{
-      contextCancel.disabled=contextModel.disabled=contextMode.disabled=contextTokens.disabled=false;
-      syncSelects();
-    }
+      while(Object.keys(edit.pending).length){
+        const choices=edit.pending;
+        edit.pending={};
+        const {result}=await postAPI('/api/server-action',{action:'codex-context',revision:edit.revision,choices},28000);
+        edit.revision=result.revision;
+        edit.choices=result.choices;
+      }
+    }catch(error){
+      edit.pending={};edit.draft={...edit.choices};
+      if(contextDialog.open){
+        showContextChoice();
+        if(!settingsFailure(error.message))setStatus('agent-context-status',tr(error.message));
+      }else if(!settingsFailure(error.message))showError(error);
+    }finally{edit.busy=false;}
+  }
+  function saveContextTokens(){
+    if(contextMode.value!=='custom')return;
+    if(!contextTokens.validity.valid){setStatus('agent-context-status',tr('Проверьте размер контекста.'));return;}
+    void saveContextChoice(contextModel.value,contextTokens.valueAsNumber);
   }
   enhanceSelect(contextModel);enhanceSelect(contextMode);
-  contextModel.addEventListener('change',showContextChoice);
+  contextModel.addEventListener('change',()=>{
+    setStatus('agent-context-status','');showContextChoice();
+  });
   contextMode.addEventListener('change',()=>{
-    const id=contextModel.value;
-    contextEdit.draft[id]=contextMode.value==='auto'?0:contextMode.value==='max'?-1:contextEdit.limits[id];
     setStatus('agent-context-status','');
+    if(contextMode.value==='custom'){
+      contextTokens.closest('.am-setting-row').hidden=false;
+      contextTokens.focus();contextTokens.select();return;
+    }
+    void saveContextChoice(contextModel.value,contextMode.value==='auto'?0:-1);
     showContextChoice();
-    if(contextMode.value==='custom'){contextTokens.focus();contextTokens.select();}
   });
-  contextTokens.addEventListener('input',()=>{
-    contextEdit.draft[contextModel.value]=contextTokens.validity.valid?contextTokens.valueAsNumber:null;
-    setStatus('agent-context-status','');
-  });
+  contextTokens.addEventListener('input',()=>setStatus('agent-context-status',''));
+  contextTokens.addEventListener('change',saveContextTokens);
+  contextTokens.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveContextTokens();}});
   $('agent-context-open').addEventListener('click',openContextSettings);
-  contextDialog.addEventListener('cancel',e=>{if(contextCancel.disabled)e.preventDefault();});
-  contextCancel.addEventListener('click',()=>contextDialog.close());
-  contextSave.addEventListener('click',saveContextSettings);
+  const finishContextEdit=()=>{if(document.activeElement===contextTokens)contextTokens.blur();contextDialog.close();};
+  $('agent-context-close').addEventListener('click',finishContextEdit);
+  contextDialog.addEventListener('cancel',e=>{e.preventDefault();finishContextEdit();});
 
   const modelPicker=$('agent-model-picker');
   const modelSearch=$('agent-model-search');
@@ -11618,8 +11636,7 @@ window.kotelWindowReady=(async () => {
       toggle.setAttribute('aria-checked',String(modelEdit.enabled.has(id)));
       toggle.disabled=modelEdit.busy;
       toggle.addEventListener('click',()=>{
-        if(modelEdit.enabled.delete(id)){toggle.setAttribute('aria-checked','false');modelStatus();return;}
-        if(enableModel(id))toggle.setAttribute('aria-checked','true');
+        if(modelEdit.enabled.delete(id)||enableModel(id))void saveAgentModels();
       });
       row.append(title,toggle);list.append(row);buttons.push(toggle);
     }
@@ -11635,7 +11652,7 @@ window.kotelWindowReady=(async () => {
           if(!enableModel(rawQuery))return;
           if(!modelEdit.saved.includes(rawQuery))modelEdit.saved.push(rawQuery);
           modelSearch.value='';
-          renderModelOptions();
+          void saveAgentModels();
         };
       }
     }
@@ -11659,7 +11676,8 @@ window.kotelWindowReady=(async () => {
   }
   // The caller owns the selection and its save action. Only the catalog is shared.
   async function editSourceModels(provider,saved,apply,accept){
-    const edit={provider,saved:[...saved],enabled:new Set(saved),options:[],limit:12,busy:false,catalogLoaded:!provider,apply};
+    if(modelEdit?.busy)return;
+    const edit={provider,saved:[...saved],committed:[...saved],enabled:new Set(saved),options:[],limit:12,busy:false,catalogLoaded:!provider,apply};
     modelEdit=edit;modelSearch.value='';
     renderModelOptions();modelStatus();
     modelPicker.showModal();
@@ -11677,20 +11695,23 @@ window.kotelWindowReady=(async () => {
     const edit=modelEdit;
     if(!edit||edit.busy)return;
     const models=[...edit.enabled];
-    if(edit.apply){edit.apply(models);modelPicker.close();return;}
-    if(models.join('\n')===configuredModels(edit.provider).join('\n')){modelPicker.close();return;}
     edit.busy=true;
-    $('agent-model-cancel').disabled=$('agent-model-save').disabled=true;
     renderModelOptions();
     try{
-      await postAPI('/api/agent-models',{provider:edit.provider,models});
-      if(view)view.coordinator_models={...view.coordinator_models,[edit.provider]:models};
-      viewSignature='';await refresh();
-      modelPicker.close();
-    }catch(error){modelStatus(error.message);}
-    finally{
+      if(edit.apply)await edit.apply(models);
+      else{
+        await postAPI('/api/agent-models',{provider:edit.provider,models});
+        if(view)view.coordinator_models={...view.coordinator_models,[edit.provider]:models};
+        viewSignature='';void refresh();
+      }
+      edit.committed=models;
+      modelStatus();
+    }catch(error){
+      edit.enabled=new Set(edit.committed);
+      if(modelPicker.open)modelStatus(error.message);
+      else showError(error);
+    }finally{
       edit.busy=false;
-      $('agent-model-cancel').disabled=$('agent-model-save').disabled=false;
       if(modelPicker.open)renderModelOptions();
     }
   }
@@ -12610,7 +12631,8 @@ window.kotelWindowReady=(async () => {
     if(dialog.id==='restart-dialog'||dialog.id==='window-setup-dialog')return;
     if(dialog.id==='update-dialog'&&!updateRun?.error)return;
     if(dialog===settingsDialog)closeSettings(true);
-    else dialog.close();
+    else if(!dialog.matches('#agent-context-dialog,#api-key-dialog,#local-endpoint-dialog,#local-agent-dialog,#peer-name-dialog')||
+      dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
   });
   $('invite-dialog').addEventListener('close',()=>{invitation=null;clearInterval(inviteTimer);});
   $('project-save').addEventListener('click',createProject);
@@ -12659,9 +12681,7 @@ window.kotelWindowReady=(async () => {
   $('agent-profile').addEventListener('change',()=>saveAgentPaths(true));
   $('agent-models-open').addEventListener('click',openModelPicker);
   modelSearch.addEventListener('input',()=>{renderModelOptions();$('agent-model-options').scrollTop=0;});
-  $('agent-model-save').addEventListener('click',saveAgentModels);
-  $('agent-model-cancel').addEventListener('click',()=>modelPicker.close());
-  modelPicker.addEventListener('cancel',event=>{if(modelEdit?.busy)event.preventDefault();});
+  $('agent-model-close').addEventListener('click',()=>modelPicker.close());
   modelPicker.addEventListener('close',()=>{if(!modelPicker.open)modelEdit=null;});
   $('host-scope').addEventListener('change',()=>{serverEdited=true;$('host-public-box').hidden=$('host-scope').value!=='internet';});
   $('host-public').addEventListener('input',()=>{serverEdited=true;});
