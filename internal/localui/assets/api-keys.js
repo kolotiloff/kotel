@@ -39,8 +39,8 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
           try{
             const {result}=await postAPI('/api/cli-sign-in-request',payload);
             if(!box.open)return;
-            const labels={installing:'Проверяем установку',checking_login:'Проверяем вход',waiting_for_owner:'Ожидаем подтверждения входа',verifying:'Проверяем вход',ready:'Вход выполнен',expired:'Время ожидания истекло',cancelled:'Вход отменён',busy:'Агент занят',unsupported:'Удалённый вход не поддерживается',failed:'Вход не выполнен',unknown:'Не удалось подтвердить вход',unconfirmed:'Компьютер не подтвердил запрос входа'};
-            note.textContent=tr(labels[result.state]||'Не удалось подтвердить вход');
+            const labels={installing:tr('Проверяем установку'),checking_login:tr('Проверяем вход'),waiting_for_owner:tr('Ожидаем подтверждения входа'),verifying:tr('Проверяем вход'),ready:tr('Вход выполнен'),expired:tr('Время ожидания истекло'),cancelled:tr('Вход отменён'),busy:tr('Агент занят'),unsupported:tr('Удалённый вход не поддерживается'),failed:tr('Вход не выполнен'),unknown:tr('Не удалось подтвердить вход'),unconfirmed:tr('Компьютер не подтвердил запрос входа')};
+            note.textContent=labels[result.state]||tr('Не удалось подтвердить вход');
             if(['installing','checking_login','waiting_for_owner','verifying'].includes(result.state)){
               timer=setTimeout(()=>request({RequestID:result.request_id}),2000);
             }

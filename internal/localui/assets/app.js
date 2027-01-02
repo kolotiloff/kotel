@@ -9291,12 +9291,12 @@ window.kotelWindowReady=(async () => {
       details.append(heading,status);
       if(provider==='antigravity'&&installed){
         const result=check?.selection?.cli===cli&&check.selection.environment===environment?check:null;
-        const login={authenticated:'Вход выполнен',not_authenticated:'Вход не выполнен'};
+        const login={authenticated:tr('Вход выполнен'),not_authenticated:tr('Вход не выполнен')};
         const model=result?.model_access;
-        const reason={location_unsupported:'Google: Antigravity недоступен в этом регионе',account_ineligible:'Google: аккаунту недоступен Antigravity',access_denied:'Google отказал в доступе',sign_in_required:'Требуется вход'};
-        details.append(el('p',tr(login[result?.authentication?.state]||'Вход не подтверждён'),'am-access-note'));
-        const access=model?.state==='available'?'Модели доступны':model?.state==='unavailable'?'Модели недоступны':'Доступ к моделям не подтверждён';
-        details.append(el('p',[tr(access),reason[model?.reason]&&tr(reason[model.reason])].filter(Boolean).join('. '),'am-access-note'));
+        const reason={location_unsupported:tr('Google: Antigravity недоступен в этом регионе'),account_ineligible:tr('Google: аккаунту недоступен Antigravity'),access_denied:tr('Google отказал в доступе'),sign_in_required:tr('Требуется вход')};
+        details.append(el('p',login[result?.authentication?.state]||tr('Вход не подтверждён'),'am-access-note'));
+        const access=model?.state==='available'?tr('Модели доступны'):model?.state==='unavailable'?tr('Модели недоступны'):tr('Доступ к моделям не подтверждён');
+        details.append(el('p',[access,reason[model?.reason]].filter(Boolean).join('. '),'am-access-note'));
       }
       head.append(details);
       const controls=el('div',undefined,'am-agent-roster-actions');
