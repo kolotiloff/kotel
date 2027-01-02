@@ -73,7 +73,10 @@ async function run(browser, native) {
         value.task = {...value.task, archived:native!=='windows',keep_open:native==='windows'};
         value.history_version="archive-page";value.owner_thread=false;
         const before=url.searchParams.get('before');
-        if(shortReport&&before){
+        if(!before&&url.searchParams.get('version')===value.history_version){
+          value.history_state='unchanged';
+          delete value.items;
+        }else if(shortReport&&before){
           olderReads.push(before);
           await historyGate;
           value.history_before=before==='older'?'notes':before==='notes'?'oldest':'';
@@ -323,7 +326,10 @@ async function run(browser, native) {
       await page.clock.runFor(9000);
       assert.equal(await elapsed(),2000,'hover pauses the edge and dismissal together');
       if(process.env.NOTICE_CAPTURE)await toast.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-edge.png')});
-      await page.mouse.move(1,1);
+      const leftToast=toast.evaluate(card=>new Promise(resolve=>{
+        card.addEventListener('pointerleave',()=>resolve(true),{once:true});
+      }));
+      await Promise.all([leftToast,page.mouse.move(1,1)]);
       await page.clock.runFor(6100);
       assert.equal(await expiry.count(),0);
       await mode.selectOption('manual',{force:true});

@@ -58,9 +58,7 @@ type AgentInstallRequest struct {
 	PreviousVersion         string
 }
 
-// AgentSignInSteps returns the explicit local sign-in steps the human owner
-// must perform on the target computer after an agent CLI is installed.
-// Kotel never automates OAuth, API key entry, or folder trust prompts.
+// AgentSignInSteps is the local fallback for install-only requests.
 func AgentSignInSteps(agent, computer string) []string {
 	title := adapters.ProviderTitle(agent)
 	where := "that computer"
@@ -259,6 +257,11 @@ func (s *Store) ReplyAgentInstall(r AgentInstallRequest, state, version, reason 
  WHERE id=? AND state IN ('waiting','running')`, state, version, reason, ts, r.PreviousVersion, state, r.ID)
 			return err
 		}
+		if !r.Update && (state == "installed" || state == "already_installed") {
+			if _, err := tx.Exec("UPDATE net_agent_install_requests SET claimed=2 WHERE broker=? AND peer=? AND id=? AND agent=? AND claimed=1", r.Broker, r.Peer, r.ID, r.Agent); err != nil {
+				return err
+			}
+		}
 		kind := "agent_install"
 		if r.Update {
 			kind = "agent_update"
@@ -266,6 +269,18 @@ func (s *Store) ReplyAgentInstall(r AgentInstallRequest, state, version, reason 
 		return enqueueAgentCLIReply(tx, r.Broker, r.Peer,
 			netBody{Kind: kind, PreviousVersion: r.PreviousVersion, Task: r.ID, Agent: r.Agent, State: state, Text: version, Reason: reason, CheckedAt: ts})
 	})
+}
+
+// Only a successful, recent install for this exact peer can start a login.
+// claimed progresses from queued (0) to installing (1), installed (2) and
+// consumed (3). No challenge or sign-in data is stored in either queue.
+func (s *Store) ClaimInstallLogin(broker, peer, id, agent string) bool {
+	r, err := s.db.Exec("UPDATE net_agent_install_requests SET claimed=3 WHERE broker=? AND peer=? AND id=? AND agent=? AND is_update=0 AND claimed=2 AND created_at>=?", broker, peer, id, agent, versionRequestCutoff(10*time.Minute))
+	if err != nil {
+		return false
+	}
+	n, err := r.RowsAffected()
+	return err == nil && n == 1
 }
 
 func enqueueAgentCLIReply(tx *sql.Tx, broker, peer string, body netBody) error {

@@ -17,18 +17,19 @@ import (
 type CheckState = cliprobe.CheckState
 
 type CLICheck struct {
-	SchemaVersion  int        `json:"schema_version"`
-	CheckedAt      string     `json:"checked_at"`
-	Provider       string     `json:"provider"`
-	CLI            string     `json:"cli"`
-	Environment    string     `json:"environment"`
-	OS             string     `json:"os"`
-	Version        CheckState `json:"version"`
-	Authentication CheckState `json:"authentication"`
-	Session        string     `json:"session"`
-	Compatibility  string     `json:"messenger_compatibility"`
-	AuthScope      string     `json:"auth_scope"`
-	ProbeAttempts  int        `json:"probe_command_attempts"`
+	SchemaVersion  int         `json:"schema_version"`
+	CheckedAt      string      `json:"checked_at"`
+	Provider       string      `json:"provider"`
+	CLI            string      `json:"cli"`
+	Environment    string      `json:"environment"`
+	OS             string      `json:"os"`
+	Version        CheckState  `json:"version"`
+	Authentication CheckState  `json:"authentication"`
+	ModelAccess    *CheckState `json:"model_access,omitempty"`
+	Session        string      `json:"session"`
+	Compatibility  string      `json:"messenger_compatibility"`
+	AuthScope      string      `json:"auth_scope"`
+	ProbeAttempts  int         `json:"probe_command_attempts"`
 	// T-139: the version this release was checked against and how the
 	// installed one compares ("tested", "newer", "older"; empty: unknown).
 	TestedVersion string `json:"tested_version,omitempty"`
@@ -66,6 +67,7 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	r.CLI, r.Environment = program[0], canonical
 	changed := func() (CLICheck, error) {
 		r.Version = CheckState{State: "unknown", Reason: "executable_changed"}
+		r.ModelAccess = nil
 		r.Tested, r.TestedVersion = "", ""
 		r.Authentication = CheckState{State: "not_checked", Reason: "executable_changed"}
 		return r, nil
@@ -82,9 +84,9 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 		env = append(env, adapters.CursorProgramEnv(program[0])...)
 	}
 	probe := func(args ...string) cliprobe.Output {
+		r.ProbeAttempts++
 		return runner(ctx, program[0], dir, env, append(append([]string(nil), program[1:]...), args...))
 	}
-	r.ProbeAttempts++
 	version, reason := cliprobe.Version(provider, probe("--version"))
 	if reason != "" {
 		r.Version.Reason = reason
@@ -104,8 +106,13 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 		r.Authentication.Reason = "timeout_or_cancelled"
 		return r, nil
 	}
-	r.ProbeAttempts++
-	r.Authentication = cliprobe.ParseAuthentication(provider, probe(cliprobe.AuthenticationArgs(provider)...))
+	output := probe(cliprobe.AuthenticationArgs(provider)...)
+	r.Authentication = cliprobe.ParseAuthentication(provider, output)
+	if provider == "antigravity" && launcher.Current() {
+		models := cliprobe.AntigravityModels(output, r.Authentication)
+		r.ModelAccess = &models
+		r.Authentication = cliprobe.AntigravityLoginStatus(probe, r.Authentication)
+	}
 	if !launcher.Current() {
 		return changed()
 	}

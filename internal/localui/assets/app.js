@@ -9289,6 +9289,15 @@ window.kotelWindowReady=(async () => {
       }
       else if(version&&check?.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
       details.append(heading,status);
+      if(provider==='antigravity'&&installed){
+        const result=check?.selection?.cli===cli&&check.selection.environment===environment?check:null;
+        const login={authenticated:tr('Вход выполнен'),not_authenticated:tr('Вход не выполнен')};
+        const model=result?.model_access;
+        const reason={location_unsupported:tr('Google: Antigravity недоступен в этом регионе'),account_ineligible:tr('Google: аккаунту недоступен Antigravity'),access_denied:tr('Google отказал в доступе'),sign_in_required:tr('Требуется вход')};
+        details.append(el('p',login[result?.authentication?.state]||tr('Вход не подтверждён'),'am-access-note'));
+        const access=model?.state==='available'?tr('Модели доступны'):model?.state==='unavailable'?tr('Модели недоступны'):tr('Доступ к моделям не подтверждён');
+        details.append(el('p',[access,reason[model?.reason]].filter(Boolean).join('. '),'am-access-note'));
+      }
       head.append(details);
       const controls=el('div',undefined,'am-agent-roster-actions');
       if(installed){
@@ -9324,6 +9333,15 @@ window.kotelWindowReady=(async () => {
         controls.append(sw);
       }else if(missing&&!programNote){
         controls.append(iconButton(tr('Установить'),downloadIconPaths,false,()=>installAgent(provider)));
+      }
+      if(provider==='antigravity'&&window.startAgentSignIn){
+        const peers=(server?.peers||[]).filter(peer=>peerFresh(peer)&&!peer.reconnecting);
+        if(peers.length){
+          const remote=el('button',tr('Войти на другом компьютере'),'am-settings-action');
+          remote.type='button';
+          remote.addEventListener('click',()=>window.startAgentSignIn(peers));
+          controls.append(remote);
+        }
       }
       const settings=iconButton(tr('Настройки'),[],false,()=>openAgentSetup(provider));
       settings.setAttribute('aria-haspopup','dialog');
@@ -9817,6 +9835,7 @@ window.kotelWindowReady=(async () => {
         window.dispatchEvent(new Event('kotel-local-models-changed'));
       }
       window.showOpenAICopy?.(v.openai_copy);
+      window.showAgentSignIn?.(v.cli_approval);
       const signature=JSON.stringify(v);
       if(signature!==viewSignature||(v.history_paged&&previousScope!==windowHistoryScope)){
         syncTaskHistory(v);

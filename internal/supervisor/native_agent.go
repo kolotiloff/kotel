@@ -106,7 +106,7 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 		for _, d := range localagent.NewToolbox("", false, true, false, nil, time.Minute).Definitions() {
 			if allowed[d.Function.Name] {
 				if req.Images && d.Function.Name == "read_file" {
-					d.Function.Description += " PNG, JPEG and static WebP return an image preview. Omit line numbers for images."
+					d.Function.Description += " Open a PNG, JPEG or static WebP by project-relative path or exact attachment_paths reference. Omit line numbers. Inspect the returned preview before reporting what is visible."
 				}
 				defs = append(defs, d)
 			}
