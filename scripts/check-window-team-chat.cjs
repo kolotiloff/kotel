@@ -79,13 +79,14 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           // Keep the new audience's entire history unavailable, even if a
           // pending read acknowledgement causes a second refresh.
           if(data.action==='history'&&changedHistory)await changedHistory;
+          const end=changedHistory?10001:10000;
           let batch=[],start=0,firstUnread=0;
           if(data.action==='history'){
             pages.push(data);
-            firstUnread=data.fromUnread&&cursor<10000?cursor+1:0;
+            firstUnread=data.fromUnread&&cursor<end?cursor+1:0;
             start=data.before?Math.max(1,data.before-40):data.after?data.after+1:
-              data.seq||firstUnread?Math.max(1,(data.seq||firstUnread)-8):9961;
-            batch=Array.from({length:Math.min(40,10001-start)},(_,i)=>({
+              data.seq||firstUnread?Math.max(1,(data.seq||firstUnread)-8):end-39;
+            batch=Array.from({length:Math.min(40,end+1-start)},(_,i)=>({
               seq:start+i,author:'b',name:'Анна',text:'Сообщение '+(start+i),at:1700000000,
               ...(start+i===501?{replyTo:10,quote:{author:'b',name:'Анна',text:'Цитата'}}:{})
             }));
@@ -93,9 +94,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           }
           return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',
             people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],room:data.room,
-            rooms:[{id:'all',people:['a','b'],audience:'everyone',unread:changedHistory?1:0},
-              {...extra.at(-1),read:cursor,unread:10000-cursor}],
-            posts:batch,firstUnread,more:start>1,newer:start+39<10000}});
+            rooms:[{id:'all',people:['a','b'],audience:'everyone',unread:0},
+              {...extra.at(-1),read:cursor,unread:end-cursor}],
+            posts:batch,firstUnread,more:start>1,newer:start+39<end}});
         }
         if(data.action==='read')read=Math.max(data.read,read);
         if(data.action==='set_admin_name'){
@@ -117,6 +118,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
              workers:{id:'w:studio',name:'Работа',online:unchanged?2:1,people:['a','b','c:b'],unread:0,audience:'workers'},
              board:{id:'c:studio',name:'Работа',online:2,offline:['c:b'],changedAt:{'c:b':1700000000},presence:{a:{online:true},b:{online:false},'c:b':{online:false,seenAt:1700000000}},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
           historyVersion:workers?'worker-page':undefined,unchanged,
+          firstUnread:data.room==='studio'&&data.fromUnread&&unread?latest.seq:undefined,
           room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='team-coordinators'?teamPosts:workers?(unchanged?undefined:[{author:'b',text:'Worker room',imageCount:1,seq:10,at:1700000000}]):data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
@@ -1192,6 +1194,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await feed.locator('[data-seq="501"] .am-team-quote').click();
     await feed.locator('[data-seq="10"].highlight').waitFor();
     assert.equal(pages.at(-1).seq,10);
+    const previousCursor=cursor;
+    await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+99…');
+    await page.locator('#team-chat-open').click();
+    await feed.locator('[data-seq="'+(previousCursor+1)+'"].highlight').waitFor();
+    assert.equal(pages.at(-1).fromUnread,true,'reopening paused scrollback fetches the first unread page');
     await chat.getByRole('button',{name:'К последним сообщениям'}).click();
     await feed.locator('[data-seq="10000"]').waitFor();
     assert.equal(await feed.locator('article').count(),40);
@@ -1209,14 +1217,14 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let releaseChanged;
     changedHistory=new Promise(resolve=>{releaseChanged=resolve;});
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
-    // Only the changed state carries one unread team post. Wait for the UI
+    // Only the changed audience carries one unread post. Wait for the UI
     // to apply that snapshot, not just for WebKit to receive its bytes.
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+1');
     await page.locator('#team-chat-open').click();
     await feed.locator('.am-archive-loading').waitFor();
     assert.equal(await feed.locator('article').count(),0);
     releaseChanged();
-    await feed.locator('[data-seq="10000"]').waitFor();
+    await feed.locator('[data-seq="10001"]').waitFor();
     // A reload can interrupt a pending chat poll in WebKit. Close the old
     // context before changing the fixture, keeping every page error fatal.
     await page.close();
@@ -1512,6 +1520,51 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }
       assert.equal(actions.filter(a=>a==='open').length,1);
       assert(!actions.includes('request_link'));
+      await page.close();
+    }
+    entry=undefined;
+    {
+      let through=0;
+      const session='s:review';
+      const messages=Array.from({length:3},(_,i)=>({
+        seq:i+1,author:session,name:'MacBook, Codex',at:1700000000,
+        text:('Результат проверки '+(i+1)+'\n').repeat(12).trimEnd()
+      }));
+      events=(q,send)=>{
+        const history=q.action==='history'&&q.room===session;
+        if(q.action==='read'){
+          assert.equal(q.room,session);
+          through=Math.max(through,q.read);
+        }
+        return send({ok:true,result:{state:'active',self:'a',scope:'review',team:'Студия',room:q.room,
+          people:[{id:'a',name:'Алексей'}],rooms:[
+            {id:'all',people:['a'],audience:'team',unread:0},
+            {id:'review',name:'Проверка',people:['a'],audience:'project',unread:0,
+              board:{id:'c:review',people:['a'],audience:'board',unread:0,
+                sessions:[{id:session,name:'Сборка',audience:session,unread:3-through,latestSeq:3}]},
+              workers:{id:'w:review',people:['a'],audience:'workers',unread:0}}
+          ],posts:history?messages:[],firstUnread:history&&q.fromUnread&&through<3?through+1:undefined}});
+      };
+      const page=await openFixture();
+      const entry=page.locator('#team-chat-open');
+      await entry.getByText('+3').waitFor();
+      await entry.click();
+      const chat=page.locator('#team-chat'),feed=chat.locator('.am-team-feed');
+      await feed.getByText('Новые сообщения',{exact:true}).waitFor();
+      await feed.locator('article[data-seq="1"].highlight').waitFor();
+      const layout=await feed.evaluate(node=>{
+        const [first,second]=node.querySelectorAll('.am-team-post');
+        const boundary=node.querySelector('.am-team-first-unread');
+        return {boundary:boundary.getBoundingClientRect().top,node:node.getBoundingClientRect().top,
+          gap:second.getBoundingClientRect().top-first.querySelector('footer').getBoundingClientRect().bottom};
+      });
+      assert.ok(Math.abs(layout.boundary-layout.node)<=1,'the unread boundary is visible at the top');
+      assert.ok(Math.abs(layout.gap-24)<=1,'the next message is 24 px below the timestamp');
+      await entry.getByText('+2').waitFor({state:'attached'});
+      assert.equal(through,1,'only the first visible message is acknowledged');
+      await chat.getByRole('button',{name:'К последним сообщениям'}).click();
+      await page.waitForFunction(()=>document.querySelector('.am-team-badge').hidden);
+      assert.equal(through,3);
       await page.close();
     }
     assert.deepEqual(errors,[]);

@@ -1,5 +1,7 @@
 # Work log
 
+**T-607.** Chromium and WebKit team chat fixtures verified a 24 px gap below the timestamp, a three-message private thread opened from the sidebar, receipt progress as the messages came into view, and reopening at the unread boundary from cached scrollback. The targeted broker, supervisor and local UI chat tests passed.
+
 **T-606 follow-up.** The hosted Linux race test caught a dropped presence report while six computers shared a public source, so release build 364 was cancelled before packaging. The strengthened TLS regression reproduces the interruption with eight slots by holding the preceding wave's connection accounting. The follow-up raises the per-source listener headroom and retains the existing shared public ceiling and idle limits.
 
 **T-606.** Reproduced dropped connections against a loopback TLS listener with the public per-source cap. Five passes of six clients with two held inbox watches completed 360 regular requests. In three separate overload runs issuing 18 simultaneous reads and reports, 180 presence observations stayed online and all 180 team status reads succeeded. Other requests still dropped at the hard limit. An isolated Codex app-server with three ephemeral threads verified both T-605 audiences without a model turn. The final macOS split race suite passed. Chromium and WebKit passed the team integration, chat, repeated settings switches, storage units, interrupted reads, controls and permissions scenarios.

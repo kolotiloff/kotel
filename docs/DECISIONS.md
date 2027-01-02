@@ -3250,3 +3250,7 @@ Refine D-733. Limit idle subscriptions per public source to two of eight sockets
 ## D-737 · 2026-12-31 · Allow short requests to overlap behind one NAT (T-606)
 
 A complete TLS reply can reach the client before the server releases the old connection's slot. The hosted Linux check reproduced a presence interruption even with only two idle subscriptions. Allow up to 16 sockets per public source so two waves of six ordinary requests can overlap with two idle waits. Keep the public aggregate ceiling at 32 and the listener ceiling at 64. Keep the idle public budget fixed at two per source. Exercise the overlap by holding the first wave's release until the second completes.
+
+## D-738 · 2027-01-01 · Team chat badges and spacing (T-607)
+
+Open the room with the most recent unread activity from the sidebar badge. Seek the first unread post and show its divider above it, including when a cached page shows older history. Apply the same rule to a regular banner for a batch. Direct mention and reply banners still open their specific post. Display remaining unread counts until the reading cursor advances. Use the 24 px region gap between adjacent team chat message groups, keeping the timestamp and delivery status with their bubble.
