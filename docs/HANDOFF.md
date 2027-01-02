@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-611 · Track agent CLI installation delivery.** The coordinator reports the last confirmed stage on timeouts. Recipient acknowledgement follows the durable inbox commit. The five 1.0.67 requests were accepted by the VPS, with no reply recorded at the requester. The live server and worker journals could not be verified from this Mac. The provider denied this host’s Antigravity eligibility based on location. Keep the existing provider checks.
+
 **T-610 · Cancel waiting for a client restart.** The waiting dialog can defer the restart without closing the current window. Its notice becomes a manual restart action. Readiness polls never restart the client themselves, and the actual restart rechecks active work.
 
 **T-609 · Settings autosave.** Agent model switches, Codex context, existing model connections, launch harnesses, the OpenAI default harness and peer display names apply their own changes. Close these editors from the header. Add new entries explicitly, validate credential changes on request and continue to confirm deletion and key copying.

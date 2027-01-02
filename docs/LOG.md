@@ -1,5 +1,7 @@
 # Work log
 
+**T-611.** Traced five Antigravity install requests through server acceptance in the requester journal. No `running` or terminal replies were applied. Added durable target receipts and retained the last confirmed stage when the result is unknown. A local `agy models` check reported location eligibility failure. The [provider terms](https://antigravity.google/terms/) permit documented CLI and MCP integration and prohibit using the harness as a raw model proxy or pooling individual entitlements.
+
 **T-610.** Added the cancellation action and a manual restart notice. The readiness check can return while the user is cancelling. Only an uncancelled wait can turn a ready response into a restart request. The Chromium and WebKit fixtures verify cancellation during a held readiness response, continued access to the workspace, a later manual restart, and the unchanged wait-to-restart flow.
 
 **T-609.** Replaced the remaining Save and Cancel preference editors. Verified repeated commits, reopening with persisted values, invalid context, launch harness selection, and masked credential handling with fictional data. Checked that changing the OpenAI harness updates the revision without reading the key, probing the provider or changing its route.

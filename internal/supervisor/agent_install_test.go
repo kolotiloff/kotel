@@ -19,6 +19,14 @@ func TestRemoteAgentInstallOnAnotherComputer(t *testing.T) {
 	host, _ := netComputer(t, ctx, "a")
 	worker, _ := netComputer(t, ctx, "b")
 
+	var requestID string
+	assertStatus := func(id, state, stage string) {
+		t.Helper()
+		status, err := host.store.AgentInstallStatus(id)
+		if err != nil || status.State != state || status.Stage != stage {
+			t.Fatalf("expected %s/%s, got %+v: %v", state, stage, status, err)
+		}
+	}
 	installedCLI := filepath.Join(worker.root, "installed-agy")
 	installs := 0
 	prevInstaller := runAgentInstallerFunc
@@ -26,6 +34,11 @@ func TestRemoteAgentInstallOnAnotherComputer(t *testing.T) {
 		installs++
 		if provider != "antigravity" {
 			return "", "unsupported_os"
+		}
+		if requestID != "" {
+			worker.networkRound(ctx)
+			host.networkRound(ctx)
+			assertStatus(requestID, "running", "running")
 		}
 		if err := os.WriteFile(installedCLI, []byte("#!/bin/sh\n[ \"$#\" -eq 1 ] && [ \"$1\" = '--version' ] || exit 9\necho '1.5.28'\n"), 0o700); err != nil {
 			return "", "installer_failed"
@@ -58,8 +71,13 @@ func TestRemoteAgentInstallOnAnotherComputer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	requestID = id
+	assertStatus(id, "waiting", "queued")
 	host.networkRound(ctx)
+	assertStatus(id, "waiting", "sent")
 	worker.networkRound(ctx)
+	host.networkRound(ctx)
+	assertStatus(id, "waiting", "delivered")
 	net, ok := worker.server.Network()
 	if !ok {
 		t.Fatal("worker left the network")
@@ -72,13 +90,14 @@ func TestRemoteAgentInstallOnAnotherComputer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Computer != "ПК-2" || st.Agent != "antigravity" || st.State != "installed" || st.Version != "1.5.28" || !st.CLIRegistered {
+	if st.Computer != "ПК-2" || st.Agent != "antigravity" || st.State != "installed" || st.Stage != "running" || st.Version != "1.5.28" || !st.CLIRegistered {
 		t.Fatalf("remote install status = %+v", st)
 	}
 	if len(st.SignInSteps) == 0 || !strings.Contains(strings.Join(st.SignInSteps, "\n"), "agy acp --login") {
 		t.Fatalf("expected explicit local sign-in steps, got %+v", st.SignInSteps)
 	}
 
+	requestID = ""
 	// A completed receipt is history, not proof that the launcher still
 	// exists. Exercise two new explicit requests on the same pair of peers.
 	request := func(want string, calls int) {
