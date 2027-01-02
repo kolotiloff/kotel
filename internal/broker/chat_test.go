@@ -3,6 +3,7 @@ package broker
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -34,6 +35,66 @@ func TestTeamChatImages(t *testing.T) {
 		if validChatImages(bad) {
 			t.Fatal("accepted invalid picture")
 		}
+	}
+}
+
+func TestOfflineSessionArchive(t *testing.T) {
+	service := newService(t, t.TempDir())
+	if err := service.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := service.broker.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	const owner, project, now = "owner", "project", 1000
+	sessions := map[string]chatSession{"online": {Name: "Online", Seen: now}}
+	group := chatGroup{ID: project, Seats: map[string]chatSeat{owner: {Sessions: sessions}}}
+	for i := 1; i <= 43; i++ {
+		id := fmt.Sprintf("session-%02d", i)
+		session := chatSession{Name: id, OwnerRead: 43}
+		if i == 1 {
+			session.OwnerRead = 0
+		}
+		sessions[id] = session
+		if _, err := tx.Exec("INSERT INTO chat_posts(seq,room,author,name,op,audience,text,at) VALUES (?,?,'agent','Agent',?,'private','Saved message',?)", i, id, id, now-200+i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load := func(target string) ChatRoom {
+		t.Helper()
+		var room ChatRoom
+		if err := room.loadSessions(tx, group, owner, owner, now, sessionArchive(target, "")); err != nil {
+			t.Fatal(err)
+		}
+		return room
+	}
+	check := func(target string, total, hidden int) ChatRoom {
+		t.Helper()
+		room := load(target)
+		if len(room.Sessions) != total || room.HiddenOfflineSessions == nil || *room.HiddenOfflineSessions != hidden {
+			t.Fatalf("unexpected page for %q: %d sessions, hidden %v", target, len(room.Sessions), room.HiddenOfflineSessions)
+		}
+		if newest, oldest := room.Sessions[1], room.Sessions[total-1]; newest.ID != "session-43" || oldest.ID != "session-01" || oldest.Unread != 1 || oldest.LatestPost == nil || oldest.LatestPost.Text != "Saved message" {
+			t.Fatal("lost order or unread preview", newest, oldest)
+		}
+		return room
+	}
+	check("session-archive-v1:0::", 22, 22)
+	check("session-archive-v1:20:another-project:", 22, 22)
+	check("session-archive-v1:20:project:", 42, 2)
+	check("session-archive-v1:40:project:", 44, 0)
+	pinned := check("session-archive-v1:0:project:session-02", 23, 21)
+	if pinned.Sessions[21].ID != "session-02" {
+		t.Fatal("open session was dropped")
+	}
+	if legacy := load(""); len(legacy.Sessions) != 44 || legacy.HiddenOfflineSessions != nil {
+		t.Fatal("changed the directory for an earlier client")
+	}
+	if sessionArchive("session-archive-v1:0::", "team") != nil || sessionArchive("forwarded-session-archive-v1:0::", "team") == nil {
+		t.Fatal("paged a team directory without a compatible forwarding host")
 	}
 }
 

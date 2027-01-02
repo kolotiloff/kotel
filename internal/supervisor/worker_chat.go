@@ -178,7 +178,7 @@ func (s *Supervisor) maintainWorkerChat(ctx context.Context, run, receipt string
 func (s *Supervisor) workerChatRequest(ctx context.Context, assignment core.WorkerChatAssignment, enroll bool) (broker.ChatRequest, error) {
 	view, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
 	if err == nil && enroll && view.State == "standalone" {
-		view, err = s.openChat(ctx)
+		view, err = s.openChat(ctx, "")
 	}
 	if err != nil || view.State != "active" {
 		return broker.ChatRequest{}, errors.New("Чат воркеров недоступен. Администратор может открыть чат проекта в Котле")

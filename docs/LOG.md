@@ -1,5 +1,7 @@
 # Work log
 
+**T-608 offline sessions.** The broker and desktop integration tests checked the 20-entry initial archive, unread entries beyond the first page, project-specific expansion, and navigation to a private thread. Chromium and WebKit verified the roster scrollbar, the next page, and the unread shortcut using a fictional archive.
+
 **T-608.** The team chat fixtures in Chromium and WebKit verified group order, a fallback for missing presence, and opening saved messages from an offline independent session. Inspected the roster at narrow window width.
 
 **T-607.** Chromium and WebKit team chat fixtures verified a 24 px gap below the timestamp, a three-message private thread opened from the sidebar, receipt progress as the messages came into view, and reopening at the unread boundary from cached scrollback. The targeted broker, supervisor and local UI chat tests passed.

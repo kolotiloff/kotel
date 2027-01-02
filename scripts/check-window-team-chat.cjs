@@ -5,6 +5,7 @@ const path=require('node:path');
 const playwright=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assets=path.resolve(__dirname,'../internal/localui/assets');
 const engine=process.env.BROWSER_ENGINE||'chromium';
+const legacyArchive=process.env.CHAT_ARCHIVE_LEGACY==='1';
 (async()=>{
   const browser=await playwright[engine].launch({headless:true});
   try {
@@ -13,6 +14,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let entry,opened,selected,delayHistory,typing,typingSignal,changedHistory;
     let adminName='Алексей Колотилов';
     const actions=[];
+    const archiveRequests=[];
+    let oldUnread=2;
+    const oldSessions=Array.from({length:23},(_,i)=>({
+      id:'s:old-'+i,name:'Сессия '+(i+1),client:'Codex',online:false,seenAt:1699999900-i,
+      unread:i===22?2:0,audience:'old-session-'+i
+    }));
     const workerTaskTitle='Проверить сборку редактора и обновить настройки импорта ресурсов для всех платформ';
     let events;
 
@@ -52,17 +59,25 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           }
           if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
           if(data.action==='session_config')return send({ok:true,result:{mcpServers:{kotel_project:{command:'kotel',args:['administrator-session','--room','work']}}}});
+          const archiveTarget=data.target?.match(/^session-archive-v1:(\d+):work:(.*)$/);
+          if(archiveTarget)archiveRequests.push(Number(archiveTarget[1]));
+          const offlineLimit=19+(Number(archiveTarget?.[1])||0);
+          const archived=oldSessions.map(session=>session.unread?{...session,unread:oldUnread}:session)
+            .filter((session,index)=>legacyArchive||index<offlineLimit||session.unread);
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
             board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal',
+              hiddenOfflineSessions:entry==='solo'&&!legacyArchive?oldSessions.length-archived.length:undefined,
               sessions:entry==='solo'?[
-                {id:'s:archived',name:'Проверка ассетов',client:'Codex',online:false,unread:0,audience:'archived-session'},
-                {id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}
+                {id:'s:archived',name:'Проверка ассетов',client:'Codex',online:false,seenAt:1700000000,unread:0,audience:'archived-session'},
+                {id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'},
+                ...archived
               ]:[]},
             ...(entry==='solo'?{workers:{id:'w:work',name:'Котёл',people:['a','c:a','w:editor'],unread:0,audience:'workers',presence:{'w:editor':{online:true,computer:'MacBook',model:'gpt-6.2-sol[effort=medium]'}}}}:{})});
           const posts=data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:
             data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:
             data.room==='s:archived'?[{author:'s:archived',name:'Проверка ассетов',text:'Проверка завершена.',seq:5,at:1700000000}]:
+            data.room==='s:old-22'?[{author:'s:old-22',name:'Сессия 23',text:'Непрочитанное в старой сессии.',seq:6,at:1699999878}]:
             data.room==='w:work'?[
               {author:'w:old',name:'Воркер Codex #123abc на ПК-3 («Север»)',text:'Ранее завершено.',seq:2,at:1699999999},
               {author:'w:editor',name:'Воркер Codex #a12b34',text:'Проверяю сборку.',seq:3,at:1700000000,mention:'c:a'},
@@ -1418,6 +1433,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           if(entry==='solo'){
             await chat.getByRole('button',{name:'Все проекты'}).click();
             await chat.locator('[data-room="w:work"]').click();
+            await chat.getByText('Непрочитанное в старой сессии.',{exact:true}).waitFor();
+            await chat.locator('header').getByRole('button',{name:'Назад',exact:true}).click();
             await chat.locator('#team-chat-members').click();
             const online=chat.getByRole('region',{name:'Онлайн',exact:true});
             const offline=chat.getByRole('region',{name:'Офлайн',exact:true});
@@ -1425,7 +1442,19 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             await history.waitFor();
             assert.deepEqual(await chat.locator('.am-team-roster-heading').allTextContents(),['Онлайн','Офлайн','Статус неизвестен']);
             assert.match(await online.getByRole('button',{name:'Переписка Импорт ассетов'}).getAttribute('title'),/только эта сессия/);
+            assert.equal(await offline.locator('.am-team-session').count(),21);
+            assert.equal(await offline.getByText('Сессия 20',{exact:true}).count(),0);
+            const oldest=offline.locator('.am-team-session').filter({hasText:'Сессия 23'});
+            assert.equal(await oldest.locator('.am-team-unread').innerText(),'+2');
+            assert(await chat.locator('.am-team-roster').evaluate(n=>n.scrollHeight>n.clientHeight));
             if(process.env.CHAT_ENTRY_CAPTURE)await capture('presence-roster');
+            const showMore=offline.getByRole('button',{name:'Показать ещё',exact:true});
+            await showMore.click();
+            await offline.getByText('Сессия 22',{exact:true}).waitFor();
+            assert.equal(await offline.locator('.am-team-session').count(),24);
+            assert.deepEqual(archiveRequests.filter(n=>n>0),legacyArchive?[]:[20]);
+            assert.equal(await showMore.count(),0);
+            oldUnread=0;
             await history.click();
             await chat.getByText('Проверка завершена.',{exact:true}).waitFor();
             await chat.locator('header').getByRole('button',{name:'Назад',exact:true}).click();

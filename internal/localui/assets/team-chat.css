@@ -101,6 +101,7 @@
   margin:0;color:var(--am-muted);font-size:var(--am-text-s);font-weight:var(--am-section-weight)
 }
 #am-concept .am-team-roster-group > .am-team-person{margin-block-start:var(--am-gap-content)}
+#am-concept .am-team-roster-more{margin-block-start:var(--am-gap-content)}
 #am-concept .am-team-person{min-block-size:var(--am-control-compact);gap:var(--am-gap-content)}
 #am-concept .am-team-person > div,#am-concept .am-team-person-info{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:var(--am-gap-line);flex:1;min-inline-size:0}
 #am-concept .am-team-person-heading{display:flex;align-items:center;gap:var(--am-gap-control);min-inline-size:0;line-height:var(--am-author-line)}

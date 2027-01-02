@@ -420,7 +420,15 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   function updateJump(){
     jump.hidden=!newer&&(!feed.clientHeight||atBottom());
   }
-  const request=async q=>(await postAPI('/api/team-chat',q,10000)).result;
+  const offlineSessionPageSize=20,archiveLimits=new Map();
+  async function request(q){
+    if(['open','state','history','read'].includes(q.action)){
+      const selected=current(),project=selected?.parent||selected?.id;
+      const extra=drawer.hidden?0:archiveLimits.get(project)||0;
+      q={...q,target:'session-archive-v1:'+extra+':'+(project||'')+':'+(selected?.session?selected.id:'')};
+    }
+    return (await postAPI('/api/team-chat',q,10000)).result;
+  }
   let savingAdminName=false;
   function renderAdminName(){
     const editable=typeof view?.adminName==='string'&&!!view.scope;
@@ -1006,7 +1014,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
         switchRoom('all');view=null;drafts.clear();seen.clear();counts();message(tr('Состав чата изменился. Проверьте участников.'));schedule(250);return;
       }
       if(next.scope!==view?.scope||next.self!==view?.self){
-        reset();drafts.clear();seen.clear();room='all';focusSeq=0;
+        reset();drafts.clear();seen.clear();archiveLimits.clear();room='all';focusSeq=0;
         for(const id of noticeKeys.keys())clearNotice(id);
       }
       if(next.rooms)next.rooms=next.rooms.flatMap(r=>{
@@ -1017,7 +1025,9 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
         const sessions=(r.board.sessions||[]).map(s=>({...s,session:true,sessionParent:sessionParent.id,parent:r.id,people:[],bound:true}));
         if(workers){
           workers.sessions=r.board.sessions;
+          workers.hiddenOfflineSessions=r.board.hiddenOfflineSessions;
           r.board.sessions=[];
+          delete r.board.hiddenOfflineSessions;
         }
         return [r,r.board,...sessions,...(workers?[workers]:[])];
       });
@@ -1160,7 +1170,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   }
   const participants=n=>actionCount(n,[tr('участник'),tr('участника'),tr('участников')]);
   function updateParticipants(r,split){
-    const totalPeople=r.people.length+(r.sessions||[]).filter(s=>!r.people.includes(s.worker)).length;
+    const totalPeople=r.people.length+(r.sessions||[]).filter(s=>!r.people.includes(s.worker)).length+(r.hiddenOfflineSessions||0);
     const pending=view.devices?.filter(d=>!d.person).length||0;
     const key=[split,totalPeople,pending].join('/');
     if(count.dataset.summary===key)return;
@@ -1300,10 +1310,41 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     if(online===false||r.offline?.includes(id))return 'offline';
     return 'unknown';
   }
+  function rosterSessions(r){
+    const sessions=r.sessions||[];
+    if(typeof r.hiddenOfflineSessions==='number')return {sessions,more:r.hiddenOfflineSessions>0};
+    // Older gateways send the entire directory. Keep their unread rows visible.
+    const active=sessions.filter(session=>session.online!==false);
+    const activity=session=>Math.max(session.seenAt||0,session.latest?.at||0);
+    const offline=sessions.filter(session=>session.online===false)
+      .sort((a,b)=>activity(b)-activity(a)||(b.latestSeq||0)-(a.latestSeq||0));
+    let remaining=archiveLimits.get(r.parent)||0;
+    const visible=offline.filter((session,index)=>{
+      if(index<offlineSessionPageSize||session.unread>0)return true;
+      if(!remaining)return false;
+      remaining--;return true;
+    });
+    return {sessions:[...active,...visible],more:visible.length<offline.length};
+  }
+  async function showMoreSessions(r,control){
+    if(busy||paging||!r?.parent||control.getAttribute('aria-disabled')==='true')return;
+    const extra=archiveLimits.get(r.parent)||0;
+    archiveLimits.set(r.parent,extra+offlineSessionPageSize);
+    if(typeof r.hiddenOfflineSessions!=='number'){renderRoster();return;}
+    control.setAttribute('aria-disabled','true');
+    control.textContent=tr('Загружаем…');
+    await refresh();
+    if(control.isConnected){
+      control.removeAttribute('aria-disabled');
+      control.textContent=tr('Показать ещё');
+      if(offline)archiveLimits.set(r.parent,extra);
+    }
+  }
   function renderRoster(){
     const r=current();
     if(!r){showMembers(false,false);roster.replaceChildren();return;}
     const focused=roster.contains(document.activeElement)?document.activeElement.dataset.rosterPerson:null;
+    const scrollTop=roster.scrollTop;
     const groups=new Map(Object.entries({
       online:tr('Онлайн'),offline:tr('Офлайн'),unknown:tr('Статус неизвестен')
     }).map(([status,name])=>{
@@ -1350,7 +1391,8 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     }
     const project=r.parent?view.rooms.find(p=>p.id===r.parent):r;
     if(r.parent&&!r.session){
-      for(const session of r.sessions||[]){
+      const {sessions,more}=rosterSessions(r);
+      for(const session of sessions){
         const row=el('div',undefined,'am-team-row am-team-person am-team-session');
         const info=el('div'), label=el('span',session.name,'am-team-person-name');
         label.title=session.name;
@@ -1368,10 +1410,16 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
         if(unread)row.append(unreadBadge(unread));
         row.append(openThread);groups.get(status).append(row);
       }
+      if(more){
+        const moreSessions=button(tr('Показать ещё'),()=>showMoreSessions(current(),moreSessions),'am-quiet-button am-team-roster-more');
+        moreSessions.dataset.rosterPerson='more-offline';
+        groups.get('offline').append(moreSessions);
+      }
     }
     for(const section of groups.values()){
       if(section.childElementCount>1)roster.append(section);
     }
+    roster.scrollTop=scrollTop;
     if(focused)roster.querySelector('[data-roster-person="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
     if(project&&project.id!=='all'&&project.id!==teamBoard&&!project.mapped&&!project.projectKey&&view.projects?.length){
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
@@ -1408,7 +1456,7 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     mcpCard.hidden=!configRoom;
     showMembers(!roster.hidden&&view.state==='active',false);
     const rosterStates=selected?.people?.map(id=>[id,rosterPresence(selected,id)]);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,agentSignature(selected),rosterStates,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,agentSignature(selected),rosterStates,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions,r.hiddenOfflineSessions]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){

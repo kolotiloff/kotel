@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -77,6 +78,11 @@ func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*
 	}
 	if q.Action == "state" && q.Op == personalChatVersion {
 		q.Op = ""
+	}
+	if strings.HasPrefix(q.Target, sessionArchivePrefix) {
+		// An older network host could discard the hidden count when forwarding
+		// the response. Apply paging only when this host can preserve it.
+		q.Target = forwardedSessionArchivePrefix + strings.TrimPrefix(q.Target, sessionArchivePrefix)
 	}
 	reply, err := c.Call(ctx, TeamCall{Action: "chat", Device: hash(peer), Chat: &q})
 	if errors.Is(err, errTeamFormat) {
