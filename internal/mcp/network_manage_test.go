@@ -26,6 +26,16 @@ func TestCoordinatorNetworkManageConfirmationGuards(t *testing.T) {
 		t.Fatal("expected empty rename_computer name to be rejected")
 	}
 
+	for _, input := range []map[string]any{
+		{"agent": "codex", "sign_in": true},
+		{"agent": "codex", "computer": "local", "sign_in": true},
+		{"request_id": "signin-test", "sign_in": true},
+		{"request_id": "signin-test", "code": "example"},
+	} {
+		if _, ok := c.tool("install_agent_cli", input, nil); ok {
+			t.Fatal("invalid sign-in request")
+		}
+	}
 	// install_agent_cli rejects conflicting arguments and unsupported agent.
 	if _, ok := c.tool("install_agent_cli", map[string]any{"agent": "codex", "request_id": "install-1"}, nil); ok {
 		t.Fatal("expected conflicting agent + request_id to be rejected")

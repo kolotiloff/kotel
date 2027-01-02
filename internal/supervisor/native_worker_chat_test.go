@@ -1,8 +1,12 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -16,7 +20,7 @@ import (
 
 const nativeWorkerChatScript = `#!/bin/sh
 exec python3 - "$@" <<'PY'
-import json, os, urllib.request
+import base64, json, os, urllib.request
 
 url = os.environ['AGENT_MESSENGER_TASK'].split('native:', 1)[1]
 def rpc(method, **params):
@@ -44,8 +48,13 @@ def check_chat():
     assert 'people' not in repeated and repeated['messages'] == inbox['messages'], repeated
     message, = inbox['messages']
     assert message['text'] == 'Coordinator fixture message', inbox
+    picture = rpc('tools/call', name='project_chat', arguments=dict(action='images', seq=message['seq'], index=1))
+    assert not picture['isError'], picture
+    block = picture['content'][0]
+    assert block['type'] == 'image' and block['mimeType'] == 'image/png', block['type']
+    assert base64.b64decode(block['data'], validate=True).startswith(b'\x89PNG\r\n\x1a\n')
     reply = json.loads(tool('project_chat', action='send', text='Paired worker reply',
-                            op_id='paired-fixture-reply', reply_to=message['seq']))
+                            op_id='paired-fixture-reply', reply_to=message['seq'], files=['reference.png']))
     assert reply['recorded'], reply
     receipt = json.loads(tool('project_chat', action='read', through=message['seq']))
     assert receipt == dict(through=message['seq'], unread=0, more=False), receipt
@@ -150,8 +159,11 @@ func TestNativePairedWorkerChat(t *testing.T) {
 		check(err)
 		return result.(map[string]any)
 	}
-	coord(core.CoordinationRequest{Action: "workers_send", Room: "workers", Op: "fixture-coordinator-message",
-		Text: "Coordinator fixture message", Audience: rooms[1].Workers.Audience})
+	var picture bytes.Buffer
+	check(png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 3, 2))))
+	check(os.WriteFile(filepath.Join(folder, "reference.png"), picture.Bytes(), 0o600))
+	coord(core.CoordinationRequest{Action: "workers_send_attachments", Room: "workers", Op: "fixture-coordinator-message",
+		Text: "Coordinator fixture message", Files: []string{"reference.png"}, Audience: rooms[1].Workers.Audience})
 
 	id, err := project.OwnerStartWithAgentHost(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "Inspect this project",
 		Provider: provider, Model: model, OpID: "native-worker-chat", AgentComputer: peers[0].ID, Access: "standard"})
@@ -189,5 +201,10 @@ func TestNativePairedWorkerChat(t *testing.T) {
 	posts := coord(core.CoordinationRequest{Action: "workers_history", Room: "workers"})["messages"].([]broker.ChatPost)
 	if len(posts) != 2 || posts[0].Text != "Coordinator fixture message" || posts[1].Text != "Paired worker reply" || posts[1].ReplyTo != posts[0].Seq {
 		t.Fatalf("missing threaded worker reply: %+v", posts)
+	}
+	received := coord(core.CoordinationRequest{Action: "workers_images", Room: "workers", Seq: posts[1].Seq, Index: 1})
+	images, _ := received["images"].([]broker.ChatImage)
+	if len(images) != 1 || images[0].MIME != "image/png" || !bytes.Equal(images[0].Data, picture.Bytes()) {
+		t.Fatal("coordinator did not receive the worker's picture")
 	}
 }

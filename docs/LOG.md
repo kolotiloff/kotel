@@ -1,5 +1,7 @@
 # Work log
 
+**T-551.** The registered Mac CLI returned authenticated with model access denied for location. Verified independent status in diagnostics, Chromium and WebKit. Two fixture clients covered cancellation, successful submission and existing credentials with a denied catalog. No live OAuth exchange or model turn was used.
+
 **T-611.** Traced five Antigravity install requests through server acceptance in the requester journal. No `running` or terminal replies were applied. Added durable target receipts and retained the last confirmed stage when the result is unknown. A local `agy models` check reported location eligibility failure. The [provider terms](https://antigravity.google/terms/) permit documented CLI and MCP integration and prohibit using the harness as a raw model proxy or pooling individual entitlements.
 
 **T-610.** Added the cancellation action and a manual restart notice. The readiness check can return while the user is cancelling. Only an uncancelled wait can turn a ready response into a restart request. The Chromium and WebKit fixtures verify cancellation during a held readiness response, continued access to the workspace, a later manual restart, and the unchanged wait-to-restart flow.
