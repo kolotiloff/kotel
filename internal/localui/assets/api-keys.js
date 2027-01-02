@@ -25,6 +25,89 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   // Only the main desktop loads this module. No new polling or secrets
   // in the shared window snapshot. A stale prompt cannot approve a later copy.
   if(!preview){
+    window.startAgentSignIn=(peers)=>{
+      const box=el('dialog',undefined,'am-alert'),title=el('h3',tr('Войти на другом компьютере'));
+      box.setAttribute('aria-label',title.textContent);
+      const target=el('select');target.setAttribute('aria-label',tr('Компьютер'));
+      for(const peer of peers){const opt=el('option',peer.name);opt.value=peer.id;target.append(opt);}
+      const note=el('p',tr('Kotel проверит установку Antigravity и при необходимости установит CLI.'));
+      note.setAttribute('role','status');
+      let timer;
+      const start=button(tr('Продолжить'),async()=>{
+        target.disabled=true;start.disabled=true;
+        const request=async(payload)=>{
+          try{
+            const {result}=await postAPI('/api/cli-sign-in-request',payload);
+            if(!box.open)return;
+            const labels={installing:'Проверяем установку',checking_login:'Проверяем вход',waiting_for_owner:'Ожидаем подтверждения входа',verifying:'Проверяем вход',ready:'Вход выполнен',expired:'Время ожидания истекло',cancelled:'Вход отменён',busy:'Агент занят',unsupported:'Удалённый вход не поддерживается',failed:'Вход не выполнен',unknown:'Не удалось подтвердить вход',unconfirmed:'Компьютер не подтвердил запрос входа'};
+            note.textContent=tr(labels[result.state]||'Не удалось подтвердить вход');
+            if(['installing','checking_login','waiting_for_owner','verifying'].includes(result.state)){
+              timer=setTimeout(()=>request({RequestID:result.request_id}),2000);
+            }
+          }catch(error){note.textContent=error.message;}
+        };
+        await request({Agent:'antigravity',Computer:target.value});
+      },'am-primary');
+      const actions=el('div',undefined,'am-actions');
+      actions.append(button(tr('Закрыть'),()=>box.close()),start);
+      box.append(title,target,note,actions);root.append(box);
+      box.addEventListener('close',()=>{clearTimeout(timer);box.remove();},{once:true});
+      box.showModal();
+    };
+    let loginID='',loginDialog;
+    window.showAgentSignIn=async(id='')=>{
+      if(id===loginID)return;
+      loginID=id;
+      loginDialog?.close();
+      if(!id)return;
+      const request=(action,data={})=>postAPI('/api/cli-sign-in',{id,action,...data});
+      let prompt;
+      try{
+        ({result:prompt}=await request('view'));
+      }catch{if(loginID===id)loginID='';return;}
+      if(id!==loginID||!prompt?.token)return;
+      const box=el('dialog',undefined,'am-alert');
+      loginDialog=box;
+      box.id='cli-sign-in-dialog';
+      const title=el('h3',tr('Вход в {agent}').replace('{agent}',()=>prompt.provider));
+      title.id='cli-sign-in-title';
+      box.setAttribute('aria-labelledby',title.id);
+      const target=el('p',tr('Аккаунт будет подключён на компьютере {computer}.').replace('{computer}',()=>prompt.computer+' ('+prompt.peer+')'));
+      box.append(title,target);
+      if(prompt.device)box.append(el('p',tr('Введите этот код в браузере')),el('code',prompt.device));
+      const code=el('input');
+      code.type='password';
+      code.autocomplete='off';
+      code.placeholder=tr('Одноразовый код из браузера');
+      code.setAttribute('aria-label',code.placeholder);
+      if(prompt.paste)box.append(code);
+      const actions=el('div',undefined,'am-actions am-alert-actions');
+      const cancel=button(tr('Отмена'),()=>box.close());
+      const send=async(action)=>{
+        try{
+          await request(action,{token:prompt.token,...(action==='submit'?{code:code.value.trim()}:{})});
+          if(action==='submit')box.close('submitted');
+        }catch(error){show(error.message,'bad');}
+      };
+      const open=button(tr('Открыть браузер'),()=>send('open'),'am-primary');
+      actions.append(cancel,open);
+      if(prompt.paste){
+        const submit=button(tr('Подтвердить вход'),()=>send('submit'),'am-primary');
+        submit.disabled=true;
+        code.addEventListener('input',()=>{submit.disabled=!code.value.trim();});
+        actions.append(submit);
+      }
+      box.append(actions);
+      box.addEventListener('close',()=>{
+        code.value='';
+        box.remove();
+        if(loginDialog===box)loginDialog=null;
+        if(loginID===id&&box.returnValue!=='submitted')send('cancel');
+      },{once:true});
+      root.append(box);
+      box.showModal();
+      window.webkit?.messageHandlers?.conversationAudio?.postMessage({action:'approval-attention'});
+    };
     let pending='',active;
     window.showOpenAICopy=async(id='')=>{
       if(id===pending)return;

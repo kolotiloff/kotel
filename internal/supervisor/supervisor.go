@@ -108,6 +108,7 @@ type Supervisor struct {
 	modelProxy           modelProxyState
 	teamProjects         projectAccess
 	openAI               openAIService
+	signIns              signInService
 	benchMu              sync.Mutex
 	benchStore           *benchmarks.Store
 	benchRunner          *benchmarks.Runner
@@ -117,6 +118,7 @@ type Supervisor struct {
 	chatRetryPending     atomic.Bool
 	chatSyncMu           sync.Mutex
 	cliWake              chan struct{}
+	authWake             chan struct{}
 	versionWake          chan struct{}
 	networkWake          chan struct{}
 	storageWake          chan struct{}
@@ -255,7 +257,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer cancel()
 	sup := &Supervisor{
 		store: store, root: root, launcher: launcher, cancel: cancel, ctx: ctx, startUpdate: options.StartUpdate, findUpdate: options.FindUpdate,
-		storageWake: make(chan struct{}, 1), networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), chatWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
+		storageWake: make(chan struct{}, 1), networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), chatWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), authWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
 		awake: initialAwakePolicy(root),
 	}
 	defer sup.bg.Wait()

@@ -1,5 +1,7 @@
 # Tasks
 
+**T-551 · Current integration from #441.** Ported the owner-assisted sign-in changes onto 1.0.67, added the Antigravity desktop entry point and separate account and model status. Verified with paired fixtures and browser controls. Live Google sign-in on a second physical computer remains unverified.
+
 **T-610 · Implemented on the development branch.** The open window can cancel restart waiting and offer a manual restart from the notice. A delayed readiness answer is ignored after cancellation.
 
 **T-609 · Implemented on the development branch.** Audited desktop settings and removed Save and Cancel from preference editors. Switches and selections apply on change, text commits on blur or Enter, and creation, credential handling and destructive operations have explicit actions.

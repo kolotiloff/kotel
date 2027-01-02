@@ -123,8 +123,35 @@ func TestAntigravityCheckListsModelsWithoutStartingAConversation(t *testing.T) {
 			}
 			return cliprobe.Output{Stdout: []byte("gemini-4-neon-medium\tGemini 4 Neon (Medium)\n")}
 		})
-	if err != nil || r.Authentication.State != "authenticated" || !reflect.DeepEqual(calls, [][]string{{"--version"}, {"models"}}) {
+	if err != nil || r.Authentication.State != "authenticated" || !reflect.DeepEqual(calls, [][]string{{"--version"}, {"models"}, {"login", "--help"}}) {
 		t.Fatal(r, calls, err)
+	}
+}
+
+func TestAntigravityLoginWithRegionDenied(t *testing.T) {
+	cli, home := checkFixture(t)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	profile, err := DefaultProfile("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := checkCLI(t.Context(), "antigravity", cli, profile, "darwin", func(_ context.Context, _, _ string, _ []string, args []string) cliprobe.Output {
+		switch strings.Join(args, " ") {
+		case "--version":
+			return cliprobe.Output{Stdout: []byte("1.6.7")}
+		case "models":
+			return cliprobe.Output{Exit: 1, Stderr: []byte("Error: Eligibility check failed: Your current account is not eligible for Antigravity, because it is not currently available in your location.")}
+		case "login --help":
+			return cliprobe.Output{Stdout: []byte("--status")}
+		case "login --status":
+			return cliprobe.Output{Exit: 0}
+		}
+		t.Fatal(args)
+		return cliprobe.Output{}
+	})
+	if err != nil || status.Authentication.State != "authenticated" || status.ModelAccess == nil || status.ModelAccess.State != "unavailable" || status.ModelAccess.Reason != "location_unsupported" {
+		t.Fatal(status, err)
 	}
 }
 

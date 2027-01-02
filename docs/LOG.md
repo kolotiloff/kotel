@@ -1,5 +1,7 @@
 # Work log
 
+**T-551.** The registered Mac CLI returned authenticated with model access denied for location. Verified independent status in diagnostics, Chromium and WebKit. Two fixture clients covered cancellation, successful submission and existing credentials with a denied catalog. No live OAuth exchange or model turn was used.
+
 **T-610.** Added the cancellation action and a manual restart notice. The readiness check can return while the user is cancelling. Only an uncancelled wait can turn a ready response into a restart request. The Chromium and WebKit fixtures verify cancellation during a held readiness response, continued access to the workspace, a later manual restart, and the unchanged wait-to-restart flow.
 
 **T-609.** Replaced the remaining Save and Cancel preference editors. Verified repeated commits, reopening with persisted values, invalid context, launch harness selection, and masked credential handling with fictional data. Checked that changing the OpenAI harness updates the revision without reading the key, probing the provider or changing its route.

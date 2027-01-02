@@ -17,7 +17,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let cli=original,missing=false,reads=0,agent={provider:'codex',action:'install',id:'initial',state:'connected',cli};
     let removal=null;
     const apiCalls=[],endpointSaves=[];
-    let copy='cancel-copy';
+    let copy='cancel-copy',login='';
+    const loginActions=[];
     const endpoint={id:'fixture',name:'Fixture',mode:'remote',base_url:'https://example.org/v1',has_api_key:true};
     const settings={revision:'',configured:false,enabled:false,available:{local:['kotel','pi'],pc:['kotel']}};
 
@@ -37,6 +38,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         if(payload.clear_api_key)endpoint.has_api_key=false;
         if(payload.base_url)endpoint.base_url=payload.base_url.replace(/\/+$/,'');
         return send({ok:true,result:{endpoints:[endpoint]}});
+      }
+      if(p==='/api/cli-sign-in'){
+        const data=req.postDataJSON();
+        loginActions.push(data.action);
+        if(data.action==='view')return send({ok:true,result:{computer:'Remote PC',peer:'test',provider:'Antigravity',paste:true,token:'test-only'}});
+        if(data.action==='submit'){
+          assert.equal(data.code,'example-code');
+          login='';
+        }
+        return send({ok:true});
       }
       if(p==='/api/openai-settings'){
         const payload=req.postDataJSON();
@@ -69,14 +80,18 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         cli=agent.cli;missing=false;
         return send(agent);
       }
+      if(p==='/api/cli-sign-in-request'){
+        assert.deepEqual(req.postDataJSON(),{Agent:'antigravity',Computer:'pc'});return send({ok:true,result:{request_id:'fixture-existing',state:'ready'}});
+      }
       if(p==='/api/check-cli'){
+        if(req.postDataJSON().provider==='antigravity')return send({ok:true,check:{version:{state:'reported',value:'1.6.7'},authentication:{state:'authenticated'},model_access:{state:'unavailable',reason:'location_unsupported'}}});
         const old=req.postDataJSON().cli===original;
         return send({ok:true,check:{version:{state:'reported',value:old?'1.0.0':'2.0.0'},authentication:{state:old?'authenticated':'not_authenticated'}}});
       }
       if(p.startsWith('/api/'))return send({
-        '/api/window':{openai_copy:copy,project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{cli_approval:login,openai_copy:copy,project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true},{agent:'antigravity',cli:'/fixture/agy'}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[missing?{provider:'codex',state:'not_found'}:{provider:'codex',state:'candidate_found',cli}]},
-        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
+        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop',age:1}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
       }[p]||{ok:true});
       if(p==='/'){
@@ -100,12 +115,29 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.deepEqual(await page.evaluate(()=>window.approvalSignals),[
       {action:'approval-attention'},{action:'approval-attention'}
     ]);
+    login='fixture-login';
+    const loginBox=page.locator('#cli-sign-in-dialog');
+    await loginBox.waitFor();
+    assert.match(await loginBox.innerText(),/Remote PC/);
+    await loginBox.getByRole('button',{name:'Открыть браузер'}).click();
+    await loginBox.locator('input').fill('example-code');
+    await loginBox.getByRole('button',{name:'Подтвердить вход'}).click();
+    await loginBox.waitFor({state:'hidden'});
+    assert.deepEqual(loginActions,['view','open','submit']);
     assert.deepEqual(apiCalls.filter(a=>a.action==='copy-decision'),[
       {action:'copy-decision',id:'cancel-copy',token:'one-cancel-copy',approve:false},
       {action:'copy-decision',id:'allow-copy',token:'one-allow-copy',approve:true}
     ]);
     await page.click('#settings-open');
     await page.click('.am-settings-nav [data-tab=agents]');
+    const agy=page.locator('.am-agent-card[data-provider="antigravity"]');
+    await agy.getByText('Вход выполнен',{exact:true}).waitFor();
+    await agy.getByText('Модели недоступны. Google: Antigravity недоступен в этом регионе').waitFor();
+    await agy.getByRole('button',{name:'Войти на другом компьютере'}).click();
+    const remote=page.getByRole('dialog',{name:'Войти на другом компьютере'});
+    await remote.getByRole('button',{name:'Продолжить'}).click();
+    await remote.getByText('Вход выполнен',{exact:true}).waitFor();
+    await remote.getByRole('button',{name:'Закрыть'}).click();
     assert.equal(await page.locator('#api-endpoints-roster').isVisible(),false);
     await page.click('.am-settings-nav [data-tab=models]');
     await page.click('#models-api');

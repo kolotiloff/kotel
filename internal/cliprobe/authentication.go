@@ -88,3 +88,44 @@ func ParseAuthentication(provider string, out Output) CheckState {
 	}
 	return unknown
 }
+
+// AntigravityLoginStatus reads the account independently of catalog eligibility.
+// Older CLIs lack --status, so retain only the evidence provided by their catalog.
+func AntigravityLoginStatus(probe func(...string) Output, fallback CheckState) CheckState {
+	help := probe("login", "--help")
+	if help.Failure != "" || help.Exit != 0 || !strings.Contains(string(help.Stdout)+string(help.Stderr), "--status") {
+		return fallback
+	}
+	status := probe("login", "--status")
+	if status.Failure == "" {
+		switch status.Exit {
+		case 0:
+			return CheckState{State: "authenticated", Reason: "cli_reports_authenticated"}
+		case 1:
+			return CheckState{State: "not_authenticated", Reason: "cli_reports_no_login"}
+		}
+	}
+	return CheckState{State: "unknown", Reason: "status_unavailable"}
+}
+
+func AntigravityModels(out Output, catalog CheckState) CheckState {
+	if catalog.State == "authenticated" {
+		return CheckState{State: "available"}
+	}
+	if catalog.State == "not_authenticated" {
+		return CheckState{State: "unavailable", Reason: "sign_in_required"}
+	}
+	if out.Exit != 0 && out.Failure == "" {
+		// Map provider errors to bounded public reasons. CLI output can include account details.
+		message := strings.ToLower(string(out.Stderr))
+		switch {
+		case strings.Contains(message, "not currently available in your location"):
+			return CheckState{State: "unavailable", Reason: "location_unsupported"}
+		case strings.Contains(message, "eligibility check failed") && strings.Contains(message, "not eligible"):
+			return CheckState{State: "unavailable", Reason: "account_ineligible"}
+		case strings.Contains(message, "permission_denied") || strings.Contains(message, "permission denied"):
+			return CheckState{State: "unavailable", Reason: "access_denied"}
+		}
+	}
+	return CheckState{State: "unknown", Reason: catalog.Reason}
+}
