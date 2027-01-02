@@ -1733,10 +1733,15 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     const token=++generation;
     stopSync();intent=0;
     const row=feed.querySelector('[data-direction="'+direction+'"]');
-    const loader=activityLoader(row?'am-archive-loading':'am-history-loader-top',tr('Загружаем…'));
+    const latest=direction==='latest';
+    const loader=activityLoader(row||latest?'am-archive-loading':'am-history-loader-top',tr('Загружаем…'));
     paging=loader;
     if(row){row.querySelector('button').disabled=true;row.append(loader);}
-    else{jump.disabled=true;feed.after(loader);}
+    else{
+      jump.disabled=true;
+      if(latest)jump.append(loader);
+      else feed.after(loader);
+    }
     try{
       const r=await request({...identity(),action:'history',room,...cursor});
       if(token!==generation||paging!==loader)return;

@@ -1223,6 +1223,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#team-chat-open').click();
     await feed.locator('.am-archive-loading').waitFor();
     assert.equal(await feed.locator('article').count(),0);
+    assert.ok(await feed.evaluate(n=>{
+      const area=n.getBoundingClientRect(),mark=n.querySelector('.am-activity-mark').getBoundingClientRect();
+      return Math.abs(mark.left+mark.width/2-area.left-area.width/2)<2 &&
+        Math.abs(mark.top+mark.height/2-area.top-area.height/2)<2;
+    }),'initial loading is centered in the empty message viewport');
     releaseChanged();
     await feed.locator('[data-seq="10001"]').waitFor();
     // A reload can interrupt a pending chat poll in WebKit. Close the old

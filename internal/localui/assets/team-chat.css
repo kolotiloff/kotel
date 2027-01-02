@@ -135,11 +135,13 @@
   background:color-mix(in srgb,var(--am-person) 16%,var(--am-panel))
 }
 #am-concept .am-team-feed{flex:1;min-height:0;margin-inline-end:calc(-1 * var(--am-pane-inset));padding-inline-end:calc(var(--am-pane-inset) - var(--am-gutter,0px));scrollbar-gutter:stable;overflow-y:auto;overflow-x:hidden;overscroll-behavior:none contain;padding-block-end:var(--am-gap-content)}
+#am-concept .am-team-feed:has(> .am-archive-loading:only-child){display:grid;place-items:center;margin-inline-end:0;padding:0;scrollbar-gutter:auto}
 #am-concept .am-team-feed > *+*{margin-block-start:var(--am-gap-content)}
 #am-concept .am-team-feed > .am-team-post + .am-team-post{margin-block-start:var(--am-gap-region)}
 #am-concept .am-team-page{display:grid;place-items:center}
 #am-concept .am-team-page > *{grid-area:1/1}
 #am-concept .am-team-page button:disabled{visibility:hidden}
+#am-concept .am-team-jump:has(.am-archive-loading) > svg{display:none}
 #am-concept .am-team-jump{position:static;transform:none;align-self:center;justify-content:center;flex:none;width:var(--am-control);padding:0}
 #am-concept .am-team-post{
   --am-avatar-offset:calc(var(--am-control-compact) + var(--am-gap-control));
