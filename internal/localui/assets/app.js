@@ -792,6 +792,7 @@ window.kotelWindowReady=(async () => {
   const replySending=()=>replies.sending.has(selectedTask);
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
+  let restartDeferred=false,restartCheck=null;
   // The start screen covers the window until the client first answers, for
   // at most bootLimit; then the usual notices take over (T-079).
   let booting=true;const bootLimit=20000;setTimeout(()=>{booting=false;renderBoot();},bootLimit);
@@ -9432,39 +9433,67 @@ window.kotelWindowReady=(async () => {
     clientInfoAt=Date.now();
     try{
       const info=await api('/api/client-info');clientInfo=info;
-      if(info.client==='running'&&!info.outdated){restart.ask=null;restart.wait=false;}
+      if(info.client==='running'&&!info.outdated){restart.ask=null;restart.wait=false;restartDeferred=false;}
       // T-077: after an update the window restarts the old client itself,
       // once. The client refuses while tasks run or their count is unknown;
       // only then the owner is asked.
-      if(info.outdated&&info.restart&&info.client==='running'&&!autoRestarted&&!restart.busy&&!restart.ask){autoRestarted=true;restartClient(false);return;}
+      if(info.outdated&&info.restart&&info.client==='running'&&!autoRestarted&&!restartDeferred&&!restart.busy&&!restart.ask){autoRestarted=true;restartClient(false);return;}
       renderRestart();
       renderManualUpdateControls();
     }catch(_){}
   }
-  // T-123: «Дождаться и перезапустить» keeps asking the client every few
-  // seconds; it restarts by itself once no task runs (the client checks
-  // again), and nothing is cut. Closing the window stops the waiting only.
-  if(!paneHost)setInterval(()=>{if(restart.wait&&!restart.busy&&clientInfo?.outdated)restartClient(false);},5000);
+  async function requestRestart(confirm,checkOnly=false){
+    const body=checkOnly?{project,confirm,check_only:true}:{project,confirm};
+    const response=await fetch('/api/restart-client',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(checkOnly?10000:50000)});
+    return {ok:response.ok,result:await response.json().catch(()=>({}))};
+  }
+  function restartQuestion(result){
+    return {running:result.running||0,known:result.known!==false,tasks:result.tasks||[]};
+  }
+  async function checkRestartReadiness(){
+    if(!restart.wait||restart.busy||restartCheck||!clientInfo?.outdated)return;
+    const check=restartCheck={};
+    try{
+      const {ok,result}=await requestRestart(false,true);
+      if(restartCheck!==check||!restart.wait||restart.busy)return;
+      if(ok&&result.state==='ready'){void restartClient(false);return;}
+      if(result.state==='current'){void loadClientInfo();return;}
+      if(result.state==='confirm'){restart.ask=restartQuestion(result);renderRestart();}
+    }catch(_){/* Readiness checks do not change the client. */}
+    finally{if(restartCheck===check)restartCheck=null;}
+  }
+  if(!paneHost)setInterval(checkRestartReadiness,5000);
+  function cancelRestart(){
+    if(restart.busy)return;
+    restartCheck=null;
+    restartDeferred=true;
+    restart={busy:false,ask:null,error:'',wait:false};renderRestart();
+    $('restart-wait-show').focus();
+  }
   async function restartClient(confirm){
     const wait=restart.wait&&!confirm;
-    restart={busy:true,ask:restart.ask,error:'',wait};renderRestart();
-    let response,result={};
-    try{response=await fetch('/api/restart-client',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({project,confirm}),cache:'no-store',signal:AbortSignal.timeout(50000)});result=await response.json().catch(()=>({}));}
+    restartCheck=null;
+    restart={busy:true,ask:null,error:'',wait:false};renderRestart();
+    let ok,result;
+    try{({ok,result}=await requestRestart(confirm));}
     catch(_){restart={busy:false,ask:null,error:tr('Ответ не получен, результат неизвестен. Подождите немного: окно проверит клиент само.'),wait:false};renderRestart();loadClientInfo();return;}
-    if((response.ok&&result.ok)||result.state==='current'){
+    if((ok&&result.ok)||result.state==='current'){
       restart={busy:false,ask:null,error:'',wait:false};clientInfo={...clientInfo,outdated:false};renderRestart();
       showError(null);await loadClientInfo();viewSignature='';refresh();return;
     }
-    if(result.state==='confirm'){restart={busy:false,ask:{running:result.running||0,known:result.known!==false,tasks:result.tasks||[]},error:'',wait};renderRestart();return;}
+    if(result.state==='confirm'){restart={busy:false,ask:restartQuestion(result),error:'',wait};renderRestart();return;}
     restart={busy:false,ask:null,error:result.detail||tr('Перезапуск не подтверждён. Проверьте состояние.'),wait:false};renderRestart();loadClientInfo();
   }
   function renderRestart(){
     renderBoot();
     const dialog=$('restart-dialog');
-    $('restart-wait-status').hidden=!restart.wait;
+    const restartNotice=$('restart-wait-show');
+    $('restart-wait-status').hidden=!restart.wait&&!(restartDeferred&&clientInfo?.outdated);
+    const noticeText=restartDeferred?tr('Перезапустить Kotel'):tr('Обновление ждёт окончания задач');
+    if(restartNotice.textContent!==noticeText)restartNotice.textContent=noticeText;
     if(!restart.wait)restartWaitDetails=false;
     // While the update installs, the start screen shows it instead (T-079).
-    const show=restart.wait?restartWaitDetails:(!!clientInfo?.outdated&&!restart.busy)||!!restart.ask||!!restart.error;
+    const show=restart.wait?restartWaitDetails:(!!clientInfo?.outdated&&!restart.busy&&!restartDeferred)||!!restart.ask||!!restart.error;
     if(!show){if(dialog.open)dialog.close();return;}
     const ask=restart.ask,canRestart=!!clientInfo?.restart,answering=clientInfo?.client==='running';
     const canQuit=!!window.webkit?.messageHandlers?.app;
@@ -9488,6 +9517,7 @@ window.kotelWindowReady=(async () => {
     // T-123: with tasks running the main button waits for them; cutting
     // them is the separate red button.
     const cut=$('restart-cut');
+    $('restart-cancel').hidden=!ask||!canRestart;
     go.hidden=!canRestart||!answering||(restart.busy&&!restart.wait)||(!!ask&&restart.wait);
     go.textContent=ask?tr('Дождаться и перезапустить'):tr('Перезапустить');go.disabled=restart.busy;
     cut.hidden=!ask||!canRestart||!answering;cut.disabled=restart.busy;
@@ -12666,9 +12696,13 @@ window.kotelWindowReady=(async () => {
   $('restart-dialog').addEventListener('cancel',event=>{
     event.preventDefault();if(restart.wait){restartWaitDetails=false;renderRestart();}
   });
-  $('restart-go').addEventListener('click',()=>{if(restart.ask){restart.wait=true;renderRestart();restartClient(false);}else restartClient(false);});
-  $('restart-cut').addEventListener('click',()=>{restart.wait=false;restartClient(true);});
-  $('restart-wait-show').addEventListener('click',()=>{restartWaitDetails=true;renderRestart();});
+  $('restart-go').addEventListener('click',()=>{if(restart.ask){restart.wait=true;renderRestart();void checkRestartReadiness();}else restartClient(false);});
+  $('restart-cut').addEventListener('click',()=>restartClient(true));
+  $('restart-cancel').addEventListener('click',cancelRestart);
+  $('restart-wait-show').addEventListener('click',()=>{
+    if(restartDeferred){restartDeferred=false;void restartClient(false);return;}
+    restartWaitDetails=true;renderRestart();
+  });
   $('restart-quit').addEventListener('click',async()=>{
     if(restart.wait){restartWaitDetails=false;renderRestart();return;}
     await flushWindowPreferences();

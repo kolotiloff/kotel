@@ -141,19 +141,22 @@ func serveRestart(w http.ResponseWriter, r *http.Request, decoder *json.Decoder,
 		return
 	}
 	var input struct {
-		Project string `json:"project"`
-		Confirm bool   `json:"confirm"`
+		Project   string `json:"project"`
+		Confirm   bool   `json:"confirm"`
+		CheckOnly bool   `json:"check_only"`
 	}
-	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF || len(input.Project) > 256 {
+	if err := decoder.Decode(&input); err != nil || decoder.Decode(new(any)) != io.EOF || len(input.Project) > 256 || (input.Confirm && input.CheckOnly) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	select {
-	case busy <- struct{}{}:
-		defer func() { <-busy }()
-	default:
-		reject(w, http.StatusConflict, "busy", "Перезапуск уже идёт.")
-		return
+	if !input.CheckOnly {
+		select {
+		case busy <- struct{}{}:
+			defer func() { <-busy }()
+		default:
+			reject(w, http.StatusConflict, "busy", "Перезапуск уже идёт.")
+			return
+		}
 	}
 	ctx := r.Context()
 	response, err := call(ctx, control.Request{Cmd: "status"})
@@ -175,6 +178,10 @@ func serveRestart(w http.ResponseWriter, r *http.Request, decoder *json.Decoder,
 			writeJSON(w, map[string]any{"ok": false, "state": "confirm", "running": running, "known": known, "tasks": tasks})
 			return
 		}
+	}
+	if input.CheckOnly {
+		writeJSON(w, map[string]any{"ok": true, "state": "ready"})
+		return
 	}
 	if err := restart(ctx); err != nil {
 		reject(w, http.StatusBadGateway, "failed", err.Error())

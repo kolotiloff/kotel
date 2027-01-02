@@ -1,5 +1,7 @@
 # Handoff: current state
 
+**T-610 · Cancel waiting for a client restart.** The waiting dialog can defer the restart without closing the current window. Its notice becomes a manual restart action. Readiness polls never restart the client themselves, and the actual restart rechecks active work.
+
 **T-609 · Settings autosave.** Agent model switches, Codex context, existing model connections, launch harnesses, the OpenAI default harness and peer display names apply their own changes. Close these editors from the header. Add new entries explicitly, validate credential changes on request and continue to confirm deletion and key copying.
 
 **T-607 · Team chat.** Reopening from the sidebar unread badge seeks the first unread post even when the room has a saved scrollback page. Project chat rows can open the unread private thread behind their badge. The timestamp still belongs to its message, with a 24 px gap before the next bubble.

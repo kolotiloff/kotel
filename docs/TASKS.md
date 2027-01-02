@@ -1,5 +1,7 @@
 # Tasks
 
+**T-610 · Implemented on the development branch.** The open window can cancel restart waiting and offer a manual restart from the notice. A delayed readiness answer is ignored after cancellation.
+
 **T-609 · Implemented on the development branch.** Audited desktop settings and removed Save and Cancel from preference editors. Switches and selections apply on change, text commits on blur or Enter, and creation, credential handling and destructive operations have explicit actions.
 
 **T-607 · Team chat spacing and unread navigation.** Open at the first unread post in the selected room or private session, retain the unread count for offscreen messages, and increase the gap between adjacent message groups.

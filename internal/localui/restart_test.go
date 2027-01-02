@@ -121,6 +121,27 @@ func TestRestartClientRouteRunsOneAtATime(t *testing.T) {
 	}
 }
 
+func TestRestartReadinessDoesNotRestartAnIdleClient(t *testing.T) {
+	restart := func(context.Context) error { t.Fatal("readiness check restarted the client"); return nil }
+	for _, tc := range []struct {
+		running int
+		code    int
+		state   string
+	}{
+		{1, 409, "confirm"},
+		{0, 200, "ready"},
+	} {
+		h := newHandlerWithChecks(actionHost, "secret", restartFake("", tc.running, true), nil, nil, diagnostics.CheckCLI, restart)
+		w := postAction(h, "restart-client", `{"project":"Game","check_only":true}`)
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), `"state":"`+tc.state+`"`) {
+			t.Fatalf("readiness with %d running tasks: %d %s", tc.running, w.Code, w.Body)
+		}
+		if w := postAction(h, "restart-client", `{"check_only":true,"confirm":true}`); w.Code != 400 {
+			t.Fatalf("readiness accepted confirmation: %d %s", w.Code, w.Body)
+		}
+	}
+}
+
 func TestRestartWaitChecksEveryProjectInSplitStorage(t *testing.T) {
 	running, available, restarts := 1, true, 0
 	call := func(_ context.Context, req control.Request) (control.Response, error) {

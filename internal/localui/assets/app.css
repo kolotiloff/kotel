@@ -1306,7 +1306,7 @@ body { --am-window-inset:12px; margin:0; padding:var(--am-window-inset); box-siz
 /* T-123: the restart question lists the tasks it would cut; its buttons
    stay in one line. */
 #am-concept .am-alert.am-restart-ask { width:min(560px,calc(100vw - 32px)); }
-#am-concept .am-restart-ask .am-alert-actions { flex-wrap:nowrap; justify-content:flex-end; }
+#am-concept .am-restart-ask .am-alert-actions { flex-wrap:wrap; justify-content:flex-end; }
 #am-concept .am-restart-ask .am-alert-actions > :last-child { margin-left:0; }
 #am-concept .am-restart-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }
 #am-concept .am-restart-tasks { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--am-space-1); padding:var(--am-space-2) var(--am-space-3); border-radius:var(--am-radius-m); background:var(--am-soft); }
@@ -1437,9 +1437,6 @@ body.am-native #am-concept .am-titlebar { display:none; }
   #am-concept.am-task-sidebar-preview .am-sidebar-task { transition:none; }
 }
 body.am-native #am-concept .am-panel-toggle { margin-left:auto; }
-@media (max-width: 640px) {
-  #am-concept .am-restart-ask .am-alert-actions { flex-wrap:wrap; }
-}
 
 /* Agent cards (T-061, D-070): a head with the name, check, settings and the
    on/off switch; four steps of one height; one «Задачи» button. */

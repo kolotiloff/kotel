@@ -686,6 +686,8 @@ window.kotelSettingsReady=(async()=>{
   'Если задачи сейчас идут, перезапуск прервёт их. Сами они не повторятся.':'If tasks are running, the restart cuts them. They are not repeated by themselves.',
   'И ещё в других проектах: ':'And in other projects: ',
   'Дождаться и перезапустить':'Wait and restart',
+  'Отменить перезапуск':'Cancel restart',
+  'Перезапустить Kotel':'Restart Kotel',
   'Прервать сейчас':'Cut them now',
   'Прервать и перезапустить':'Cut and restart',
   'Ответить вместо координатора…':'Answer instead of the coordinator…',
