@@ -3254,3 +3254,7 @@ A complete TLS reply can reach the client before the server releases the old con
 ## D-738 · 2027-01-01 · Team chat badges and spacing (T-607)
 
 Open the room with the most recent unread activity from the sidebar badge. Seek the first unread post and show its divider above it, including when a cached page shows older history. Apply the same rule to a regular banner for a batch. Direct mention and reply banners still open their specific post. Display remaining unread counts until the reading cursor advances. Use the 24 px region gap between adjacent team chat message groups, keeping the timestamp and delivery status with their bubble.
+
+## D-739 · 2027-01-02 · Chat participant presence (T-608)
+
+Group roster entries by the existing presence signals. Show online participants first and offline participants below them. Put entries with unknown presence at the end. Use History to open a disconnected independent session’s saved private thread. Preserve its unread count and room navigation.

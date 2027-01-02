@@ -55,10 +55,14 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
           if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
             board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal',
-              sessions:entry==='solo'?[{id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}]:[]},
+              sessions:entry==='solo'?[
+                {id:'s:archived',name:'Проверка ассетов',client:'Codex',online:false,unread:0,audience:'archived-session'},
+                {id:'s:session',name:'Импорт ассетов',client:'Codex',online:true,unread:0,audience:'session'}
+              ]:[]},
             ...(entry==='solo'?{workers:{id:'w:work',name:'Котёл',people:['a','c:a','w:editor'],unread:0,audience:'workers',presence:{'w:editor':{online:true,computer:'MacBook',model:'gpt-6.2-sol[effort=medium]'}}}}:{})});
           const posts=data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:
             data.room==='s:session'?[{author:'s:editor',name:'Импорт ассетов',text:'Кто сегодня меняет импорт?',seq:2,at:1700000000}]:
+            data.room==='s:archived'?[{author:'s:archived',name:'Проверка ассетов',text:'Проверка завершена.',seq:5,at:1700000000}]:
             data.room==='w:work'?[
               {author:'w:old',name:'Воркер Codex #123abc на ПК-3 («Север»)',text:'Ранее завершено.',seq:2,at:1699999999},
               {author:'w:editor',name:'Воркер Codex #a12b34',text:'Проверяю сборку.',seq:3,at:1700000000,mention:'c:a'},
@@ -730,7 +734,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await noticeChange.locator('button,.am-team-receipt').count(),0);
     assert.equal(await noticeChange.evaluate(n=>n.previousElementSibling.querySelector('article').dataset.seq),'8');
     await chat.locator('#team-chat-members').click();
-    await roster.getByText('Алексей Колотилов (Алексей)',{exact:true}).waitFor();
+    await roster.getByRole('region',{name:'Онлайн',exact:true}).getByText('Алексей Колотилов (Алексей)',{exact:true}).waitFor();
+    await roster.getByRole('region',{name:'Офлайн',exact:true}).getByText('Координатор Работа',{exact:true}).waitFor();
     const coordinatorName=roster.locator('.am-team-person-name').filter({hasText:/^Координатор Работа$/});
     assert.match(await coordinatorName.getAttribute('title'),/Смена координатора/);
     const adminRow=roster.locator('.am-team-person').filter({hasText:'Алексей Колотилов'});
@@ -1414,8 +1419,18 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
             await chat.getByRole('button',{name:'Все проекты'}).click();
             await chat.locator('[data-room="w:work"]').click();
             await chat.locator('#team-chat-members').click();
-            await chat.getByText('Независимая сессия, Codex').waitFor();
-            assert.match(await chat.getByRole('button',{name:'Переписка Импорт ассетов'}).getAttribute('title'),/только эта сессия/);
+            const online=chat.getByRole('region',{name:'Онлайн',exact:true});
+            const offline=chat.getByRole('region',{name:'Офлайн',exact:true});
+            const history=offline.getByRole('button',{name:'История Проверка ассетов'});
+            await history.waitFor();
+            assert.deepEqual(await chat.locator('.am-team-roster-heading').allTextContents(),['Онлайн','Офлайн','Статус неизвестен']);
+            assert.match(await online.getByRole('button',{name:'Переписка Импорт ассетов'}).getAttribute('title'),/только эта сессия/);
+            if(process.env.CHAT_ENTRY_CAPTURE)await capture('presence-roster');
+            await history.click();
+            await chat.getByText('Проверка завершена.',{exact:true}).waitFor();
+            await chat.locator('header').getByRole('button',{name:'Назад',exact:true}).click();
+            await chat.locator('article[data-seq="3"]').waitFor();
+            await chat.locator('#team-chat-members').click();
             assert.equal(await chat.getByRole('button',{name:'Скопировать настройки MCP'}).count(),0);
             await chat.locator('header').getByRole('button',{name:'Настройки чата'}).click();
             const settings=page.locator('#settings-dialog');

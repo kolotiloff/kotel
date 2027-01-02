@@ -1293,9 +1293,25 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
       devices.append(row);
     }
   }
+  function rosterPresence(r,id){
+    if(id===view.self)return 'online';
+    const online=r.presence?.[id]?.online;
+    if(online===true)return 'online';
+    if(online===false||r.offline?.includes(id))return 'offline';
+    return 'unknown';
+  }
   function renderRoster(){
     const r=current();
     if(!r){showMembers(false,false);roster.replaceChildren();return;}
+    const focused=roster.contains(document.activeElement)?document.activeElement.dataset.rosterPerson:null;
+    const groups=new Map(Object.entries({
+      online:tr('Онлайн'),offline:tr('Офлайн'),unknown:tr('Статус неизвестен')
+    }).map(([status,name])=>{
+      const section=el('section',undefined,'am-team-roster-group');
+      section.setAttribute('aria-label',name);
+      section.append(el('h4',name,'am-team-roster-heading'));
+      return [status,section];
+    }));
     roster.replaceChildren(hint(roomLabel(r)));
     for(const id of r.people){
       if(r.sessions?.some(session=>session.worker===id))continue;
@@ -1329,7 +1345,8 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
       }
       row.append(avatar(row,id,name),info);
       if(!canAddress&&r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},name)));
-      roster.append(row);
+      if(canAddress)row.dataset.rosterPerson=id;
+      groups.get(rosterPresence(r,id)).append(row);
     }
     const project=r.parent?view.rooms.find(p=>p.id===r.parent):r;
     if(r.parent&&!r.session){
@@ -1340,15 +1357,22 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
         const details=tr('Независимая сессия')+', '+session.client;
         const detail=el('span',details,'am-small am-muted');detail.title=details;
         info.append(label,detail);
-        const openThread=button(tr('Переписка'),()=>choose(session.id));
+        const status=session.online===true?'online':session.online===false?'offline':'unknown';
+        const action=status==='offline'?tr('История'):tr('Переписка');
+        const openThread=button(action,()=>choose(session.id));
+        openThread.dataset.rosterPerson=session.id;
         openThread.title=tr('Видят только эта сессия, координатор и администратор проекта');
-        openThread.setAttribute('aria-label',tr('Переписка')+' '+session.name);
+        openThread.setAttribute('aria-label',action+' '+session.name);
         row.append(avatar(row,session.id,session.name),info);
         const unread=unreadCount(view.rooms.find(thread=>thread.id===session.id));
         if(unread)row.append(unreadBadge(unread));
-        row.append(openThread);roster.append(row);
+        row.append(openThread);groups.get(status).append(row);
       }
     }
+    for(const section of groups.values()){
+      if(section.childElementCount>1)roster.append(section);
+    }
+    if(focused)roster.querySelector('[data-roster-person="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
     if(project&&project.id!=='all'&&project.id!==teamBoard&&!project.mapped&&!project.projectKey&&view.projects?.length){
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
       roster.append(select);
@@ -1383,7 +1407,8 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     if(configRoom!==mcpCard.dataset.room){mcpStatus.textContent='';mcpCard.dataset.room=configRoom;}
     mcpCard.hidden=!configRoom;
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,agentSignature(current()),view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
+    const rosterStates=selected?.people?.map(id=>[id,rosterPresence(selected,id)]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,agentSignature(selected),rosterStates,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){

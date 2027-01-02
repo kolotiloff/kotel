@@ -1,5 +1,7 @@
 # Work log
 
+**T-608.** The team chat fixtures in Chromium and WebKit verified group order, a fallback for missing presence, and opening saved messages from an offline independent session. Inspected the roster at narrow window width.
+
 **T-607.** Chromium and WebKit team chat fixtures verified a 24 px gap below the timestamp, a three-message private thread opened from the sidebar, receipt progress as the messages came into view, and reopening at the unread boundary from cached scrollback. The targeted broker, supervisor and local UI chat tests passed.
 
 **T-606 follow-up.** The hosted Linux race test caught a dropped presence report while six computers shared a public source, so release build 364 was cancelled before packaging. The strengthened TLS regression reproduces the interruption with eight slots by holding the preceding wave's connection accounting. The follow-up raises the per-source listener headroom and retains the existing shared public ceiling and idle limits.
