@@ -270,23 +270,8 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
   nameError.setAttribute('role','status');nameError.hidden=true;
   profile.append(nameRow,nameError);
   const devices=el('div',undefined,'am-card');devices.hidden=true;
-  const mcpCard=el('div',undefined,'am-card');mcpCard.hidden=true;
-  const mcpRow=el('div',undefined,'am-setting-row');
-  const mcpStatus=el('span',undefined,'am-small am-muted');
-  mcpStatus.setAttribute('role','status');
-  const copyMCP=button(tr('Скопировать настройки MCP'),async()=>{
-    const r=current();
-    if(!r?.parent||r.session)return;
-    try{
-      const data=await request({action:'session_config',room:r.parent});
-      await navigator.clipboard.writeText(JSON.stringify(data,null,2));
-      mcpStatus.textContent=tr('Скопировано');
-    }catch{mcpStatus.textContent=tr('Не удалось скопировать');}
-  });
-  copyMCP.title=tr('Добавьте сервер MCP в настройки агента. Сессия появится в списке автоматически.');
-  mcpRow.append(mcpStatus,copyMCP);mcpCard.append(mcpRow);
   const channels=el('div',undefined,'am-card am-chat-channels');
-  panel.append(el('h2',label),profile,card,channels,devices,mcpCard);page.append(panel);views.append(page);
+  panel.append(el('h2',label),profile,card,channels,devices);page.append(panel);views.append(page);
   function pref(key){
     const value=recall('kotel-chat-'+key);
     if(value)return value!=='off';
@@ -1378,10 +1363,6 @@ window.initTeamChat=function({chatAgentLabel,taskSidebarPreview,narrowSidebar,op
     askConfirm(tr('Закрыть доступ к чату?'),name,tr('Подтвердить'),()=>act(q));
   }
   function render(){
-    const selected=current();
-    const configRoom=selected?.parent&&!selected.session?selected.parent:'';
-    if(configRoom!==mcpCard.dataset.room){mcpStatus.textContent='';mcpCard.dataset.room=configRoom;}
-    mcpCard.hidden=!configRoom;
     showMembers(!roster.hidden&&view.state==='active',false);
     const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.workerTitles,agentSignature(current()),view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt,r.sessions]),room]);
     if(signature!==next){

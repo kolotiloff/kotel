@@ -141,8 +141,6 @@ window.kotelSettingsReady=(async()=>{
   'Независимая сессия':'Independent session',
   'Видят только эта сессия, координатор и администратор проекта':'Only this session, the coordinator and the project administrator can see this conversation',
   'Переписка':'Conversation',
-  'Скопировать настройки MCP':'Copy MCP configuration',
-  'Добавьте сервер MCP в настройки агента. Сессия появится в списке автоматически.':'Add the MCP server to the agent settings. The session appears in the list automatically.',
   'Координатор сети «{name}»':'Coordinator of network “{name}”',
   'У сети «{name}» сменился координатор':'The coordinator for network “{name}” has changed',
   'Смена координатора {time}':'Coordinator changed {time}',
