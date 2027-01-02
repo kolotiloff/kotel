@@ -326,10 +326,9 @@ async function run(browser, native) {
       await page.clock.runFor(9000);
       assert.equal(await elapsed(),2000,'hover pauses the edge and dismissal together');
       if(process.env.NOTICE_CAPTURE)await toast.screenshot({path:process.env.NOTICE_CAPTURE.replace('.png','-edge.png')});
-      const leftToast=toast.evaluate(card=>new Promise(resolve=>{
-        card.addEventListener('pointerleave',()=>resolve(true),{once:true});
-      }));
-      await Promise.all([leftToast,page.mouse.move(1,1)]);
+      await page.mouse.move(1,1);
+      // Wait for WebKit to deliver the pointer transition before advancing its paused clock.
+      await toast.and(page.locator(':not(:hover):not(:focus-within)')).waitFor();
       await page.clock.runFor(6100);
       assert.equal(await expiry.count(),0);
       await mode.selectOption('manual',{force:true});
