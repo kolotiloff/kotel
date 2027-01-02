@@ -3262,3 +3262,9 @@ Use the header close control in preference editors. Apply switches and selection
 ## D-741 · 2027-01-02 · Cancel waiting for a client restart (T-610)
 
 Separate read-only readiness checks from the restart itself. The window can ignore an in-flight readiness answer after cancellation. Leave the workspace open, offer a manual restart in the notice and keep the task check immediately before a normal restart. Cancellation applies to the open window and ends when the owner explicitly requests another restart or reopens the app.
+
+## D-742 · 2027-01-02 · Confirm CLI installation delivery (T-611)
+
+Record the last confirmed installation stage independently of the result. A successful send means the server stored the message. The target sends its receipt in the same transaction that queues the request. The worker starts installation only after a single claim. An unknown result keeps the last confirmed stage and never starts another installer.
+
+The [Antigravity terms](https://antigravity.google/terms/) allow the unmodified CLI through supported interfaces, including headless operation and MCP. Keep execution and login on the account host and project tools on the paired worker. Keep the decision endpoint closed, honor provider eligibility and grants, and do not pool individual entitlements across users.

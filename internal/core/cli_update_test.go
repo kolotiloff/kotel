@@ -30,6 +30,39 @@ func TestExpiredAgentInstallInTransit(t *testing.T) {
 	}
 }
 
+func TestAgentInstallKeepsLastConfirmedStage(t *testing.T) {
+	p := newNetPair(t)
+	id, err := p.a.st.RequestAgentInstall("dev-b", "antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, true)
+	p.carry(t, false)
+	if _, err := p.a.st.db.Exec(`UPDATE net_agent_installs SET created_at=? WHERE id=?`, versionRequestCutoff(11*time.Minute), id); err != nil {
+		t.Fatal(err)
+	}
+	status, err := p.a.st.AgentInstallStatus(id)
+	if err != nil || status.State != "unknown" || status.Reason != "no_reply" || status.Stage != "delivered" {
+		t.Fatalf("%+v: %v", status, err)
+	}
+
+	// A delayed acknowledgement must not move a running installation back.
+	for _, state := range []string{"running", "delivered", "installed"} {
+		p.seq++
+		body, err := json.Marshal(netBody{Kind: "agent_install", Task: id, Agent: "antigravity", State: state, Text: "1.6.7"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.a.st.ApplyNet(testBroker, NetIncoming{Seq: p.seq, From: "dev-b", OpID: "test." + state, Body: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, err = p.a.st.AgentInstallStatus(id)
+	if err != nil || status.State != "installed" || status.Stage != "running" || !status.CLIRegistered {
+		t.Fatalf("%+v: %v", status, err)
+	}
+}
+
 func TestCLIUpdateMailbox(t *testing.T) {
 	p := newNetPair(t)
 	id, err := p.a.st.RequestAgentUpdate("dev-b", "codex")

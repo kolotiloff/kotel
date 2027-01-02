@@ -9,6 +9,7 @@ type schemaColumn struct{ table, name, definition string }
 var computerColumns = []schemaColumn{
 	{"net_agent_installs", "is_update", "INTEGER NOT NULL DEFAULT 0"},
 	{"net_agent_installs", "previous_version", "TEXT NOT NULL DEFAULT ''"},
+	{"net_agent_installs", "stage", "TEXT NOT NULL DEFAULT ''"},
 	{"net_agent_install_requests", "is_update", "INTEGER NOT NULL DEFAULT 0"},
 	{"local_agents", "harness", "TEXT NOT NULL DEFAULT ''"},
 	{"local_agents", "reasoning_effort", "TEXT NOT NULL DEFAULT ''"},
