@@ -3258,3 +3258,7 @@ Open the room with the most recent unread activity from the sidebar badge. Seek 
 ## D-740 · 2027-01-02 · Settings apply on change (T-609)
 
 Use the header close control in preference editors. Apply switches and selections on change, and commit complete text and numeric fields on blur or Enter. Keep the editor open for further edits and report errors inline. Serialize writes when a form sends a complete record or a network revision. New records have an explicit creation action. Credential connection, replacement, copying and deletion are deliberate actions. Changing the OpenAI default harness leaves the credential and its network route intact.
+
+## D-741 · 2027-01-02 · Cancel waiting for a client restart (T-610)
+
+Separate read-only readiness checks from the restart itself. The window can ignore an in-flight readiness answer after cancellation. Leave the workspace open, offer a manual restart in the notice and keep the task check immediately before a normal restart. Cancellation applies to the open window and ends when the owner explicitly requests another restart or reopens the app.

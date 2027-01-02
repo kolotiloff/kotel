@@ -87,8 +87,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           return route.fulfill({json:{client:'running',restart:true,outdated:updateBlocked}});
         if (request.method()==='POST') {
           writes.push({path:url.pathname, body:request.postDataJSON()});
-          if(url.pathname==='/api/restart-client'&&updateBlocked)
-            return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
+          if(url.pathname==='/api/restart-client'){
+            if(updateBlocked)return route.fulfill({status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}});
+            if(request.postDataJSON().check_only)return route.fulfill({json:{ok:true,state:'ready'}});
+          }
           if(url.pathname==='/api/task-file'){
             const file=request.postDataJSON().path;
             if(file.endsWith('.jpg'))return route.fulfill({json:{name:path.basename(file),format:'image',media_type:'image/jpeg',data:jpeg}});

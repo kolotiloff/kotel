@@ -3881,10 +3881,15 @@ if (require.main === module) (async()=>{
     assert.equal(await narrow.locator('[data-screen=server]').isVisible(),true);
     await narrow.close();
 
-    let busy=true,outdated=true;
-    const restartPage=await open(projects,{width:1197,height:706},'light',url=>{
+    let busy=true,outdated=true,releaseReadiness;
+    const readinessHeld=new Promise(resolve=>{releaseReadiness=resolve;});
+    const restartPage=await open(projects,{width:1197,height:706},'light',async (url,_project,request)=>{
       if(url.pathname==='/api/client-info')return {json:{client:'running',restart:true,outdated}};
       if(url.pathname==='/api/restart-client'){
+        if(request.postDataJSON().check_only){
+          await readinessHeld;
+          return {json:{ok:true,state:'ready'}};
+        }
         if(busy)return {status:409,json:{ok:false,state:'confirm',running:1,known:true,tasks:[]}};
         outdated=false;
         return {json:{ok:true}};
@@ -3892,7 +3897,10 @@ if (require.main === module) (async()=>{
     });
     const restartDialog=restartPage.locator('#restart-dialog');
     const waitStatus=restartPage.locator('#restart-wait-show');
+    const restartCalls=()=>seen.filter(r=>r.path==='/api/restart-client').map(r=>JSON.parse(r.body));
+    const readinessRequested=restartPage.waitForRequest(r=>r.url().endsWith('/api/restart-client')&&r.postDataJSON().check_only);
     await restartPage.locator('#restart-go').click();
+    await readinessRequested;
     await restartDialog.waitFor({state:'hidden'});
     await waitStatus.waitFor();
     await select(restartPage,'project-select','Инструменты');
@@ -3901,11 +3909,26 @@ if (require.main === module) (async()=>{
     await restartDialog.getByRole('button',{name:'Закрыть',exact:true}).click();
     await restartDialog.waitFor({state:'hidden'});
     assert.deepEqual(await restartPage.evaluate(()=>window.nativeAppMessages),[]);
+    await waitStatus.click();
+    await restartDialog.getByRole('button',{name:'Отменить перезапуск',exact:true}).click();
+    await restartDialog.waitFor({state:'hidden'});
+    assert.equal(await waitStatus.innerText(),'Перезапустить Kotel');
+    assert.equal(await waitStatus.evaluate(button=>document.activeElement===button),true);
+    assert.equal(await chat(restartPage,'tools').isVisible(),true);
     busy=false;
+    const callsBeforeReady=restartCalls();
+    const readinessReturned=restartPage.waitForResponse(r=>r.url().endsWith('/api/restart-client')&&r.request().postDataJSON().check_only);
+    releaseReadiness();
+    await readinessReturned;
+    await restartPage.waitForTimeout(5100);
+    assert.deepEqual(restartCalls(),callsBeforeReady,'cancelling while a readiness check is in flight stops automatic restart and polling');
+    const restarted=restartPage.waitForResponse(r=>r.url().endsWith('/api/restart-client')&&!r.request().postDataJSON().check_only);
+    await waitStatus.click();
+    await restarted;
     await waitStatus.waitFor({state:'hidden',timeout:11000});
-    const restartCalls=seen.filter(r=>r.path==='/api/restart-client').map(r=>JSON.parse(r.body));
-    assert(restartCalls.length>=3&&restartCalls.every(call=>call.confirm===false));
-    assert.equal(restartCalls.at(-1).project,'tools');
+    const calls=restartCalls();
+    assert.deepEqual(calls.slice(callsBeforeReady.length),[{project:'tools',confirm:false}]);
+    assert(calls.every(call=>call.confirm===false));
     assert.equal(await chat(restartPage,'tools').isVisible(),true);
     await restartPage.close();
     assert.deepEqual(errors,[]);
